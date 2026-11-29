@@ -60,3 +60,11 @@ Taps on it carry `target: promo_banner`. Use short ids that you are happy to see
 - `sampleRate: 0.25` records a quarter of sessions, chosen once per session. Counts then describe the sampled sessions only.
 - Each part can be turned off with `screens`, `taps` or `scroll`.
 - Everything travels as ordinary events, in the same batches as the rest.
+
+## What is on screen (0.14.0)
+
+While a screen is open, the SDK reads it about every 1.5 seconds and sends `screen.changed` only when it meaningfully changes: a new title, different buttons, a field being filled, an error appearing or a dialog opening. Properties: `title`, `texts`, `buttons`, `fields`, `errors`, `dialog` and counts. Each new visible error is also sent once as `ui.error_shown` with `where` (`field`, `dialog`, `snackbar`, `banner` or `inline`), `field` and `message`.
+
+Uncaught errors are sent as `app.error` with `type`, `message`, `frames`, `signature`, `fatal` and `trail`, the last steps the person took, such as `/topUpAmount > tap Continue > saw Enter an amount`. Your existing error handlers still run.
+
+Read the current screen yourself with `readScreen()`.

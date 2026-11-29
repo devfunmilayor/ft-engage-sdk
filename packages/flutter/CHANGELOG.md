@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.0
+
+- Screen understanding: while a screen is open, `EngageInsights` reads what is on it in words (the app bar title, visible text, buttons, form fields and whether they are filled, errors under fields or in dialogs, snack bars and banners, counts of images and list items) and sends it as `screen.changed` when it meaningfully changes. Field values are never read. Covered routes, hidden widgets and `EngageSensitive` areas are skipped, and emails, amounts of money and runs of four or more digits are masked on the device. `readScreen()` is exported. `InsightsConfig(screenContent: false)` turns it off.
+- Errors people see: each new error shown under a field, in a dialog, snack bar, banner or in the theme's error colour is sent once as `ui.error_shown` with where it appeared and its masked message.
+- Crash and error reporting: Flutter framework errors and uncaught errors are sent as `app.error` with the type, masked message, the app's own stack frames, a stable signature for grouping and the trail of what the person did just before. Existing handlers such as Crashlytics or Sentry still run. The same error is reported at most once a minute and 25 times a session. `InsightsConfig(errors: false)` turns it off.
+- Replay frames carry the masked words of text on screen, so a replay reads like the app. `ReplayConfig(captureScreenText: false)` keeps the old boxes-only frames.
+- Requires `ft_engage_core` 0.14.0.
+
 ## 0.13.0
 
 - In-app messages: `EngageInApp` draws cards and banners from the console when their trigger event happens, and reports `inapp.shown`, `inapp.clicked` and `inapp.dismissed`. `FtEngage.init` takes `inAppMessages` (on by default).

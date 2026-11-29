@@ -10,9 +10,9 @@ Every request carries the public key in an `Authorization` header and a JSON bod
 
 **Identity** (`/v1/identify`): only when you call `identify`. It carries the install id, the user id, and whatever email, phone, traits and marketing consent you pass. Until it is delivered, the email and phone sit in the on-device storage, which the Flutter plugin encrypts. After delivery they are removed from the device.
 
-**Behaviour insights** (only if you turn them on, see `docs/insights.md`): screen names, tap positions as fractions of the screen, whether a tap looked dead, scroll depth and a random session id, sent as ordinary events. Never text or field contents.
+**Behaviour insights** (only if you turn them on, see `docs/insights.md`): screen names, tap positions as fractions of the screen, whether a tap looked dead, scroll depth and a random session id, sent as ordinary events. From 0.14.0 also what is on each screen in words (title, visible text, button labels, field names and whether they are filled, errors shown) and crash reports with the app's own stack frames and the last few steps. Field contents are never read for this.
 
-**Session replay** (only if you turn it on, see `docs/replay.md`): screen names and a wireframe of each screen as rectangles with a kind and a colour, with tap positions, scroll positions and app state marks. Never text, field contents or pixels.
+**Session replay** (only if you turn it on, see `docs/replay.md`): screen names and a wireframe of each screen as rectangles with a kind and a colour, with tap positions, scroll positions and app state marks. From 0.14.0 text on screen is included, masked. Never field contents (unless you opt in) or pixels.
 
 ## What it does not do
 
@@ -45,3 +45,7 @@ The Flutter plugin stores state on the device with Hive CE, in two boxes: `ft_en
 Both boxes are encrypted with AES-256 by default. The encryption key is random, created on first run, and kept in the platform keychain (iOS) or keystore (Android) through `flutter_secure_storage`. If the key is lost, for example after restoring a device backup, the SDK starts with empty boxes instead of failing.
 
 Pass `storage:` to `FtEngage.init` to use your own storage, or call `HiveStorage.open(encrypt: false)` to turn encryption off. Storage is removed when the app is uninstalled.
+
+## Screen text and masking (0.14.0)
+
+Screen text, error messages and crash messages are masked on the device before they are queued: email addresses become `•••@•••`, amounts of money such as `₦12,500.00` or `USD 40` become `₦•••`, and any run of four or more digits (account, card and phone numbers, codes) becomes dots. Short numbers such as "Step 2 of 3" stay readable. The FT.Engage server applies the same masking again on arrival. Anything inside `EngageSensitive` is never read, so wrap balances, statements and personal details you do not want described. Turn it off with `InsightsConfig(screenContent: false, errors: false)` and `ReplayConfig(captureScreenText: false)`.

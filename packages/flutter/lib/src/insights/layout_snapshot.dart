@@ -96,7 +96,11 @@ List<Object>? _node(String kind, Rect rect, [Color? color, String? text]) {
   return [kind, left, top, width, height, if (color != null) _argb(color)];
 }
 
-LayoutSnapshot? captureLayout({int maxNodes = 250, bool captureText = false}) {
+LayoutSnapshot? captureLayout({
+  int maxNodes = 250,
+  bool captureText = false,
+  bool screenText = false,
+}) {
   final views = RendererBinding.instance.renderViews;
   if (views.isEmpty) return null;
   final view = views.first;
@@ -144,7 +148,10 @@ LayoutSnapshot? captureLayout({int maxNodes = 250, bool captureText = false}) {
         return;
       }
       if (object is RenderParagraph) {
-        if (object.text.toPlainText().isNotEmpty) add(_node('t', rect));
+        final plain = object.text.toPlainText();
+        if (plain.isNotEmpty) {
+          add(_node('t', rect, null, screenText ? redactText(plain) : null));
+        }
       } else if (object is RenderEditable) {
         add(_node('f', rect, null, fields[object]));
       } else if (object is RenderImage) {

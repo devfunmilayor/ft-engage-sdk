@@ -17,6 +17,7 @@ class ReplayRecorder extends InsightsListener {
            ((maxNodes) => captureLayout(
              maxNodes: maxNodes,
              captureText: buffer.config.captureFieldText,
+             screenText: buffer.config.captureScreenText,
            ));
 
   final ReplayBuffer buffer;

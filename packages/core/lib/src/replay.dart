@@ -17,11 +17,16 @@ class ReplayConfig {
     this.maxSessionEvents = 5000,
     this.scrollInterval = const Duration(milliseconds: 200),
     this.captureFieldText = false,
+    this.captureScreenText = true,
   }) : assert(sampleRate >= 0 && sampleRate <= 1, 'sampleRate is 0 to 1'),
        assert(maxNodes > 0 && maxNodes <= 250, 'maxNodes is 1 to 250'),
        assert(chunkEvents > 0 && chunkEvents <= 500, 'chunkEvents is 1 to 500');
 
   final bool captureFieldText;
+
+  /// Puts the words of text on screen into replay frames, masked on the
+  /// device. Field values follow [captureFieldText].
+  final bool captureScreenText;
   final double sampleRate;
   final int maxNodes;
   final Duration snapshotInterval;
