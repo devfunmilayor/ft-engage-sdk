@@ -3,8 +3,11 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'clock.dart';
+import 'error_report.dart';
 import 'field_policy.dart';
+import 'screen_digest.dart';
 import 'storage.dart';
+import 'trail.dart';
 
 class InsightsConfig {
   const InsightsConfig({
@@ -20,6 +23,9 @@ class InsightsConfig {
     this.normalizeScreens = true,
     this.screenName,
     this.forms = true,
+    this.screenContent = true,
+    this.contentInterval = const Duration(milliseconds: 1500),
+    this.errors = true,
   }) : assert(sampleRate >= 0 && sampleRate <= 1, 'sampleRate is 0 to 1'),
        assert(rageTaps >= 2, 'a rage burst is at least 2 taps');
 
@@ -35,6 +41,14 @@ class InsightsConfig {
   final bool normalizeScreens;
   final String Function(String)? screenName;
   final bool forms;
+
+  /// Reads what is on screen (title, text, buttons, fields, visible errors)
+  /// and sends it, masked, as `screen.changed` when it changes.
+  final bool screenContent;
+  final Duration contentInterval;
+
+  /// Reports uncaught errors as `app.error` with the trail that led to them.
+  final bool errors;
 }
 
 class TapRecord {
@@ -165,6 +179,12 @@ class InsightsRecorder {
   double? _scrollOffset;
   double? _contentHeight;
   final List<_Tap> _recent = [];
+  final Trail trail = Trail();
+  String? _fingerprint;
+  int _contentOnScreen = 0;
+  final Set<String> _errorsShown = {};
+  final Map<String, DateTime> _reported = {};
+  int _reportedInSession = 0;
   bool _rageActive = false;
 
   String? get screen => _screen;
@@ -181,6 +201,8 @@ class InsightsRecorder {
       _sampled =
           config.sampleRate >= 1 || _random.nextDouble() < config.sampleRate;
       _lastActivity = now;
+      _reportedInSession = 0;
+      _reported.clear();
       listener?.sessionStarted(_sid!);
     }
     _lastActivity = now;
@@ -221,10 +243,66 @@ class InsightsRecorder {
     _contentHeight = null;
     _recent.clear();
     _rageActive = false;
+    _fingerprint = null;
+    _contentOnScreen = 0;
+    _errorsShown.clear();
+    trail.add(clean);
     listener?.screenChanged(clean);
     if (config.screens && sampled) {
       _emit('screen.viewed', {'sid': _sid, 'from': ?previous});
     }
+  }
+
+  /// Records what is on the current screen. Sends `screen.changed` the first
+  /// time and whenever the screen meaningfully changes, and `ui.error_shown`
+  /// for each error that newly appears.
+  void content(ScreenDigest digest) {
+    if (_screen == null || digest.isEmpty || !_sampled) return;
+    final print = digest.fingerprint;
+    if (print == _fingerprint || _contentOnScreen >= 30) return;
+    _fingerprint = print;
+    _contentOnScreen += 1;
+    _active();
+    if (config.screens) {
+      _emit('screen.changed', {'sid': _sid, ...digest.toProps()});
+    }
+    for (final error in digest.errors) {
+      if (!_errorsShown.add(error.key)) continue;
+      trail.add('saw ${error.message}');
+      _emit('ui.error_shown', {
+        'sid': _sid,
+        'where': error.where,
+        'message': error.message,
+        'field': ?error.field,
+      });
+    }
+  }
+
+  /// Reports an uncaught error with the trail of what the person did. The
+  /// same error is reported at most once a minute and 25 times a session.
+  void error(
+    Object error,
+    StackTrace? stack, {
+    bool fatal = false,
+    String source = 'app',
+  }) {
+    final report = ErrorReport.from(
+      error,
+      stack,
+      fatal: fatal,
+      trail: trail.describe(),
+      source: source,
+    );
+    final now = _clock.now();
+    final last = _reported[report.signature];
+    if (last != null && now.difference(last) < const Duration(minutes: 1)) {
+      return;
+    }
+    if (_reportedInSession >= 25) return;
+    _reported[report.signature] = now;
+    _reportedInSession += 1;
+    _active();
+    _emit('app.error', {'sid': _sid, ...report.props});
   }
 
   double _unit(double value) => (value.clamp(0.0, 1.0) * 1000).round() / 1000;
@@ -234,6 +312,8 @@ class InsightsRecorder {
     if (sample.viewportWidth <= 0 || sample.viewportHeight <= 0) return;
     final sampled = _active();
     final burst = _detectRage(sample);
+    final tapLabel = FieldPolicy.label(sample.label);
+    trail.add(tapLabel == null ? 'tap' : 'tap $tapLabel');
     listener?.tapped(
       TapRecord(
         x: sample.x,

@@ -6,7 +6,9 @@ import 'package:ft_engage_core/ft_engage_core.dart';
 
 import '../ft_engage.dart';
 import 'engage_marker.dart';
+import 'error_watch.dart';
 import 'form_watcher.dart';
+import 'screen_reader.dart';
 import 'response_watch.dart';
 import 'tap_label.dart';
 
@@ -135,6 +137,8 @@ class _EngageInsightsState extends State<EngageInsights> {
   int _scrollEpoch = 0;
 
   FormWatcher? _forms;
+  ErrorWatch? _errors;
+  Timer? _content;
 
   @override
   void initState() {
@@ -151,6 +155,23 @@ class _EngageInsightsState extends State<EngageInsights> {
           ),
         )..start();
       }
+      if (recorder.config.errors) _errors = ErrorWatch(recorder)..install();
+      if (recorder.config.screenContent) {
+        _content = Timer.periodic(
+          recorder.config.contentInterval,
+          (_) => _read(),
+        );
+      }
+    }
+  }
+
+  void _read() {
+    final recorder = _recorder;
+    if (recorder == null || recorder.screen == null || !mounted) return;
+    try {
+      recorder.content(readScreen());
+    } on Object {
+      return;
     }
   }
 
@@ -160,6 +181,8 @@ class _EngageInsightsState extends State<EngageInsights> {
       timer.cancel();
     }
     _forms?.stop();
+    _errors?.uninstall();
+    _content?.cancel();
     _watch.uninstall();
     super.dispose();
   }

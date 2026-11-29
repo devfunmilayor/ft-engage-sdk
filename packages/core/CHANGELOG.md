@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0
+
+- `ScreenDigest`, `ScreenField` and `ScreenError` describe what is on a screen in words, masked, and turn it into compact event properties.
+- `InsightsRecorder.content` sends `screen.changed` when the screen meaningfully changes and `ui.error_shown` for each new visible error. `InsightsRecorder.error` sends `app.error` with an `ErrorReport` and the `Trail` of recent steps.
+- `redactText` masks emails, amounts of money and runs of four or more digits.
+- `InsightsConfig` takes `screenContent`, `contentInterval` and `errors`. `ReplayConfig` takes `captureScreenText`.
+
 ## 0.13.0
 
 - `InAppEngine` and `InAppMessage`: fetch, keep and choose in-app messages on the device, with per-person limits. `EngageClient.fetchInApp` and `onTracked`. `ReadTransport`, which `HttpTransport` now implements.
