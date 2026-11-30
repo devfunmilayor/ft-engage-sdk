@@ -2,7 +2,7 @@
   "name": "@ft-engage/react-native",
   "version": "0.14.0",
   "description": "FT.Engage for React Native: screens from React Navigation, errors, deep links and ad click ids, sessions and an offline queue.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
