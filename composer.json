@@ -1,0 +1,17 @@
+{
+    "name": "ft-engage/server",
+    "description": "FT.Engage for PHP servers: send events, identify people with consent, sign identity, erase people and open back-office sessions with a secret key.",
+    "type": "library",
+    "license": "Apache-2.0",
+    "homepage": "https://ft-engage-docs-9019.web.app/docs/server-libraries/",
+    "require": {
+        "php": ">=8.1",
+        "ext-json": "*"
+    },
+    "autoload": {
+        "psr-4": { "FtEngage\\": "packages/server-php/src/" }
+    },
+    "archive": {
+        "exclude": ["/*", "!/packages/server-php/src", "!/composer.json", "!/LICENSE", "!/NOTICE"]
+    }
+}

@@ -20,3 +20,5 @@ dist/
 packages/android/.gradle/
 packages/android/local.properties
 packages/android/**/build/
+__pycache__/
+*.egg-info/

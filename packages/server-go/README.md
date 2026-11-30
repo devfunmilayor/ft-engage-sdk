@@ -1,0 +1,26 @@
+# ftengage for Go
+
+FT.Engage for Go servers (Go 1.21 or later, standard library only). Use it with a **secret key**, on your server only.
+
+```bash
+go get github.com/devfunmilayor/ft-engage-sdk/packages/server-go@v0.14.1
+```
+
+```go
+import ftengage "github.com/devfunmilayor/ft-engage-sdk/packages/server-go"
+
+engage, err := ftengage.New(os.Getenv("ENGAGE_SECRET_KEY"), "https://your-api.example.com")
+
+_, err = engage.Track(ctx, []ftengage.Event{{EventID: ftengage.EventIDFrom("order:" + order.ID + ":shipped"), Name: "order.shipped", InstallID: installID, UserID: "user_1001", Props: map[string]any{"carrier": "dhl"}}})
+_, err = engage.Identify(ctx, ftengage.Identify{InstallID: installID, UserID: "user_1001", Email: "ada@example.com", Consent: map[string]string{"email": "granted"}})
+err = engage.SetConsent(ctx, "user_1001", "whatsapp", "denied")
+session, err := engage.PortalSession(ctx, ftengage.PortalSessionInput{UserLabel: staff.Email, Role: "viewer", SessionMinutes: 60})
+err = engage.ErasePerson(ctx, "user_1001")
+
+identity := ftengage.SignIdentity(os.Getenv("ENGAGE_IDENTITY_SECRET"), "user_1001", 24*time.Hour, time.Now())
+```
+
+- `Track` sends up to 50 events per request, and reports `Accepted`, `Duplicates` and `Rejected` with each rejection's place in your slice.
+- Server errors and rate limits are retried twice with backoff. Other errors are `*ftengage.APIError` with `Status` and `Code`.
+- A public key is refused with `*ftengage.ConfigError`.
+- `Get(ctx, path, query)` reads any route your key may read. Options: `WithTimeout`, `WithRetries`, `WithHTTPClient`.
