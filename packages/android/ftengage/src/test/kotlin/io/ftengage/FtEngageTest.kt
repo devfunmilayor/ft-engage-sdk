@@ -1,0 +1,136 @@
+package io.ftengage
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.Executor
+
+class FakeTransport : EngageTransport {
+    var status = 200
+    val sent = mutableListOf<Triple<String, Map<String, String>, JSONObject>>()
+    override fun post(url: String, headers: Map<String, String>, body: String): Int {
+        sent += Triple(url.substringAfter("example.com"), headers, JSONObject(body))
+        return status
+    }
+    fun events(): List<JSONObject> = sent.filter { it.first == "/v1/events" }.flatMap { s -> s.third.getJSONArray("events").let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }
+    fun named(n: String) = events().filter { it.getString("name") == n }
+}
+
+class FtEngageTest {
+    private var clock = 1_796_000_000_000L
+    private val direct = Executor { it.run() }
+
+    private fun make(t: FakeTransport, s: EngageStorage = MemoryStorage()) =
+        FtEngage(EngageConfig("pk_test_android", "https://api.example.com/", appVersion = "4.0.0", appId = "smartsend-android", appPackage = "com.smartsend"), s, t, { clock }, direct)
+
+    @Test fun masksLikeEveryOtherPlatform() {
+        assertEquals("Send ₦••• to •••@•••, account ••••••••••, step 2", redactText("Send ₦5,000 to ada@example.com, account 0123456789, step 2"))
+        assertNull(redactText("  "))
+    }
+
+    @Test fun refusesASecretKey() {
+        assertThrows(IllegalArgumentException::class.java) { FtEngage(EngageConfig("sk_live_x", "https://x"), MemoryStorage(), FakeTransport()) }
+    }
+
+    @Test fun registersIdentifiesThenSendsEvents() {
+        val t = FakeTransport()
+        val e = make(t)
+        e.identify("ada", "ada@example.com", mapOf("plan" to "gold", "balance" to 5))
+        e.track("transfer.sent", mapOf("method" to "bank", "amount" to 100))
+        e.track("Bad Name")
+        e.flushNow()
+        assertEquals(listOf("/v1/register", "/v1/identify", "/v1/events"), t.sent.map { it.first }.distinct())
+        assertEquals("Bearer pk_test_android", t.sent[0].second["authorization"])
+        assertEquals("smartsend-android", t.sent[0].second["x-engage-app"])
+        assertEquals("android", t.sent[0].third.getString("platform"))
+        assertEquals("{\"plan\":\"gold\"}", t.sent.first { it.first == "/v1/identify" }.third.getJSONObject("traits").toString())
+        val sent = t.named("transfer.sent").single()
+        assertEquals("{\"method\":\"bank\"}", sent.getJSONObject("props").toString())
+        assertEquals("ada", sent.getString("userId"))
+        assertTrue(Regex("^evt_[a-z0-9]{24}$").matches(sent.getString("eventId")))
+        assertTrue(t.named("Bad Name").isEmpty())
+    }
+
+    @Test fun keepsEventsOnFailureAndSurvivesRestart() {
+        val t = FakeTransport()
+        val s = MemoryStorage()
+        val e = make(t, s)
+        e.flushNow()
+        t.status = 503
+        e.track("a.one")
+        e.flushNow()
+        assertEquals(2, e.pending)
+        val again = make(FakeTransport(), s)
+        assertEquals(2, again.pending)
+        assertEquals(e.installId, again.installId)
+    }
+
+    @Test fun screensContentErrorsAndRageTaps() {
+        val t = FakeTransport()
+        val e = make(t)
+        e.screen("TopUpActivity")
+        val page = ScreenContent("Top up", listOf("Wallet balance ₦12,500.00"), listOf("Continue"), listOf(ScreenField("Amount", false, "Enter at least ₦100")), listOf(ScreenError("field", "Enter at least ₦100", "Amount")))
+        e.content(page)
+        e.content(page)
+        repeat(3) { e.tap(0.5, 0.9, "Continue") }
+        e.flushNow()
+        val changed = t.named("screen.changed").single().getJSONObject("props")
+        assertEquals("Wallet balance ₦•••", changed.getString("texts"))
+        assertEquals("Amount (empty, error)", changed.getString("fields"))
+        assertEquals("Enter at least ₦•••", t.named("ui.error_shown").single().getJSONObject("props").getString("message"))
+        assertEquals(1, t.named("ui.rage_tap").size)
+        assertEquals("TopUpActivity", t.named("screen.viewed").single().getString("screen"))
+    }
+
+    @Test fun errorsCarryAppFramesAndTheTrailOnceAMinute() {
+        val t = FakeTransport()
+        val e = make(t)
+        e.screen("Send")
+        e.tap(0.1, 0.1, "Send")
+        val err = IllegalStateException("Card 4111111111111111 declined").apply {
+            stackTrace = arrayOf(StackTraceElement("com.smartsend.send.SendViewModel", "submit", "SendViewModel.kt", 42), StackTraceElement("android.view.View", "performClick", "View.java", 1))
+        }
+        e.error(err)
+        e.error(err)
+        clock += 61_000
+        e.error(err, fatal = true)
+        e.flushNow()
+        val errors = t.named("app.error").map { it.getJSONObject("props") }
+        assertEquals(2, errors.size)
+        assertEquals("Card •••••••••••••••• declined", errors[0].getString("message"))
+        assertEquals("SendViewModel.submit (SendViewModel.kt:42)", errors[0].getString("frames"))
+        assertEquals("Send > tap Send", errors[0].getString("trail"))
+        assertTrue(errors[1].getBoolean("fatal"))
+    }
+
+    @Test fun aCrashIsSavedAndSentOnTheNextLaunch() {
+        val s = MemoryStorage()
+        make(FakeTransport(), s).recordCrash(RuntimeException("boom"))
+        val t = FakeTransport()
+        make(t, s).flushNow()
+        val crash = t.named("app.error").single().getJSONObject("props")
+        assertEquals("crash", crash.getString("source"))
+        assertTrue(crash.getBoolean("fatal"))
+        assertNull(s.get("crash"))
+    }
+
+    @Test fun linksReportWhereTheyCameFromOnce() {
+        assertEquals("meta", readLink("smartsend://open?utm_source=meta&fbclid=Ab1")?.clickIdType)
+        assertNull(readLink("smartsend://plain"))
+        val t = FakeTransport()
+        val e = make(t)
+        e.openedFrom("smartsend://open?utm_source=tiktok&ttclid=T9")
+        e.openedFrom("smartsend://open?utm_source=tiktok&ttclid=T10")
+        e.flushNow()
+        assertEquals(1, t.sent.count { it.first == "/v1/attribution/install" })
+        val props = t.named("link.opened")[0].getJSONObject("props")
+        assertEquals("tiktok", props.getString("source"))
+        assertEquals("paid", props.getString("medium"))
+        assertNotEquals(JSONArray().length(), t.named("link.opened").size)
+    }
+}

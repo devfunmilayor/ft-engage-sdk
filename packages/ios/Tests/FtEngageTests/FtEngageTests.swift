@@ -1,0 +1,124 @@
+import XCTest
+@testable import FtEngage
+
+final class MemoryStorage: EngageStorage, @unchecked Sendable {
+    var values: [String: String] = [:]
+    func get(_ key: String) -> String? { values[key] }
+    func set(_ key: String, _ value: String?) { values[key] = value }
+}
+
+final class FakeTransport: EngageTransport, @unchecked Sendable {
+    var status = 200
+    var sent: [(path: String, headers: [String: String], body: [String: Any])] = []
+    func post(_ url: URL, headers: [String: String], body: Data) async throws -> Int {
+        sent.append((url.path, headers, (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]))
+        return status
+    }
+    var events: [[String: Any]] { sent.filter { $0.path == "/v1/events" }.flatMap { ($0.body["events"] as? [[String: Any]]) ?? [] } }
+    func named(_ n: String) -> [[String: Any]] { events.filter { $0["name"] as? String == n } }
+}
+
+final class Clock: @unchecked Sendable {
+    var date = Date(timeIntervalSince1970: 1_796_000_000)
+}
+
+final class FtEngageTests: XCTestCase {
+    private func make(_ t: FakeTransport, _ s: MemoryStorage = MemoryStorage(), _ c: Clock = Clock()) throws -> FtEngage {
+        try FtEngage(config: EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com/")!, appVersion: "3.0.0", appId: "smartsend-ios"), storage: s, transport: t, now: { c.date })
+    }
+
+    func testMaskingMatchesTheOtherPlatforms() {
+        XCTAssertEqual(redactText("Send ₦5,000 to ada@example.com, account 0123456789, step 2"), "Send ₦••• to •••@•••, account ••••••••••, step 2")
+        XCTAssertNil(redactText("   "))
+    }
+
+    func testRefusesASecretKey() {
+        XCTAssertThrowsError(try FtEngage(config: EngageConfig(publicKey: "sk_live_x", endpoint: URL(string: "https://x")!)))
+    }
+
+    func testRegistersIdentifiesThenSendsEvents() async throws {
+        let t = FakeTransport()
+        let engage = try make(t)
+        await engage.identify("ada", email: "ada@example.com")
+        await engage.track("transfer.sent", ["method": "bank"])
+        await engage.track("Bad Name")
+        await engage.flush()
+        XCTAssertEqual(t.sent.map(\.path), ["/v1/register", "/v1/identify", "/v1/events"])
+        XCTAssertEqual(t.sent[0].headers["authorization"], "Bearer pk_test_ios")
+        XCTAssertEqual(t.sent[0].headers["x-engage-app"], "smartsend-ios")
+        XCTAssertEqual(t.sent[0].body["platform"] as? String, "ios")
+        let sent = t.named("transfer.sent").first
+        XCTAssertEqual(sent?["userId"] as? String, "ada")
+        XCTAssertNotNil((sent?["eventId"] as? String)?.range(of: "^evt_[a-z0-9]{24}$", options: .regularExpression))
+        XCTAssertTrue(t.named("Bad Name").isEmpty)
+    }
+
+    func testKeepsEventsOnFailureAndSurvivesRestart() async throws {
+        let t = FakeTransport()
+        let s = MemoryStorage()
+        let engage = try make(t, s)
+        await engage.flush()
+        await engage.track("a.one")
+        t.status = 503
+        await engage.flush()
+        let waiting = await engage.pending
+        XCTAssertEqual(waiting, 2)
+        let restarted = try make(FakeTransport(), s)
+        let pendingAfter = await restarted.pending
+        let sameId = await restarted.installId == engage.installId
+        XCTAssertEqual(pendingAfter, 2)
+        XCTAssertTrue(sameId)
+    }
+
+    func testScreensContentErrorsAndRageTaps() async throws {
+        let t = FakeTransport()
+        let engage = try make(t)
+        await engage.screen("TopUpViewController")
+        let page = ScreenContent(title: "Top up", texts: ["Wallet balance ₦12,500.00"], buttons: ["Continue"], fields: [ScreenField(label: "Amount", filled: false, error: "Enter at least ₦100")], errors: [ScreenError(placement: "field", message: "Enter at least ₦100", field: "Amount")])
+        await engage.content(page)
+        await engage.content(page)
+        for _ in 0..<3 { await engage.tap(x: 0.5, y: 0.9, label: "Continue") }
+        await engage.flush()
+        XCTAssertEqual(t.named("screen.changed").count, 1)
+        let props = t.named("screen.changed")[0]["props"] as? [String: Any]
+        XCTAssertEqual(props?["texts"] as? String, "Wallet balance ₦•••")
+        XCTAssertEqual(props?["fields"] as? String, "Amount (empty, error)")
+        XCTAssertEqual((t.named("ui.error_shown").first?["props"] as? [String: Any])?["message"] as? String, "Enter at least ₦•••")
+        XCTAssertEqual(t.named("ui.rage_tap").count, 1)
+        XCTAssertEqual(t.named("screen.viewed").first?["screen"] as? String, "TopUpViewController")
+    }
+
+    func testErrorsCarryTheTrailOnceAMinute() async throws {
+        let t = FakeTransport()
+        let c = Clock()
+        let engage = try make(t, MemoryStorage(), c)
+        await engage.screen("Send")
+        await engage.tap(x: 0.1, y: 0.1, label: "Send")
+        let stack = ["0   SmartSend   0x0001 SendViewModel.submit() + 120", "1   UIKitCore   0x0002 -[UIApplication sendAction:] + 96"]
+        await engage.error(type: "TransferError", message: "Card 4111111111111111 declined", stack: stack)
+        await engage.error(type: "TransferError", message: "Card 4111111111111111 declined", stack: stack)
+        c.date = c.date.addingTimeInterval(61)
+        await engage.error(type: "TransferError", message: "again", stack: stack, fatal: true)
+        await engage.flush()
+        let errors = t.named("app.error").map { $0["props"] as! [String: Any] }
+        XCTAssertEqual(errors.count, 2)
+        XCTAssertEqual(errors[0]["message"] as? String, "Card •••••••••••••••• declined")
+        XCTAssertEqual(errors[0]["frames"] as? String, "SendViewModel.submit() + 120")
+        XCTAssertEqual(errors[0]["trail"] as? String, "Send > tap Send")
+        XCTAssertEqual(errors[1]["fatal"] as? Bool, true)
+    }
+
+    func testLinksReportWhereTheyCameFromOnce() async throws {
+        XCTAssertEqual(readLink(URL(string: "smartsend://open?utm_source=meta&fbclid=Ab1")!)?.clickIdType, "meta")
+        XCTAssertNil(readLink(URL(string: "smartsend://plain")!))
+        let t = FakeTransport()
+        let engage = try make(t)
+        await engage.opened(from: URL(string: "smartsend://open?utm_source=tiktok&ttclid=T9")!)
+        await engage.opened(from: URL(string: "smartsend://open?utm_source=tiktok&ttclid=T10")!)
+        await engage.flush()
+        XCTAssertEqual(t.sent.filter { $0.path == "/v1/attribution/install" }.count, 1)
+        let props = t.named("link.opened").first?["props"] as? [String: Any]
+        XCTAssertEqual(props?["source"] as? String, "tiktok")
+        XCTAssertEqual(props?["medium"] as? String, "paid")
+    }
+}

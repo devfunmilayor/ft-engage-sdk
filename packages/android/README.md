@@ -1,0 +1,22 @@
+# FtEngage for Android
+
+FT.Engage for native Android apps (Kotlin, minSdk 23). It follows the shared [SDK protocol](../../docs/PROTOCOL.md).
+
+```kotlin
+class App : Application() {
+    lateinit var engage: FtEngage
+    override fun onCreate() {
+        super.onCreate()
+        engage = FtEngageAndroid.start(this, EngageConfig(publicKey = "pk_test_...", endpoint = "https://your-api.example.com", appVersion = BuildConfig.VERSION_NAME))
+    }
+}
+
+engage.identify("user_1001", email = "ada@example.com")
+engage.track("transfer.sent", mapOf("method" to "bank"))
+```
+
+`FtEngageAndroid.start` records each activity as a screen, reads what is on screen every 1.5 seconds (the title, text, buttons, text fields and whether they are filled, field errors, images, list items and red error text, never field values), records taps and taps that hit nothing, saves crashes and sends them on the next launch with the trail of what the person did (your existing crash handler still runs), reads the deep link that opened an activity for UTM tags and Meta, TikTok, Snapchat, Google, X and LinkedIn click ids, and flushes when the app goes to the background. Report Compose screens with `engage.screen("Name")` and `engage.content(...)`.
+
+Set `view.engageSensitive = true` on any view to keep it out of screen reading. Text is masked on the device: emails, amounts of money and runs of four or more digits.
+
+Build and test: `./gradlew :ftengage:testDebugUnitTest`.

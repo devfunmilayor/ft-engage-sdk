@@ -14,3 +14,9 @@ pubspec.lock
 
 # Local maintainer tooling, never published
 tools/
+dist/
+.build/
+.swiftpm/
+packages/android/.gradle/
+packages/android/local.properties
+packages/android/**/build/

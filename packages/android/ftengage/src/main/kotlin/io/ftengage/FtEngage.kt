@@ -1,0 +1,295 @@
+package io.ftengage
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import kotlin.math.hypot
+import kotlin.math.min
+
+const val SDK_VERSION = "0.14.0"
+
+interface EngageTransport {
+    fun post(url: String, headers: Map<String, String>, body: String): Int
+}
+
+class HttpTransport : EngageTransport {
+    override fun post(url: String, headers: Map<String, String>, body: String): Int {
+        val c = URL(url).openConnection() as HttpURLConnection
+        return try {
+            c.requestMethod = "POST"
+            c.connectTimeout = 15_000
+            c.readTimeout = 20_000
+            c.doOutput = true
+            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+            c.outputStream.use { it.write(body.toByteArray()) }
+            c.responseCode
+        } finally {
+            c.disconnect()
+        }
+    }
+}
+
+interface EngageStorage {
+    fun get(key: String): String?
+    fun set(key: String, value: String?)
+}
+
+class MemoryStorage : EngageStorage {
+    private val values = HashMap<String, String>()
+    @Synchronized override fun get(key: String) = values[key]
+    @Synchronized override fun set(key: String, value: String?) {
+        if (value == null) values.remove(key) else values[key] = value
+    }
+}
+
+data class EngageConfig(
+    val publicKey: String,
+    val endpoint: String,
+    val appVersion: String? = null,
+    val appId: String? = null,
+    val batchSize: Int = 20,
+    val maxQueue: Int = 1000,
+    val sessionTimeoutMs: Long = 30 * 60_000,
+    val appPackage: String? = null,
+)
+
+private val NAME = Regex("^[a-z][a-z0-9_.]{0,63}$")
+private val KEY = Regex("^[a-z][a-z0-9_]{0,39}$")
+private val MONEY_KEY = Regex("(^|_)(amount|amounts|fee|fees|rate|rates|price|prices|balance|balances|revenue|volume|usd|total|cost|salary)($|_)")
+
+fun cleanProps(props: Map<String, Any?>): Map<String, Any?> {
+    val out = LinkedHashMap<String, Any?>()
+    for ((k, v) in props) {
+        if (out.size >= 40 || !KEY.matches(k) || MONEY_KEY.containsMatchIn(k)) continue
+        when (v) {
+            is String -> out[k] = v.take(256)
+            is Number, is Boolean, null -> out[k] = v
+        }
+    }
+    return out
+}
+
+internal fun isoNow(date: Date): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(date)
+
+/** FT.Engage for Android. Follows the shared SDK protocol in docs/PROTOCOL.md. */
+class FtEngage(
+    val config: EngageConfig,
+    private val storage: EngageStorage = MemoryStorage(),
+    private val transport: EngageTransport = HttpTransport(),
+    private val now: () -> Long = { System.currentTimeMillis() },
+    private val executor: Executor = Executors.newSingleThreadExecutor(),
+) {
+    val trail = Trail()
+    var installId: String = storage.get("install") ?: Ids.install()
+        private set
+    private val queue = ArrayList<JSONObject>()
+    private var pendingRegister: JSONObject? = null
+    private var pendingIdentify: JSONObject? = null
+    private var pendingLogout = false
+    private var userId: String? = storage.get("user")
+    private var failures = 0
+    private var retryAt = 0L
+    private var sid: String? = null
+    private var lastActivity = 0L
+    private var screenName: String? = null
+    private var fingerprint: String? = null
+    private var contentOnScreen = 0
+    private val shownErrors = HashSet<String>()
+    private val reported = HashMap<String, Long>()
+    private var reportedInSession = 0
+    private val taps = ArrayList<Triple<Double, Double, Long>>()
+
+    init {
+        require(config.publicKey.startsWith("pk_test_") || config.publicKey.startsWith("pk_live_")) {
+            "FT.Engage needs a public key (pk_test_ or pk_live_). Never put a secret key in an app."
+        }
+        storage.set("install", installId)
+        storage.get("queue")?.let { saved -> JSONArray(saved).let { a -> for (i in 0 until a.length()) queue += a.getJSONObject(i) } }
+        val registration = JSONObject().put("installId", installId).put("platform", "android").put("sdkVersion", SDK_VERSION).put("timezone", TimeZone.getDefault().id)
+        config.appVersion?.let { registration.put("appVersion", it) }
+        if (storage.get("registered") != registration.toString()) pendingRegister = registration
+        storage.get("crash")?.let { saved ->
+            val props = JSONObject(saved)
+            val at = props.remove("at") as? String ?: isoNow(Date(now()))
+            queue += JSONObject().put("eventId", Ids.event()).put("name", "app.error").put("installId", installId).put("at", at).put("props", props).also { e -> userId?.let { e.put("userId", it) } }
+            storage.set("crash", null)
+            persist()
+        }
+    }
+
+    val pending: Int @Synchronized get() = queue.size
+
+    private fun persist() = storage.set("queue", JSONArray(queue).toString())
+
+    private fun active(): String {
+        val t = now()
+        if (sid == null || t - lastActivity > config.sessionTimeoutMs) {
+            sid?.let { enqueue("session.ended", mapOf("sid" to it), lastActivity) }
+            sid = Ids.session()
+            reportedInSession = 0
+            reported.clear()
+            lastActivity = t
+            enqueue("session.started", mapOf("sid" to sid))
+        }
+        lastActivity = t
+        return sid!!
+    }
+
+    private fun enqueue(name: String, props: Map<String, Any?>, at: Long = now()) {
+        val event = JSONObject().put("eventId", Ids.event()).put("name", name).put("installId", installId).put("at", isoNow(Date(at))).put("props", JSONObject(props.mapValues { it.value ?: JSONObject.NULL }))
+        userId?.let { event.put("userId", it) }
+        screenName?.let { event.put("screen", it.take(128)) }
+        queue += event
+        while (queue.size > config.maxQueue) queue.removeAt(0)
+        persist()
+        if (queue.size >= config.batchSize) flush()
+    }
+
+    @Synchronized fun identify(userId: String, email: String? = null, traits: Map<String, Any?> = emptyMap()) {
+        this.userId = userId
+        storage.set("user", userId)
+        pendingLogout = false
+        pendingIdentify = JSONObject().put("installId", installId).put("userId", userId).put("traits", JSONObject(cleanProps(traits).mapValues { it.value ?: JSONObject.NULL })).also { b -> email?.let { b.put("email", it) } }
+        flush()
+    }
+
+    @Synchronized fun logout() {
+        userId = null
+        pendingIdentify = null
+        pendingLogout = true
+        storage.set("user", null)
+        trail.clear()
+        flush()
+    }
+
+    @Synchronized fun track(name: String, props: Map<String, Any?> = emptyMap()) {
+        if (!NAME.matches(name)) return
+        active()
+        enqueue(name, cleanProps(props))
+    }
+
+    @Synchronized fun screen(name: String) {
+        val clean = name.trim().take(128)
+        if (clean.isEmpty() || clean == screenName) return
+        val session = active()
+        val from = screenName
+        screenName = clean
+        fingerprint = null
+        contentOnScreen = 0
+        shownErrors.clear()
+        taps.clear()
+        trail.add(clean)
+        enqueue("screen.viewed", buildMap { put("sid", session); from?.let { put("from", it) } })
+    }
+
+    @Synchronized fun content(content: ScreenContent) {
+        if (screenName == null) return
+        val n = content.normalised()
+        if (n.empty || n.fingerprint == fingerprint || contentOnScreen >= 30) return
+        fingerprint = n.fingerprint
+        contentOnScreen += 1
+        val session = active()
+        enqueue("screen.changed", n.props + ("sid" to session))
+        for (e in n.errors) {
+            if (!shownErrors.add("${e.where}|${e.field ?: ""}|${e.message}")) continue
+            trail.add("saw ${e.message}")
+            enqueue("ui.error_shown", buildMap { put("sid", session); put("where", e.where); put("message", e.message); e.field?.let { put("field", it) } })
+        }
+    }
+
+    @Synchronized fun tap(x: Double, y: Double, label: String? = null, dead: Boolean = false) {
+        if (screenName == null) return
+        val session = active()
+        val cx = Math.round(x.coerceIn(0.0, 1.0) * 1000) / 1000.0
+        val cy = Math.round(y.coerceIn(0.0, 1.0) * 1000) / 1000.0
+        val clean = label?.let { redactText(it, 32) }
+        trail.add(clean?.let { "tap $it" } ?: "tap")
+        val props = buildMap<String, Any?> { put("sid", session); put("x", cx); put("y", cy); clean?.let { put("label", it) }; if (dead) put("dead", true) }
+        enqueue("ui.tap", props)
+        val t = now()
+        taps.removeAll { t - it.third > 1000 || hypot(it.first - cx, it.second - cy) > 0.06 }
+        taps += Triple(cx, cy, t)
+        if (taps.size == 3) enqueue("ui.rage_tap", props + ("taps" to 3))
+    }
+
+    @Synchronized fun error(error: Throwable, fatal: Boolean = false, source: String = "app") {
+        val props = errorProps(error, fatal, trail.describe(), source, config.appPackage)
+        val signature = props["signature"] as String
+        val t = now()
+        val last = reported[signature]
+        if ((last != null && t - last < 60_000) || reportedInSession >= 25) return
+        reported[signature] = t
+        reportedInSession += 1
+        val session = active()
+        enqueue("app.error", props + ("sid" to session))
+    }
+
+    /** Saves a crash synchronously so it survives the process dying. It is sent on the next launch. */
+    fun recordCrash(error: Throwable) {
+        val props = JSONObject(errorProps(error, true, trail.describe(), "crash", config.appPackage)).put("at", isoNow(Date(now())))
+        storage.set("crash", props.toString())
+    }
+
+    @Synchronized fun openedFrom(link: String) {
+        val found = readLink(link) ?: return
+        track("link.opened", mapOf("url_host" to found.host, "source" to found.source, "medium" to found.medium, "campaign" to found.campaign, "click_id_type" to found.clickIdType))
+        val referrer = found.referrer ?: return
+        if (storage.get("referrer") != null) return
+        storage.set("referrer", referrer)
+        val body = JSONObject().put("installId", installId).put("referrer", referrer).toString()
+        executor.execute { runCatching { post("/v1/attribution/install", body) } }
+    }
+
+    private fun post(path: String, body: String): Int {
+        val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}")
+        config.appId?.let { headers["x-engage-app"] = it }
+        return transport.post(config.endpoint.trimEnd('/') + path, headers, body)
+    }
+
+    private fun step(path: String, body: String, ok: Set<Int>): Boolean {
+        val status = runCatching { post(path, body) }.getOrNull()
+        if (status != null && status in ok) return true
+        synchronized(this) {
+            failures += 1
+            retryAt = now() + min(300, 1 shl min(failures, 9)) * 1000L
+        }
+        return false
+    }
+
+    fun flush(force: Boolean = false) = executor.execute { flushNow(force) }
+
+    /** Sends everything waiting, on the calling thread. */
+    fun flushNow(force: Boolean = false) {
+        if (!force && now() < synchronized(this) { retryAt }) return
+        synchronized(this) { pendingRegister }?.let { r ->
+            if (!step("/v1/register", r.toString(), setOf(200, 400))) return
+            synchronized(this) { storage.set("registered", r.toString()); pendingRegister = null }
+        }
+        if (synchronized(this) { pendingLogout }) {
+            if (!step("/v1/logout", JSONObject().put("installId", installId).toString(), setOf(200, 400, 404))) return
+            synchronized(this) { pendingLogout = false }
+        }
+        synchronized(this) { pendingIdentify }?.let { i ->
+            if (!step("/v1/identify", i.toString(), setOf(200, 400))) return
+            synchronized(this) { if (pendingIdentify === i) pendingIdentify = null }
+        }
+        while (true) {
+            val batch = synchronized(this) { queue.take(50).toList() }
+            if (batch.isEmpty()) break
+            val body = JSONObject().put("sentAt", isoNow(Date(now()))).put("events", JSONArray(batch)).toString()
+            if (!step("/v1/events", body, setOf(200, 400, 422))) return
+            synchronized(this) {
+                repeat(batch.size) { queue.removeAt(0) }
+                persist()
+            }
+        }
+        synchronized(this) { failures = 0; retryAt = 0 }
+    }
+}
