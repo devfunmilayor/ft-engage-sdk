@@ -21,8 +21,8 @@ Not built yet: native push token and permission reading (you supply a `PushSourc
 | Flutter | `ft_engage_flutter` on pub.dev | below |
 | Web | `@ft-engage/sdk` | [packages/js](packages/js/README.md) |
 | React Native | `@ft-engage/react-native` | [packages/react-native](packages/react-native/README.md) |
-| iOS (Swift, UIKit) | Swift package `FtEngage` | [packages/ios](packages/ios/README.md) |
-| Android (Kotlin) | `io.ftengage:ftengage` | [packages/android](packages/android/README.md) |
+| iOS (Swift, UIKit) | Swift package `FtEngage`, from this repository | [packages/ios](packages/ios/README.md) |
+| Android (Kotlin) | `com.github.devfunmilayor:ft-engage-android` on JitPack | [packages/android](packages/android/README.md) |
 
 All of them follow the same [protocol](docs/PROTOCOL.md): the same events, the same masking, the same error reports and the same ad click ids, so FT.Engage reads every app the same way.
 

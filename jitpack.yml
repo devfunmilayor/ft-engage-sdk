@@ -1,0 +1,4 @@
+jdk:
+  - openjdk17
+install:
+  - cd packages/android && ./gradlew :ftengage:publishToMavenLocal -PftEngageVersion=$VERSION
