@@ -19,7 +19,7 @@ Not built yet: native push token and permission reading (you supply a `PushSourc
 | Platform | Package | Guide |
 |---|---|---|
 | Flutter | `ft_engage_flutter` on pub.dev | below |
-| Web | `@ft-engage/sdk` on npm | [packages/js](packages/js/README.md) |
+| Web, including React | `@ft-engage/sdk` on npm | [packages/js](packages/js/README.md) |
 | React Native | `@ft-engage/react-native` on npm | [packages/react-native](packages/react-native/README.md) |
 | iOS (Swift, UIKit) | Swift package `FtEngage`, from this repository | [packages/ios](packages/ios/README.md) |
 | Android (Kotlin) | `com.github.devfunmilayor:ft-engage-sdk` on JitPack | [packages/android](packages/android/README.md) |

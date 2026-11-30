@@ -24,3 +24,54 @@ engage.track('transfer.sent', { method: 'bank' });
 ```
 
 `autoTrack` records route changes as screens, clicks with their button or link text (and clicks that hit nothing), uncaught errors and promise rejections, the link that opened the page (UTM tags and Meta, TikTok, Snapchat, Google, X and LinkedIn click ids), and what is on the page in words: the heading, text, buttons, form fields (filled or not, never their values), alerts and dialogs. Everything is masked before it leaves the browser: emails, amounts of money and runs of four or more digits. Add `data-engage-sensitive` to any element to keep it out entirely. Turn parts off with `autoTrack(engage, { content: false, taps: false })`.
+
+## React
+
+React apps on the web (React Router, Vite, Create React App, Next.js) use this package. `@ft-engage/react-native` is only for React Native.
+
+```ts
+// engage.ts
+import { FtEngage, browserStorage } from '@ft-engage/sdk';
+
+export const engageReady = FtEngage.init({
+  publicKey: 'pk_test_...',
+  endpoint: 'https://your-api.example.com',
+  platform: 'web',
+  appVersion: '1.0.0',
+  storage: browserStorage(),
+});
+```
+
+```tsx
+// App.tsx
+import { useEffect } from 'react';
+import { autoTrack } from '@ft-engage/sdk/web';
+import { engageReady } from './engage';
+
+export function App() {
+  useEffect(() => {
+    let stop = () => {};
+    let gone = false;
+    void engageReady.then((engage) => {
+      if (!gone) stop = autoTrack(engage, { screenName: (l) => l.pathname.replace(/\/\d+/g, '/:id') });
+    });
+    return () => {
+      gone = true;
+      stop();
+    };
+  }, []);
+  return <Routes>{/* your routes */}</Routes>;
+}
+```
+
+```ts
+// after sign in, or anywhere you want an event
+const engage = await engageReady;
+await engage.identify(user.id, { email: user.email });
+engage.track('order.placed', { items: 3 });
+```
+
+- Route changes are picked up from the browser history, so React Router and the Next.js router need nothing extra.
+- `screenName` groups pages such as `/orders/123` and `/orders/456` into one screen, `/orders/:id`. Leave it out to use the path as it is.
+- `autoTrack` returns a function that stops it, so the effect cleans up and React's development mode does not attach it twice.
+- Next.js: start it in a `'use client'` component inside `useEffect`. It needs `window`, so it cannot run while the page renders on the server.
