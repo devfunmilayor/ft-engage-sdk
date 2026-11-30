@@ -1,5 +1,6 @@
 apply(plugin = "com.android.library")
 apply(plugin = "org.jetbrains.kotlin.android")
+apply(plugin = "maven-publish")
 
 configure<com.android.build.gradle.LibraryExtension> {
     namespace = "io.ftengage"
@@ -14,6 +15,24 @@ configure<com.android.build.gradle.LibraryExtension> {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+    }
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+        }
+    }
+}
+
+afterEvaluate {
+    configure<PublishingExtension> {
+        publications {
+            create<MavenPublication>("release") {
+                from(components["release"])
+                groupId = "com.github.devfunmilayor"
+                artifactId = "ft-engage-android"
+                version = (findProperty("ftEngageVersion") as String?) ?: "0.14.0"
+            }
+        }
     }
 }
 

@@ -2,7 +2,13 @@
 
 FT.Engage for native iOS apps (Swift Package Manager, iOS 14+). It follows the shared [SDK protocol](../../docs/PROTOCOL.md).
 
-Add the package from `https://github.com/devfunmilayor/ft-engage-sdk.git` (path `packages/ios`), then:
+Add the package in Xcode (File > Add Package Dependencies) or in `Package.swift`:
+
+```swift
+.package(url: "https://github.com/devfunmilayor/ft-engage-sdk.git", from: "0.14.1")
+```
+
+Then:
 
 ```swift
 import FtEngage

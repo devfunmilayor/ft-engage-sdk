@@ -2,6 +2,24 @@
 
 FT.Engage for native Android apps (Kotlin, minSdk 23). It follows the shared [SDK protocol](../../docs/PROTOCOL.md).
 
+It is built by JitPack from the tags in this repository. Add JitPack to your repositories in `settings.gradle.kts`, then the dependency:
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://jitpack.io")
+    }
+}
+```
+
+```kotlin
+dependencies {
+    implementation("com.github.devfunmilayor:ft-engage-android:v0.14.1")
+}
+```
+
 ```kotlin
 class App : Application() {
     lateinit var engage: FtEngage
