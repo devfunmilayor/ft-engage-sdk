@@ -1,16 +1,25 @@
 {
   "name": "@ft-engage/sdk",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "FT.Engage SDK core for the web and React Native: events, identity, sessions, screen content, errors and attribution.",
   "license": "MIT",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./web": { "types": "./dist/web.d.ts", "default": "./dist/web.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./web": {
+      "types": "./dist/web.d.ts",
+      "default": "./dist/web.js"
+    }
   },
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "sideEffects": false,
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
