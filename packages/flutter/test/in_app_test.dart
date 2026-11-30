@@ -36,7 +36,10 @@ class FeedTransport implements Transport, ReadTransport {
   ];
 }
 
-Map<String, Object?> message(String layout) => {
+Map<String, Object?> message(
+  String layout, [
+  Map<String, Object?> extra = const {},
+]) => {
   'id': 'm1',
   'trigger': {'event': 'cart.opened'},
   'layout': layout,
@@ -47,6 +50,7 @@ Map<String, Object?> message(String layout) => {
   'delaySeconds': 0,
   'maxShows': 1,
   'minHoursBetween': 0,
+  ...extra,
 };
 
 final stores = <FtEngage, MemoryStore>{};
@@ -76,8 +80,9 @@ Future<(FtEngage, FeedTransport, List<Uri>)> start(
   WidgetTester tester, {
   String layout = 'modal',
   bool enabled = true,
+  Map<String, Object?> extra = const {},
 }) async {
-  final transport = FeedTransport([message(layout)]);
+  final transport = FeedTransport([message(layout, extra)]);
   final opened = <Uri>[];
   late FtEngage engage;
   final store = MemoryStore();
@@ -164,6 +169,31 @@ void main() {
     expect(engage.inApp, isNull);
     await trigger(tester, engage);
     expect(find.text('Free delivery'), findsNothing);
+    engage.dispose();
+  });
+
+  testWidgets('a banner set to the bottom in the console sits at the bottom', (
+    tester,
+  ) async {
+    final (engage, _, _) = await start(
+      tester,
+      layout: 'banner',
+      extra: {
+        'position': 'bottom',
+        'blocks': ['title', 'button', 'body'],
+      },
+    );
+    await trigger(tester, engage);
+    final height =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    expect(
+      tester.getTopLeft(find.text('Free delivery')).dy,
+      greaterThan(height / 2),
+    );
+    expect(
+      tester.getTopLeft(find.byKey(const Key('ft-in-app-action'))).dy,
+      lessThan(tester.getTopLeft(find.text('Order before 6pm.')).dy),
+    );
     engage.dispose();
   });
 }

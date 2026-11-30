@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0
+
+- In-app messages carry where they sit (`position`: top, center or bottom), an optional https image (`imageUrl`) and the order of their parts (`parts`: image, title, body, button), as set in the console's drag-and-drop editor. Unknown values fall back to the old layout.
+
 ## 0.14.0
 
 - `ScreenDigest`, `ScreenField` and `ScreenError` describe what is on a screen in words, masked, and turn it into compact event properties.

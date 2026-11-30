@@ -97,7 +97,11 @@ class _EngageInAppState extends State<EngageInApp> {
           Positioned.fill(
             child: SafeArea(
               child: Align(
-                alignment: modal ? Alignment.center : Alignment.topCenter,
+                alignment: switch (m.position) {
+                  InAppPosition.top => Alignment.topCenter,
+                  InAppPosition.center => Alignment.center,
+                  InAppPosition.bottom => Alignment.bottomCenter,
+                },
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: ConstrainedBox(
@@ -110,7 +114,15 @@ class _EngageInAppState extends State<EngageInApp> {
                       builder: (context, t, child) => Opacity(
                         opacity: t,
                         child: Transform.translate(
-                          offset: Offset(0, (modal ? 12 : -24) * (1 - t)),
+                          offset: Offset(
+                            0,
+                            switch (m.position) {
+                                  InAppPosition.top => -24,
+                                  InAppPosition.center => 12,
+                                  InAppPosition.bottom => 24,
+                                } *
+                                (1 - t),
+                          ),
                           child: child,
                         ),
                       ),
