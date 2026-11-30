@@ -4,7 +4,7 @@ import 'package:ft_engage_flutter/ft_engage_flutter.dart';
 
 final _form = GlobalKey<FormState>();
 
-Widget _topUp({bool covered = false}) => MaterialApp(
+Widget _topUp() => MaterialApp(
   home: Builder(
     builder: (context) => Scaffold(
       appBar: AppBar(title: const Text('Top up')),

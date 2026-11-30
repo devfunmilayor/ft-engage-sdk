@@ -16,7 +16,7 @@ const fakes = () => {
       os: 'android',
       appState: { addEventListener: (_: 'change', fn: (s: string) => void) => ((listeners.app = fn), { remove: () => delete listeners.app }) },
       linking: {
-        getInitialURL: async () => 'sampleapp://home?utm_source=snapchat&ScCid=S1',
+        getInitialURL: async () => 'examplewallet://home?utm_source=snapchat&ScCid=S1',
         addEventListener: (_: 'url', fn: (e: { url: string }) => void) => ((listeners.url = fn), { remove: () => delete listeners.url }),
       },
       errorUtils: {
