@@ -97,7 +97,16 @@ $calls = [];
 $waits = [];
 $client = fake([[503, ['error' => 'unavailable']], [429, ['error' => 'rate_limited']], [200, ['accepted' => 1, 'duplicates' => 0, 'rejected' => []]]], $calls, $waits);
 check($client->track([['eventId' => 'evt_00000001', 'name' => 'a.b', 'installId' => 'inst_00000001']])['accepted'] === 1 && $waits === [250, 500], 'retries with backoff');
-foreach ([[[400, ['error' => 'invalid_identify']]], 1, 400, 'invalid_identify'], [[[429, ['error' => 'quota_exceeded']]], 1, 429, 'quota_exceeded'], [[[502, '<html>'], [502, '<html>'], [502, '<html>']], 3, 502, 'invalid_response']] as [$answers, $expectCalls, $status, $code]) {
+$errorCases = [
+    ['answers' => [[400, ['error' => 'invalid_identify']]], 'calls' => 1, 'status' => 400, 'code' => 'invalid_identify'],
+    ['answers' => [[429, ['error' => 'quota_exceeded']]], 'calls' => 1, 'status' => 429, 'code' => 'quota_exceeded'],
+    ['answers' => [[502, '<html>'], [502, '<html>'], [502, '<html>']], 'calls' => 3, 'status' => 502, 'code' => 'invalid_response'],
+];
+foreach ($errorCases as $case) {
+    $answers = $case['answers'];
+    $expectCalls = $case['calls'];
+    $status = $case['status'];
+    $code = $case['code'];
     $calls = [];
     $client = fake($answers, $calls, $waits);
     try {

@@ -88,4 +88,4 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-      - run: php -l packages/server-php/src/Client.php && php packages/server-php/tests/run.php
+      - run: for f in packages/server-php/src/*.php packages/server-php/tests/*.php; do php -l "$f"; done && php packages/server-php/tests/run.php
