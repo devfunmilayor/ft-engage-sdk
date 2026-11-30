@@ -59,49 +59,64 @@ class InAppCard extends StatelessWidget {
                 ? CrossAxisAlignment.stretch
                 : CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      message.title,
-                      textAlign: modal ? TextAlign.center : TextAlign.start,
-                      style:
-                          (modal
-                                  ? theme.textTheme.titleLarge
-                                  : theme.textTheme.titleSmall)
-                              ?.copyWith(color: text),
-                    ),
+              Align(
+                alignment: Alignment.topRight,
+                child: Semantics(
+                  button: true,
+                  label: MaterialLocalizations.of(context).closeButtonLabel,
+                  child: IconButton(
+                    key: const Key('ft-in-app-close'),
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.close, size: 18, color: muted),
+                    onPressed: onClose,
                   ),
-                  Semantics(
-                    button: true,
-                    label: MaterialLocalizations.of(context).closeButtonLabel,
-                    child: IconButton(
-                      key: const Key('ft-in-app-close'),
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(Icons.close, size: 18, color: muted),
-                      onPressed: onClose,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                message.body,
-                textAlign: modal ? TextAlign.center : TextAlign.start,
-                style: theme.textTheme.bodyMedium?.copyWith(color: muted),
-              ),
-              if (label != null && label.isNotEmpty) ...[
-                SizedBox(height: modal ? 18 : 10),
-                FilledButton(
-                  key: const Key('ft-in-app-action'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: style.button,
-                    foregroundColor: style.buttonText,
-                  ),
-                  onPressed: onAction,
-                  child: Text(label),
                 ),
+              ),
+              for (final (i, part) in message.parts.indexed) ...[
+                if (i > 0)
+                  SizedBox(
+                    height: part == InAppPart.button ? (modal ? 18 : 10) : 8,
+                  ),
+                switch (part) {
+                  InAppPart.image => ClipRRect(
+                    key: const Key('ft-in-app-image'),
+                    borderRadius: BorderRadius.circular(12),
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: Image.network(
+                        message.imageUrl!,
+                        fit: BoxFit.cover,
+                        semanticLabel: '',
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                  InAppPart.title => Text(
+                    message.title,
+                    key: const Key('ft-in-app-title'),
+                    textAlign: modal ? TextAlign.center : TextAlign.start,
+                    style:
+                        (modal
+                                ? theme.textTheme.titleLarge
+                                : theme.textTheme.titleSmall)
+                            ?.copyWith(color: text),
+                  ),
+                  InAppPart.body => Text(
+                    message.body,
+                    key: const Key('ft-in-app-body'),
+                    textAlign: modal ? TextAlign.center : TextAlign.start,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+                  ),
+                  InAppPart.button => FilledButton(
+                    key: const Key('ft-in-app-action'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: style.button,
+                      foregroundColor: style.buttonText,
+                    ),
+                    onPressed: onAction,
+                    child: Text(label!),
+                  ),
+                },
               ],
             ],
           ),

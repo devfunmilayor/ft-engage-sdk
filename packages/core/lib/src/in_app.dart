@@ -6,6 +6,12 @@ import 'storage.dart';
 
 enum InAppLayout { modal, banner }
 
+/// Where an in-app message sits on the screen.
+enum InAppPosition { top, center, bottom }
+
+/// The parts of an in-app message, drawn in the order the console set.
+enum InAppPart { image, title, body, button }
+
 /// A message to show inside the app, as the server sent it.
 class InAppMessage {
   const InAppMessage({
@@ -21,7 +27,11 @@ class InAppMessage {
     this.maxShows = 1,
     this.minHoursBetween = 24,
     this.updatedAt,
-  });
+    InAppPosition? position,
+    this.imageUrl,
+    List<InAppPart>? parts,
+  }) : _position = position,
+       _parts = parts;
 
   final String id;
   final String triggerEvent;
@@ -35,6 +45,43 @@ class InAppMessage {
   final int maxShows;
   final int minHoursBetween;
   final DateTime? updatedAt;
+  final InAppPosition? _position;
+  final List<InAppPart>? _parts;
+
+  /// An https image to show, when the message has one.
+  final String? imageUrl;
+
+  /// Where the message sits: as set in the console, or the middle for a
+  /// modal and the top for a banner.
+  InAppPosition get position =>
+      _position ??
+      (layout == InAppLayout.modal ? InAppPosition.center : InAppPosition.top);
+
+  /// The parts to draw, in order. The title and body are always there; the
+  /// image and button only when the message has them.
+  List<InAppPart> get parts {
+    final hasImage = imageUrl != null;
+    final hasButton = (buttonLabel ?? '').isNotEmpty;
+    final order = _parts ?? InAppPart.values;
+    final out = [
+      for (final p in order)
+        if ((p != InAppPart.image || hasImage) &&
+            (p != InAppPart.button || hasButton))
+          p,
+    ];
+    for (final p in const [InAppPart.title, InAppPart.body]) {
+      if (!out.contains(p)) out.add(p);
+    }
+    return out;
+  }
+
+  static String? _image(Object? raw) {
+    if (raw is! String) return null;
+    final uri = Uri.tryParse(raw);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty
+        ? raw
+        : null;
+  }
 
   static InAppMessage? tryParse(Object? raw) {
     try {
@@ -55,6 +102,16 @@ class InAppMessage {
         maxShows: (j['maxShows'] as int? ?? 1).clamp(1, 20),
         minHoursBetween: (j['minHoursBetween'] as int? ?? 24).clamp(0, 720),
         updatedAt: DateTime.tryParse(j['updatedAt'] as String? ?? ''),
+        position: InAppPosition.values
+            .where((p) => p.name == j['position'])
+            .firstOrNull,
+        imageUrl: _image(j['imageUrl']),
+        parts: j['blocks'] is List
+            ? [
+                for (final b in j['blocks'] as List)
+                  ...InAppPart.values.where((p) => p.name == b),
+              ]
+            : null,
       );
     } on Object {
       return null;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0
+
+- `EngageInApp` places each message at the top, middle or bottom, and draws its image, title, text and button in the order set in the console. Messages without these fields look as before.
+- Requires `ft_engage_core` 0.15.0.
+
 ## 0.14.0
 
 - Screen understanding: while a screen is open, `EngageInsights` reads what is on it in words (the app bar title, visible text, buttons, form fields and whether they are filled, errors under fields or in dialogs, snack bars and banners, counts of images and list items) and sends it as `screen.changed` when it meaningfully changes. Field values are never read. Covered routes, hidden widgets and `EngageSensitive` areas are skipped, and emails, amounts of money and runs of four or more digits are masked on the device. `readScreen()` is exported. `InsightsConfig(screenContent: false)` turns it off.
