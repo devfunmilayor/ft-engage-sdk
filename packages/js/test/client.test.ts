@@ -47,7 +47,7 @@ test('registers first, then identifies, then sends events with the right headers
   assert.deepEqual(r.calls.map((c) => c.path), ['/v1/register', '/v1/identify', '/v1/events']);
   assert.equal(r.calls[0]!.headers.authorization, 'Bearer pk_test_abc');
   assert.equal(r.calls[0]!.headers['x-engage-app'], 'examplewallet-web');
-  assert.deepEqual(r.calls[0]!.body, { installId: r.engage.id, platform: 'web', sdkVersion: '0.14.0', appVersion: '2.1.0', timezone: 'Africa/Lagos' });
+  assert.deepEqual(r.calls[0]!.body, { installId: r.engage.id, platform: 'web', sdkVersion: '0.14.1', appVersion: '2.1.0', timezone: 'Africa/Lagos' });
   assert.deepEqual(r.calls[1]!.body.traits, { plan: 'gold' });
   const sent = r.named('transfer.sent')[0];
   assert.deepEqual(sent.props, { method: 'bank' });
