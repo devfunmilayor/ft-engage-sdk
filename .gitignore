@@ -17,3 +17,6 @@ tools/
 dist/
 .build/
 .swiftpm/
+packages/android/.gradle/
+packages/android/local.properties
+packages/android/**/build/
