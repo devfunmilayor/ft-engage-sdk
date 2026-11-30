@@ -1,5 +1,9 @@
 # In-app messages
 
+In-app messages are drawn by the Flutter SDK today. The web, React Native, iOS and Android SDKs record the events that trigger them, but do not draw them yet.
+
+From 0.15.0 the Flutter SDK also follows the console's drag-and-drop editor: the message sits at the top, middle or bottom, and its image, title, text and button appear in the order you set. Older versions show the usual layout.
+
 Cards and banners shown inside your app when someone does something, written and published in the FT.Engage console under In-app. Nothing ships in your app binary: you publish a message and devices pick it up.
 
 ## Set up

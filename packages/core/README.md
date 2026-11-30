@@ -17,3 +17,7 @@ await client.flush();
 ```
 
 Most apps should use `ft_engage_flutter`, which supplies storage, lifecycle events and device registration. See the repository docs for the API reference and privacy notes.
+
+## Other platforms
+
+FT.Engage also has SDKs for the web and React (`@ft-engage/sdk`), React Native (`@ft-engage/react-native`), native iOS (Swift) and native Android (Kotlin), and server libraries for Node.js, Python, Go and PHP, all on one protocol. See the [repository README](https://github.com/devfunmilayor/ft-engage-sdk#pick-your-platform).

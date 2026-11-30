@@ -1,5 +1,13 @@
 # Push notifications
 
+| Platform | How push permission and the token reach FT.Engage |
+|---|---|
+| Flutter | A `PushSource`. `ft_engage_firebase` is a ready-made one for Firebase Cloud Messaging, described below. |
+| Web, React, React Native | Call `engage.setPush(status, token)` with `'granted'`, `'denied'` or `'unknown'` and the token from your push library, such as `@react-native-firebase/messaging`. |
+| iOS, Android | Not yet. Register the token from your server, or use the Flutter or React Native SDK for now. |
+
+Sending is configured in the console under Channels: connect your own Firebase project there, and pushes go to the tokens your apps report.
+
 The SDK tells FT.Engage whether a device can receive push and, when it can, which token to send to. It does this through a `PushSource`. The `ft_engage_firebase` package is a ready-made one for apps that use Firebase Cloud Messaging.
 
 ## Set up with Firebase

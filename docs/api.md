@@ -1,6 +1,19 @@
 # API reference
 
-## FtEngage (ft_engage_flutter)
+Every public call, per platform. The rules for identity, delivery and errors at the end apply to all of them.
+
+| Platform | Section |
+|---|---|
+| Flutter | [Flutter](#flutter) |
+| Web and React | [Web and React](#web-and-react) |
+| React Native | [React Native](#react-native) |
+| iOS | [iOS](#ios) |
+| Android | [Android](#android) |
+| Node.js, Python, Go, PHP | [Server libraries](#server-libraries) |
+
+## Flutter
+
+### FtEngage (ft_engage_flutter)
 
 | Member | Purpose |
 |---|---|
@@ -21,9 +34,88 @@ Automatic events: `app.opened` on init, `app.foregrounded` on resume, `app.backg
 
 Sessions: a session starts at launch, or on resume after more than `sessionTimeout` (30 minutes by default) without the app in use, and is sent as `session.started` with `session_number` and `first`. When the next session starts, the previous one is sent as `session.ended` with `session_number` and `duration_seconds`, timed at its last activity. Pass `sessionTimeout: null` to turn sessions off. `engage.sessions` is the `SessionTracker`, or `null` when off.
 
-## EngageClient (ft_engage_core)
+### EngageClient (ft_engage_core)
 
 Same methods, plus `register(RegisterInfo)`, `installId`, `userId`, `consent`, `pendingCount` and `flush({force})`. Inject `Transport`, `EngageStorage`, `Clock` and `IdGenerator` for tests. `EngageStorage` combines a small key-value store with an ordered event queue, and `MemoryStore` is the in-memory version.
+
+## Web and React
+
+`@ft-engage/sdk`, for any browser app.
+
+| Member | Purpose |
+|---|---|
+| `FtEngage.init({publicKey, endpoint, platform, appVersion, appId, storage, requireConsent, timezone, locale, sessionTimeoutMs, batchSize, flushIntervalMs, maxQueue})` | Start the client. Use `platform: 'web'` and `storage: browserStorage()` in a browser. |
+| `identify(userId, {email, phone, traits, consent, userHash, userHashExpiresAt})` | Link this install to a person. `consent` records marketing choices per channel. |
+| `logout()` | Unlink the install on the server and stop tagging events. |
+| `track(name, props, {screen})` | Queue an event. Bad names and money-like properties are dropped. |
+| `screen(name)` | Record a screen yourself. |
+| `content({title, texts, buttons, fields, errors, images, listItems, dialog})` | Describe what is on screen. Text is masked first. |
+| `tap({x, y, label, dead})` | Record a tap, as fractions of the screen. |
+| `error(error, {fatal, source})` | Report an error with the trail of what the person did. |
+| `openedFrom(link)` | Record UTM tags and ad click ids from the link that opened the app. |
+| `setConsent(granted)` | With `requireConsent`, start or stop collecting. |
+| `setPush(status, token)` | Report push permission and token. |
+| `forget()` | Clear the device and start again with a new install id. |
+| `flush(force)`, `close()` | Send now, and stop timers. |
+
+`autoTrack(engage, {screens, taps, errors, content, contentIntervalMs, screenName})` from `@ft-engage/sdk/web` does screens, clicks, errors, page content and the opening link for you, and returns a function that stops it. See [packages/js](../packages/js/README.md).
+
+## React Native
+
+`@ft-engage/react-native` wraps the web client with what a phone needs.
+
+| Member | Purpose |
+|---|---|
+| `initEngage(config)` | Start the client with AsyncStorage, crash reporting and deep links. `config` takes everything `FtEngage.init` does except `platform` and `storage`, plus `errors: false` and `links: false`. Returns `{ engage, stop }`. |
+| `trackNavigation(engage, state)` | Call from React Navigation's `onReady` and `onStateChange` to record screens. |
+| `engage.*` | Every web client call above. |
+
+## iOS
+
+The `FtEngage` Swift package, iOS 14 and later.
+
+| Member | Purpose |
+|---|---|
+| `FtEngage(config: EngageConfig(publicKey, endpoint, appVersion, appId))` | Start the client. `EngageConfig` also has `batchSize`, `maxQueue` and `sessionTimeout`. |
+| `FtEngageUIKit.start(engage)` | Record view controllers as screens, read screens every 1.5 seconds, record taps and crashes, and flush in the background. |
+| `FtEngageUIKit.opened(url)` | Record UTM tags and ad click ids from the link that opened the app. |
+| `identify(_ userId, email:, traits:)` | Link this install to a person. |
+| `logout()` | Unlink the install on the server. |
+| `track(_ name, _ props)` | Queue an event. |
+| `screen(_ name)`, `content(_)`, `tap(x:y:label:dead:)` | Report screens, what is on them and taps yourself, for SwiftUI. |
+| `error(_ error, fatal:)` | Report an error. |
+| `flush(force:)` | Send now. |
+| `view.engageSensitive = true` | Keep a view out of screen reading. |
+
+## Android
+
+The Kotlin library, minSdk 23.
+
+| Member | Purpose |
+|---|---|
+| `FtEngageAndroid.start(application, EngageConfig(publicKey, endpoint, appVersion, appId))` | Start the client and record activities, screen content every 1.5 seconds, taps, crashes and opening links. `EngageConfig` also has `batchSize`, `maxQueue` and `sessionTimeoutMs`. |
+| `identify(userId, email, traits)` | Link this install to a person. |
+| `logout()` | Unlink the install on the server. |
+| `track(name, props)` | Queue an event. |
+| `screen(name)`, `content(content)`, `tap(x, y, label, dead)` | Report screens, what is on them and taps yourself, for Jetpack Compose. |
+| `error(error, fatal, source)` | Report an error. |
+| `flush(force)` | Send now. |
+| `view.engageSensitive = true` | Keep a view out of screen reading. |
+
+## Server libraries
+
+The same calls in each language, with a secret key. See each package's README for the exact signatures.
+
+| Call | Node.js | Python | Go | PHP |
+|---|---|---|---|---|
+| Send events, batched and retried | `track(events)` | `track(events)` | `Track(ctx, events)` | `track($events)` |
+| Identify with consent | `identify({...})` | `identify(install_id, user_id, ...)` | `Identify(ctx, Identify{...})` | `identify([...])` |
+| Change one consent | `setConsent(userId, channel, status)` | `set_consent(...)` | `SetConsent(ctx, ...)` | `setConsent(...)` |
+| Erase a person | `erasePerson(userId)` | `erase_person(...)` | `ErasePerson(ctx, ...)` | `erasePerson(...)` |
+| Back-office session | `portalSession({...})` | `portal_session(...)` | `PortalSession(ctx, ...)` | `portalSession(...)` |
+| Read a route | `get(path, query)` | `get(path, query)` | `Get(ctx, path, query)` | `get($path, $query)` |
+| Identity hash | `userHash`, `signIdentity` | `user_hash`, `sign_identity` | `UserHash`, `SignIdentity` | `Identity::userHash`, `Identity::sign` |
+| Stable event id | `eventIdFrom` | `event_id_from` | `EventIDFrom` | `Identity::eventIdFrom` |
 
 ## Identity
 
@@ -43,7 +135,7 @@ The public key is inside every copy of your app, so on its own it cannot prove w
 
 1. In the console, open People, then Identity security, and copy your project's identity secret. Keep it on your server only. Never put it in the app.
 2. When someone signs in, your server computes `HMAC-SHA256(secret, userId)` as lowercase hex and returns it to the app together with the sign-in result.
-3. The app passes it along: `engage.identify(userId, userHash: hashFromServer)`.
+3. The app passes it along: `engage.identify(userId, userHash: hashFromServer)` in Flutter, or `engage.identify(userId, { userHash })` on the web and in React Native. The iOS and Android SDKs do not take a hash yet: call identify from your server instead, which needs no hash.
 
 ```js
 import { createHmac } from 'node:crypto';
@@ -86,10 +178,20 @@ Calls made with a secret key from your server need no hash.
 
 ## Errors
 
-- `EngageConfigException`: bad key, secret key, or non-https endpoint (http is allowed only for localhost).
-- `InvalidEventException`: invalid event name or property, including financial-looking keys.
+Every app SDK refuses to start with anything but a public key.
+
+| Platform | Bad key or endpoint | Bad event name or property |
+|---|---|---|
+| Flutter | Throws `EngageConfigException` (http is allowed only for localhost) | Throws `InvalidEventException` |
+| Web, React, React Native | `FtEngage.init` throws an `Error` | The event or property is dropped |
+| iOS | `FtEngage(config:)` throws `EngageError.secretKey` | The event or property is dropped |
+| Android | `FtEngageAndroid.start` throws `IllegalArgumentException` | The event or property is dropped |
+| Server libraries | Throws a config error before anything is sent | Comes back in `rejected` with its place and reasons |
 
 ## Attribution
+
+This section is for Flutter. On the web, React Native, iOS and Android, the link that opened the app is read for you (`autoTrack`, `initEngage`, `FtEngageUIKit.opened` and `FtEngageAndroid.start`), including UTM tags and Meta, TikTok, Snapchat, Google, X and LinkedIn click ids.
+
 
 Tracking links made in the FT.Engage console send people to the store and, on Google Play, put a click id in the install referrer. After install, the app reads the referrer and reports it, and the server attributes the install to the link.
 
