@@ -15,3 +15,5 @@ pubspec.lock
 # Local maintainer tooling, never published
 tools/
 dist/
+.build/
+.swiftpm/

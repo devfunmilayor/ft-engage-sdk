@@ -1,0 +1,284 @@
+import Foundation
+
+public let ftEngageSdkVersion = "0.14.0"
+
+public protocol EngageTransport: Sendable {
+    func post(_ url: URL, headers: [String: String], body: Data) async throws -> Int
+}
+
+public struct URLSessionTransport: EngageTransport {
+    public init() {}
+    public func post(_ url: URL, headers: [String: String], body: Data) async throws -> Int {
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.httpMethod = "POST"
+        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        request.httpBody = body
+        let (_, response) = try await URLSession.shared.data(for: request)
+        return (response as? HTTPURLResponse)?.statusCode ?? 0
+    }
+}
+
+public protocol EngageStorage: AnyObject, Sendable {
+    func get(_ key: String) -> String?
+    func set(_ key: String, _ value: String?)
+}
+
+public final class DefaultsStorage: EngageStorage, @unchecked Sendable {
+    private let defaults: UserDefaults
+    public init(_ defaults: UserDefaults = .standard) { self.defaults = defaults }
+    public func get(_ key: String) -> String? { defaults.string(forKey: "ft_engage.\(key)") }
+    public func set(_ key: String, _ value: String?) { defaults.set(value, forKey: "ft_engage.\(key)") }
+}
+
+public enum EngageError: Error { case secretKey }
+
+public struct EngageConfig {
+    public var publicKey: String
+    public var endpoint: URL
+    public var appVersion: String?
+    public var appId: String?
+    public var batchSize = 20
+    public var maxQueue = 1000
+    public var sessionTimeout: TimeInterval = 30 * 60
+    public var platform = "ios"
+    public init(publicKey: String, endpoint: URL, appVersion: String? = nil, appId: String? = nil) {
+        self.publicKey = publicKey
+        self.endpoint = endpoint
+        self.appVersion = appVersion
+        self.appId = appId
+    }
+}
+
+/// FT.Engage for iOS. Follows the shared SDK protocol in docs/PROTOCOL.md.
+public actor FtEngage {
+    public let config: EngageConfig
+    public nonisolated let trail = Trail()
+    private let storage: EngageStorage
+    private let transport: EngageTransport
+    private let now: @Sendable () -> Date
+    public private(set) var installId: String
+    private var queue: [[String: Any]] = []
+    private var pendingRegister: [String: Any]?
+    private var pendingIdentify: [String: Any]?
+    private var pendingLogout = false
+    private var userId: String?
+    private var failures = 0
+    private var retryAt = Date.distantPast
+    private var sid: String?
+    private var lastActivity = Date.distantPast
+    private var screenName: String?
+    private var fingerprint: String?
+    private var contentOnScreen = 0
+    private var shownErrors = Set<String>()
+    private var reported: [String: Date] = [:]
+    private var reportedInSession = 0
+    private var taps: [(x: Double, y: Double, at: Date)] = []
+
+    public init(config: EngageConfig, storage: EngageStorage = DefaultsStorage(), transport: EngageTransport = URLSessionTransport(), now: @escaping @Sendable () -> Date = { Date() }) throws {
+        guard config.publicKey.hasPrefix("pk_test_") || config.publicKey.hasPrefix("pk_live_") else { throw EngageError.secretKey }
+        self.config = config
+        self.storage = storage
+        self.transport = transport
+        self.now = now
+        let id = storage.get("install") ?? Ids.install()
+        storage.set("install", id)
+        installId = id
+        userId = storage.get("user")
+        if let data = storage.get("queue")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { queue = saved }
+        var registration: [String: Any] = ["installId": id, "platform": config.platform, "sdkVersion": ftEngageSdkVersion, "timezone": TimeZone.current.identifier]
+        registration["appVersion"] = config.appVersion
+        if storage.get("registered") != Self.encode(registration) { pendingRegister = registration }
+        if let crash = storage.get("crash")?.data(using: .utf8), var props = try? JSONSerialization.jsonObject(with: crash) as? [String: Any] {
+            let at = props.removeValue(forKey: "at") as? String ?? ISO8601DateFormatter.engage.string(from: now())
+            var event: [String: Any] = ["eventId": Ids.event(), "name": "app.error", "installId": id, "at": at, "props": props]
+            event["userId"] = userId
+            queue.append(event)
+            storage.set("crash", nil)
+            storage.set("queue", Self.encode(queue))
+        }
+    }
+
+    /// Saves a crash synchronously so it survives the app dying. It is sent on the next launch.
+    public nonisolated func recordCrash(type: String, message: String, stack: [String]) {
+        var props = errorProps(type: type, message: message, stack: stack, fatal: true, trail: trail.describe(), source: "crash")
+        props["at"] = ISO8601DateFormatter.engage.string(from: Date())
+        storage.set("crash", Self.encode(props))
+    }
+
+    public var pending: Int { queue.count }
+
+    private static func encode(_ value: Any) -> String {
+        (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+
+    private func active() -> String {
+        let t = now()
+        if sid == nil || t.timeIntervalSince(lastActivity) > config.sessionTimeout {
+            if let old = sid { enqueue("session.ended", ["sid": old], at: lastActivity) }
+            sid = Ids.session()
+            reportedInSession = 0
+            reported.removeAll()
+            lastActivity = t
+            enqueue("session.started", ["sid": sid!])
+        }
+        lastActivity = t
+        return sid!
+    }
+
+    private func enqueue(_ name: String, _ props: [String: Any], at: Date? = nil) {
+        var event: [String: Any] = ["eventId": Ids.event(), "name": name, "installId": installId, "at": ISO8601DateFormatter.engage.string(from: at ?? now()), "props": props]
+        event["userId"] = userId
+        event["screen"] = screenName.map { String($0.prefix(128)) }
+        queue.append(event)
+        if queue.count > config.maxQueue { queue.removeFirst(queue.count - config.maxQueue) }
+        storage.set("queue", Self.encode(queue))
+    }
+
+    public func identify(_ userId: String, email: String? = nil, traits: [String: Any] = [:]) async {
+        self.userId = userId
+        storage.set("user", userId)
+        pendingLogout = false
+        var body: [String: Any] = ["installId": installId, "userId": userId, "traits": traits]
+        body["email"] = email
+        pendingIdentify = body
+        await flush()
+    }
+
+    public func logout() async {
+        userId = nil
+        pendingIdentify = nil
+        pendingLogout = true
+        storage.set("user", nil)
+        trail.clear()
+        await flush()
+    }
+
+    public func track(_ name: String, _ props: [String: Any] = [:]) {
+        guard name.range(of: "^[a-z][a-z0-9_.]{0,63}$", options: .regularExpression) != nil else { return }
+        _ = active()
+        enqueue(name, props)
+    }
+
+    public func screen(_ name: String) {
+        let clean = String(name.trimmingCharacters(in: .whitespaces).prefix(128))
+        guard !clean.isEmpty, clean != screenName else { return }
+        let session = active()
+        let from = screenName
+        screenName = clean
+        fingerprint = nil
+        contentOnScreen = 0
+        shownErrors.removeAll()
+        taps.removeAll()
+        trail.add(clean)
+        var props: [String: Any] = ["sid": session]
+        props["from"] = from
+        enqueue("screen.viewed", props)
+    }
+
+    public func content(_ content: ScreenContent) {
+        guard screenName != nil else { return }
+        let n = content.normalised()
+        guard !n.empty, n.fingerprint != fingerprint, contentOnScreen < 30 else { return }
+        fingerprint = n.fingerprint
+        contentOnScreen += 1
+        let session = active()
+        enqueue("screen.changed", n.props.merging(["sid": session]) { $1 })
+        for e in n.errors {
+            let key = "\(e.placement)|\(e.field ?? "")|\(e.message)"
+            guard shownErrors.insert(key).inserted else { continue }
+            trail.add("saw \(e.message)")
+            var props: [String: Any] = ["sid": session, "where": e.placement, "message": e.message]
+            props["field"] = e.field
+            enqueue("ui.error_shown", props)
+        }
+    }
+
+    public func tap(x: Double, y: Double, label: String? = nil, dead: Bool = false) {
+        guard screenName != nil else { return }
+        let session = active()
+        let cx = (min(1, max(0, x)) * 1000).rounded() / 1000
+        let cy = (min(1, max(0, y)) * 1000).rounded() / 1000
+        let clean = label.flatMap { redactText($0, max: 32) }
+        trail.add(clean.map { "tap \($0)" } ?? "tap")
+        var props: [String: Any] = ["sid": session, "x": cx, "y": cy]
+        props["label"] = clean
+        if dead { props["dead"] = true }
+        enqueue("ui.tap", props)
+        let t = now()
+        taps = taps.filter { t.timeIntervalSince($0.at) <= 1 && hypot($0.x - cx, $0.y - cy) <= 0.06 } + [(cx, cy, t)]
+        if taps.count == 3 { enqueue("ui.rage_tap", props.merging(["taps": 3]) { $1 }) }
+    }
+
+    public func error(type: String, message: String, stack: [String] = Thread.callStackSymbols, fatal: Bool = false, source: String = "app") {
+        let props = errorProps(type: type, message: message, stack: stack, fatal: fatal, trail: trail.describe(), source: source)
+        let signature = props["signature"] as! String
+        let t = now()
+        if let last = reported[signature], t.timeIntervalSince(last) < 60 { return }
+        guard reportedInSession < 25 else { return }
+        reported[signature] = t
+        reportedInSession += 1
+        let session = active()
+        enqueue("app.error", props.merging(["sid": session]) { $1 })
+    }
+
+    public func error(_ error: Error, fatal: Bool = false) {
+        self.error(type: String(describing: Swift.type(of: error)), message: String(describing: error), fatal: fatal)
+    }
+
+    public func opened(from url: URL) async {
+        guard let found = readLink(url) else { return }
+        track("link.opened", ["url_host": found.host ?? NSNull(), "source": found.source ?? NSNull(), "medium": found.medium ?? NSNull(), "campaign": found.campaign ?? NSNull(), "click_id_type": found.clickIdType ?? NSNull()])
+        if let referrer = found.referrer, storage.get("referrer") == nil {
+            storage.set("referrer", referrer)
+            _ = try? await post("/v1/attribution/install", ["installId": installId, "referrer": referrer])
+        }
+    }
+
+    private func post(_ path: String, _ body: Any) async throws -> Int {
+        var base = config.endpoint.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        var headers = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)"]
+        headers["x-engage-app"] = config.appId
+        return try await transport.post(URL(string: base + path)!, headers: headers, body: try JSONSerialization.data(withJSONObject: body))
+    }
+
+    private func step(_ path: String, _ body: Any, _ ok: Set<Int>) async -> Bool {
+        if let status = try? await post(path, body), ok.contains(status) { return true }
+        failures += 1
+        retryAt = now().addingTimeInterval(Double(min(300, 1 << min(failures, 9))))
+        return false
+    }
+
+    public func flush(force: Bool = false) async {
+        guard force || now() >= retryAt else { return }
+        if let r = pendingRegister {
+            guard await step("/v1/register", r, [200, 400]) else { return }
+            storage.set("registered", Self.encode(r))
+            pendingRegister = nil
+        }
+        if pendingLogout {
+            guard await step("/v1/logout", ["installId": installId], [200, 400, 404]) else { return }
+            pendingLogout = false
+        }
+        if let i = pendingIdentify {
+            guard await step("/v1/identify", i, [200, 400]) else { return }
+            pendingIdentify = nil
+        }
+        while !queue.isEmpty {
+            let batch = Array(queue.prefix(50))
+            guard await step("/v1/events", ["sentAt": ISO8601DateFormatter.engage.string(from: now()), "events": batch], [200, 400, 422]) else { return }
+            queue.removeFirst(batch.count)
+            storage.set("queue", Self.encode(queue))
+        }
+        failures = 0
+        retryAt = .distantPast
+    }
+}
+
+extension ISO8601DateFormatter {
+    nonisolated(unsafe) static let engage: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+}
