@@ -1,0 +1,121 @@
+import type { FtEngage } from './client.ts';
+import type { ScreenContent, ScreenError, ScreenField } from './digest.ts';
+
+export interface AutoTrackOptions {
+  screens?: boolean;
+  taps?: boolean;
+  errors?: boolean;
+  content?: boolean;
+  contentIntervalMs?: number;
+  screenName?: (location: Location) => string;
+}
+
+const SENSITIVE = '[data-engage-sensitive]';
+const INTERACTIVE = 'a,button,input,select,textarea,label,summary,[role=button],[role=link],[role=tab],[role=menuitem],[onclick],[tabindex]';
+
+const visible = (el: Element): boolean => {
+  if (el.closest(SENSITIVE)) return false;
+  const html = el as HTMLElement;
+  if (html.hidden || html.closest('[hidden],[aria-hidden=true]')) return false;
+  const rect = html.getBoundingClientRect?.();
+  return !rect || (rect.width > 0 && rect.height > 0);
+};
+
+const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+const labelOf = (el: Element): string =>
+  el.getAttribute('aria-label') ?? (el as HTMLInputElement).placeholder ?? text(el.closest('label')) ?? '';
+
+const fieldLabel = (el: HTMLInputElement): string => {
+  const id = el.id;
+  const linked = id ? el.ownerDocument.querySelector(`label[for="${CSS.escape(id)}"]`) : null;
+  return el.getAttribute('aria-label') || text(linked) || text(el.closest('label')) || el.placeholder || el.name || 'Field';
+};
+
+export const readPage = (doc: Document = document): ScreenContent => {
+  const all = (selector: string) => Array.from(doc.querySelectorAll(selector)).filter(visible);
+  const fields: ScreenField[] = [];
+  const errors: ScreenError[] = [];
+  for (const el of all('input:not([type=hidden]):not([type=submit]):not([type=button]),select,textarea') as HTMLInputElement[]) {
+    const label = fieldLabel(el);
+    const described = el.getAttribute('aria-describedby');
+    const hint = described ? text(doc.getElementById(described)) : '';
+    const invalid = el.getAttribute('aria-invalid') === 'true';
+    const error = invalid ? hint || el.validationMessage || 'Invalid' : null;
+    const filled = el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value !== '';
+    fields.push({ label, filled, error });
+    if (error) errors.push({ where: 'field', message: error, field: label });
+  }
+  for (const el of all('[role=alert],[aria-live=assertive],.error,.error-message,.alert-danger,.toast-error')) {
+    const message = text(el);
+    if (message) errors.push({ where: el.closest('[role=dialog]') ? 'dialog' : 'banner', message });
+  }
+  const dialog = all('[role=dialog],dialog[open]')[0];
+  return {
+    title: text(all('h1')[0]) || doc.title || null,
+    texts: all('h2,h3,p,li,td,dt,dd,figcaption,blockquote').map(text).filter(Boolean),
+    buttons: all('button,[role=button],a[href],input[type=submit],input[type=button]').map((b) => text(b) || labelOf(b)).filter(Boolean),
+    fields,
+    errors,
+    images: all('img,svg[role=img]').length,
+    listItems: all('li,[role=listitem],[role=row]').length,
+    dialog: dialog ? text(dialog.querySelector('h1,h2,h3,[role=heading]')) || null : null,
+  };
+};
+
+export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (() => void) => {
+  const w = globalThis.window;
+  if (!w) return () => undefined;
+  const stops: Array<() => void> = [];
+  const name = options.screenName ?? ((l: Location) => l.pathname || '/');
+  const onRoute = () => engage.screen(name(w.location));
+  if (options.screens !== false) {
+    onRoute();
+    for (const method of ['pushState', 'replaceState'] as const) {
+      const original = w.history[method].bind(w.history);
+      w.history[method] = (...args: Parameters<History['pushState']>) => {
+        original(...args);
+        onRoute();
+      };
+      stops.push(() => (w.history[method] = original));
+    }
+    w.addEventListener('popstate', onRoute);
+    w.addEventListener('hashchange', onRoute);
+    stops.push(() => w.removeEventListener('popstate', onRoute), () => w.removeEventListener('hashchange', onRoute));
+  }
+  if (options.taps !== false) {
+    const onClick = (e: MouseEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target || target.closest(SENSITIVE)) return;
+      const hit = target.closest(INTERACTIVE);
+      const label = hit ? text(hit).slice(0, 40) || labelOf(hit) : null;
+      engage.tap({ x: e.clientX / Math.max(1, w.innerWidth), y: e.clientY / Math.max(1, w.innerHeight), label, dead: !hit });
+    };
+    w.document.addEventListener('click', onClick, true);
+    stops.push(() => w.document.removeEventListener('click', onClick, true));
+  }
+  if (options.errors !== false) {
+    const onError = (e: ErrorEvent) => engage.error(e.error ?? e.message, { source: 'window' });
+    const onRejection = (e: PromiseRejectionEvent) => engage.error(e.reason, { source: 'promise' });
+    w.addEventListener('error', onError);
+    w.addEventListener('unhandledrejection', onRejection);
+    stops.push(() => w.removeEventListener('error', onError), () => w.removeEventListener('unhandledrejection', onRejection));
+  }
+  if (options.content !== false) {
+    const timer = setInterval(() => {
+      try {
+        engage.content(readPage(w.document));
+      } catch {
+        return;
+      }
+    }, options.contentIntervalMs ?? 1500);
+    stops.push(() => clearInterval(timer));
+  }
+  const onHide = () => {
+    if (w.document.visibilityState === 'hidden') void engage.flush(true);
+  };
+  w.document.addEventListener('visibilitychange', onHide);
+  stops.push(() => w.document.removeEventListener('visibilitychange', onHide));
+  void engage.openedFrom(w.location.href);
+  return () => stops.forEach((stop) => stop());
+};
