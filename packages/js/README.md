@@ -2,6 +2,10 @@
 
 FT.Engage for the web, and the core of `@ft-engage/react-native`. It follows the shared [SDK protocol](../../docs/PROTOCOL.md).
 
+```bash
+npm install @ft-engage/sdk
+```
+
 ```ts
 import { FtEngage, browserStorage } from '@ft-engage/sdk';
 import { autoTrack } from '@ft-engage/sdk/web';
