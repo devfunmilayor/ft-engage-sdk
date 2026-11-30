@@ -1,6 +1,8 @@
 # Session replay
 
-Replay shows what a person did in your app as a simple moving wireframe. It is off unless you turn it on, it needs the server to allow it, and it is built so that text, images and what people type are never recorded.
+Replay shows what a person did in your app as a simple moving wireframe. It is off unless you turn it on, it needs the server to allow it, and it is built so that pixels and what people type are never recorded. Text on screen is carried only as masked words.
+
+Replay is recorded by the Flutter SDK today. The other app SDKs send screens, taps and screen content in words, which the console shows as a timeline instead.
 
 ## Turn it on
 
@@ -28,7 +30,7 @@ A replay is a list of timed events:
 
 ## What is never recorded
 
-By default no text of any kind: not labels, not what someone typed, not what a field shows. No pixels: images are empty boxes, and there are no screenshots. A text field is a box and the keyboard is not recorded. Because a snapshot is built from rectangles, a replay cannot show a name, a number or a message even by accident.
+Text on screen is carried as masked words from 0.14.0 (`ReplayConfig(captureScreenText: false)` turns that off). Never what someone typed, unless you opt in below. No pixels: images are empty boxes, and there are no screenshots. A text field is a box and the keyboard is not recorded. Because a snapshot is built from rectangles, a replay cannot show a name, a number or a message even by accident.
 
 ## Showing what people type in safe boxes (opt in)
 

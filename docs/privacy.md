@@ -1,5 +1,7 @@
 # Privacy and data collected
 
+This page covers every app SDK: Flutter, web and React, React Native, iOS and Android. They send the same events with the same masking, because they follow one [protocol](PROTOCOL.md). Where a platform differs, it says so.
+
 ## What the SDK sends
 
 Every request carries the public key in an `Authorization` header and a JSON body.
@@ -18,7 +20,7 @@ Every request carries the public key in an `Authorization` header and a JSON bod
 
 - No advertising id, no device fingerprinting, no contacts, no location, no clipboard.
 - No automatic collection of personal data. User ids and properties are only what your app passes in.
-- Money data cannot be sent: financial-looking property keys are rejected.
+- Money data and secrets cannot be sent: property keys that look like money, PINs, passwords, tokens, cards or accounts are refused.
 
 The server necessarily sees the network address of each request. The SDK does not put it in the payload.
 
@@ -32,7 +34,7 @@ Each tap event can carry a `label` and a `role`, so the platform can say "Tapped
 
 ## Consent
 
-With `requireConsent: true` nothing is collected until `setConsent(ConsentState.granted)`. Denying consent clears the queue.
+With `requireConsent: true` nothing is collected until consent is granted: `setConsent(ConsentState.granted)` in Flutter, `setConsent(true)` on the web and in React Native. Denying consent clears the queue. The iOS and Android SDKs have no consent switch yet, so start them only after the person agrees.
 
 ## Forgetting a user
 
@@ -40,12 +42,23 @@ With `requireConsent: true` nothing is collected until `setConsent(ConsentState.
 
 ## Local storage
 
+| Platform | Where state is kept |
+|---|---|
+| Flutter | Hive CE boxes, encrypted with AES-256 by default (below) |
+| Web | `localStorage`, under keys starting `ft_engage.` |
+| React Native | AsyncStorage, under keys starting `ft_engage.` |
+| iOS | `UserDefaults`, under keys starting `ft_engage.` |
+| Android | `SharedPreferences` |
+
 The Flutter plugin stores state on the device with Hive CE, in two boxes: `ft_engage_state` (install id, user id, consent, pending registration, pending identity) and `ft_engage_queue` (events waiting to be sent).
 
 Both boxes are encrypted with AES-256 by default. The encryption key is random, created on first run, and kept in the platform keychain (iOS) or keystore (Android) through `flutter_secure_storage`. If the key is lost, for example after restoring a device backup, the SDK starts with empty boxes instead of failing.
 
 Pass `storage:` to `FtEngage.init` to use your own storage, or call `HiveStorage.open(encrypt: false)` to turn encryption off. Storage is removed when the app is uninstalled.
 
-## Screen text and masking (0.14.0)
+## Screen text and masking
+
+Every app SDK masks the same way, on the device, before anything is queued. To keep something out completely, mark it sensitive: `EngageSensitive` in Flutter, the `data-engage-sensitive` attribute on the web, and `view.engageSensitive = true` on iOS and Android.
+
 
 Screen text, error messages and crash messages are masked on the device before they are queued: email addresses become `•••@•••`, amounts of money such as `₦12,500.00` or `USD 40` become `₦•••`, and any run of four or more digits (account, card and phone numbers, codes) becomes dots. Short numbers such as "Step 2 of 3" stay readable. The FT.Engage server applies the same masking again on arrival. Anything inside `EngageSensitive` is never read, so wrap balances, statements and personal details you do not want described. Turn it off with `InsightsConfig(screenContent: false, errors: false)` and `ReplayConfig(captureScreenText: false)`.

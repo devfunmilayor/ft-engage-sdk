@@ -8,6 +8,7 @@ You can expect an acknowledgement within a few working days. Fixes are released 
 
 ## What the SDK protects
 
-- It only ever holds a public key (`pk_`). A public key can register devices and write events, nothing else.
-- Never place a secret key (`sk_`) in an app. The SDK refuses to start with one.
-- Report anything that makes the SDK send data it does not document in docs/privacy.md.
+- Every app SDK (Flutter, web and React, React Native, iOS and Android) only ever holds a public key (`pk_`). A public key can register devices, write events, identify and read in-app messages, nothing else.
+- Never place a secret key (`sk_`) in an app. Every app SDK refuses to start with one, and every server library refuses a public key.
+- Text is masked on the device before it is queued, the same way on every platform.
+- Report anything that makes an SDK send data it does not document in [docs/privacy.md](docs/privacy.md).

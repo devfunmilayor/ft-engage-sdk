@@ -13,4 +13,8 @@ await engage.requestPushPermission();
 
 See [docs/push.md](../../docs/push.md) for what is sent, iOS notes and how to write your own source.
 
+## Other platforms
+
+FT.Engage also has SDKs for the web and React (`@ft-engage/sdk`), React Native (`@ft-engage/react-native`), native iOS (Swift) and native Android (Kotlin), and server libraries for Node.js, Python, Go and PHP, all on one protocol. See the [repository README](https://github.com/devfunmilayor/ft-engage-sdk#pick-your-platform).
+
 Apache-2.0.
