@@ -1,6 +1,6 @@
 import { EngageApiError, EngageConfigError } from './errors.ts';
 
-export const SDK_VERSION = '0.14.1';
+export const SDK_VERSION = '0.14.2';
 
 type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{
   status: number;

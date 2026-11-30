@@ -6,7 +6,7 @@ namespace FtEngage;
 
 final class Client
 {
-    public const SDK_VERSION = '0.14.1';
+    public const SDK_VERSION = '0.14.2';
     private const BATCH = 50;
 
     private string $endpoint;
