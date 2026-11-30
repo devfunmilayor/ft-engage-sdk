@@ -1,0 +1,29 @@
+# ft-engage for Python
+
+FT.Engage for Python servers (Python 3.9 or later, standard library only). Use it with a **secret key**, on your server only.
+
+```bash
+pip install ft-engage
+```
+
+Or straight from GitHub: `pip install "ft-engage @ git+https://github.com/devfunmilayor/ft-engage-sdk.git@v0.14.2#subdirectory=packages/server-python"`.
+
+```python
+import os
+from ft_engage import FtEngage, event_id_from, sign_identity
+
+engage = FtEngage(os.environ["ENGAGE_SECRET_KEY"], "https://your-api.example.com")
+
+engage.track([{"eventId": event_id_from(f"order:{order.id}:shipped"), "name": "order.shipped", "installId": install_id, "userId": "user_1001", "props": {"carrier": "dhl"}}])
+engage.identify(install_id, "user_1001", email="ada@example.com", consent={"email": "granted"})
+engage.set_consent("user_1001", "whatsapp", "denied")
+url = engage.portal_session("ada@yourcompany.example", role="viewer", session_minutes=60)["url"]
+engage.erase_person("user_1001")
+
+identity = sign_identity(os.environ["ENGAGE_IDENTITY_SECRET"], "user_1001", ttl_seconds=24 * 3600)
+```
+
+- `track` sends up to 50 events per request, and reports `accepted`, `duplicates` and `rejected` with each rejection's place in your list.
+- Server errors and rate limits are retried twice with backoff. Other errors raise `EngageApiError` with `status` and `code`.
+- A public key is refused with `EngageConfigError`.
+- `get(path, query)` reads any route your key may read.

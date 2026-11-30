@@ -26,6 +26,17 @@ Not built yet: native push token and permission reading (you supply a `PushSourc
 
 All of them follow the same [protocol](docs/PROTOCOL.md): the same events, the same masking, the same error reports and the same ad click ids, so FT.Engage reads every app the same way.
 
+## Server libraries
+
+For your backend, with a secret key: send events the app cannot see, identify people with consent, sign identity for the app, erase people and open back-office sessions. Each uses only its language's standard library and shares the same tests for the identity hash.
+
+| Language | Package | Guide |
+|---|---|---|
+| Node.js | `@ft-engage/node` | [packages/server-node](packages/server-node/README.md) |
+| Python | `ft-engage` | [packages/server-python](packages/server-python/README.md) |
+| Go | `github.com/devfunmilayor/ft-engage-sdk/packages/server-go` | [packages/server-go](packages/server-go/README.md) |
+| PHP | `ft-engage/server` | [packages/server-php](packages/server-php/README.md) |
+
 ## Integrate in about ten minutes
 
 1. Get a **public** key (`pk_test_...` for sandbox, `pk_live_...` for production) and your endpoint URL from your FT.Engage project. Never put a secret key (`sk_...`) in an app. The SDK refuses to start with one.

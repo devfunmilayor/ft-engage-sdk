@@ -1,0 +1,27 @@
+{
+  "recipe": "HMAC-SHA256(secret, userId) or HMAC-SHA256(secret, userId + \"\\n\" + expiresAt), lowercase hex",
+  "cases": [
+    {
+      "secret": "idk_test_0123456789abcdef",
+      "userId": "user_1001",
+      "userHash": "04f6b2ed05d961c161fbd19452d3c1f7e0902c01e1b87fd38a19d8a1d92c8491"
+    },
+    {
+      "secret": "idk_test_0123456789abcdef",
+      "userId": "user_1001",
+      "expiresAt": 1798761600,
+      "userHash": "3b6091dd64799d62421669844771a392cef1f198e280ccf908f29a389b757c6c"
+    },
+    {
+      "secret": "idk_another_secret",
+      "userId": "ada@example.com",
+      "expiresAt": 1764547200,
+      "userHash": "8e0ca6063dab41219aee1b9a737078bbb56ba5c9a6b822a01b942073b2161d16"
+    },
+    {
+      "secret": "idk_test_0123456789abcdef",
+      "userId": "Ọlá 42",
+      "userHash": "3a26749ef2d62b2d9ef1ac2f26ecc8592299da0f15c9ee506f24afb709b7cac0"
+    }
+  ]
+}
