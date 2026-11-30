@@ -1,0 +1,62 @@
+{
+  "installId": "inst_00000001",
+  "sid": "s1a2b3c4d",
+  "seq": 0,
+  "startedAt": "2026-11-22T12:00:00.000Z",
+  "platform": "android",
+  "events": [
+    {
+      "t": 0,
+      "k": "screen",
+      "name": "/home"
+    },
+    {
+      "t": 120,
+      "k": "snap",
+      "w": 390,
+      "h": 844,
+      "n": [
+        [
+          "t",
+          1,
+          1,
+          10,
+          10,
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      ]
+    },
+    {
+      "t": 900,
+      "k": "tap",
+      "x": 195,
+      "y": 320
+    },
+    {
+      "t": 1500,
+      "k": "tap",
+      "x": 195,
+      "y": 320,
+      "dead": true,
+      "rage": true
+    },
+    {
+      "t": 2100,
+      "k": "scroll",
+      "so": 640,
+      "ch": 3200
+    },
+    {
+      "t": 2600,
+      "k": "focus"
+    },
+    {
+      "t": 9000,
+      "k": "bg"
+    },
+    {
+      "t": 12000,
+      "k": "fg"
+    }
+  ]
+}

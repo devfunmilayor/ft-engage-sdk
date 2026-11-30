@@ -26,7 +26,7 @@ class FtEngageTest {
     private val direct = Executor { it.run() }
 
     private fun make(t: FakeTransport, s: EngageStorage = MemoryStorage()) =
-        FtEngage(EngageConfig("pk_test_android", "https://api.example.com/", appVersion = "4.0.0", appId = "smartsend-android", appPackage = "com.smartsend"), s, t, { clock }, direct)
+        FtEngage(EngageConfig("pk_test_android", "https://api.example.com/", appVersion = "4.0.0", appId = "examplewallet-android", appPackage = "com.examplewallet"), s, t, { clock }, direct)
 
     @Test fun masksLikeEveryOtherPlatform() {
         assertEquals("Send ₦••• to •••@•••, account ••••••••••, step 2", redactText("Send ₦5,000 to ada@example.com, account 0123456789, step 2"))
@@ -46,7 +46,7 @@ class FtEngageTest {
         e.flushNow()
         assertEquals(listOf("/v1/register", "/v1/identify", "/v1/events"), t.sent.map { it.first }.distinct())
         assertEquals("Bearer pk_test_android", t.sent[0].second["authorization"])
-        assertEquals("smartsend-android", t.sent[0].second["x-engage-app"])
+        assertEquals("examplewallet-android", t.sent[0].second["x-engage-app"])
         assertEquals("android", t.sent[0].third.getString("platform"))
         assertEquals("{\"plan\":\"gold\"}", t.sent.first { it.first == "/v1/identify" }.third.getJSONObject("traits").toString())
         val sent = t.named("transfer.sent").single()
@@ -93,7 +93,7 @@ class FtEngageTest {
         e.screen("Send")
         e.tap(0.1, 0.1, "Send")
         val err = IllegalStateException("Card 4111111111111111 declined").apply {
-            stackTrace = arrayOf(StackTraceElement("com.smartsend.send.SendViewModel", "submit", "SendViewModel.kt", 42), StackTraceElement("android.view.View", "performClick", "View.java", 1))
+            stackTrace = arrayOf(StackTraceElement("com.examplewallet.send.SendViewModel", "submit", "SendViewModel.kt", 42), StackTraceElement("android.view.View", "performClick", "View.java", 1))
         }
         e.error(err)
         e.error(err)
@@ -120,12 +120,12 @@ class FtEngageTest {
     }
 
     @Test fun linksReportWhereTheyCameFromOnce() {
-        assertEquals("meta", readLink("smartsend://open?utm_source=meta&fbclid=Ab1")?.clickIdType)
-        assertNull(readLink("smartsend://plain"))
+        assertEquals("meta", readLink("examplewallet://open?utm_source=meta&fbclid=Ab1")?.clickIdType)
+        assertNull(readLink("examplewallet://plain"))
         val t = FakeTransport()
         val e = make(t)
-        e.openedFrom("smartsend://open?utm_source=tiktok&ttclid=T9")
-        e.openedFrom("smartsend://open?utm_source=tiktok&ttclid=T10")
+        e.openedFrom("examplewallet://open?utm_source=tiktok&ttclid=T9")
+        e.openedFrom("examplewallet://open?utm_source=tiktok&ttclid=T10")
         e.flushNow()
         assertEquals(1, t.sent.count { it.first == "/v1/attribution/install" })
         val props = t.named("link.opened")[0].getJSONObject("props")

@@ -138,7 +138,48 @@
           "maxItems": 6,
           "prefixItems": [
             {
-              "const": "f"
+              "enum": [
+                "t",
+                "b"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": -100000,
+              "maximum": 100000
+            },
+            {
+              "type": "integer",
+              "minimum": -100000,
+              "maximum": 100000
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          ],
+          "items": false
+        },
+        {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "prefixItems": [
+            {
+              "enum": [
+                "f"
+              ]
             },
             {
               "type": "integer",

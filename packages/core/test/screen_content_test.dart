@@ -105,7 +105,7 @@ void main() {
       );
       final stack = StackTrace.fromString(
         '#0      List.first (dart:core-patch/growable_array.dart:343:5)\n'
-        '#1      TopUpCubit.submit (package:smartsend/top_up/top_up_cubit.dart:42:18)\n'
+        '#1      TopUpCubit.submit (package:examplewallet/top_up/top_up_cubit.dart:42:18)\n'
         '#2      _InkResponseState.handleTap (package:flutter/src/material/ink_well.dart:1170:21)\n',
       );
       rig.recorder.error(StateError('No element for 4111111111111111'), stack);

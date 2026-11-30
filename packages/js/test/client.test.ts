@@ -12,7 +12,7 @@ const rig = async (extra: Partial<Parameters<typeof FtEngage.init>[0]> = {}) => 
     endpoint: 'https://api.example.com/',
     platform: 'web',
     appVersion: '2.1.0',
-    appId: 'smartsend-web',
+    appId: 'examplewallet-web',
     storage,
     flushIntervalMs: null,
     timezone: 'Africa/Lagos',
@@ -46,7 +46,7 @@ test('registers first, then identifies, then sends events with the right headers
   await r.engage.flush();
   assert.deepEqual(r.calls.map((c) => c.path), ['/v1/register', '/v1/identify', '/v1/events']);
   assert.equal(r.calls[0]!.headers.authorization, 'Bearer pk_test_abc');
-  assert.equal(r.calls[0]!.headers['x-engage-app'], 'smartsend-web');
+  assert.equal(r.calls[0]!.headers['x-engage-app'], 'examplewallet-web');
   assert.deepEqual(r.calls[0]!.body, { installId: r.engage.id, platform: 'web', sdkVersion: '0.14.0', appVersion: '2.1.0', timezone: 'Africa/Lagos' });
   assert.deepEqual(r.calls[1]!.body.traits, { plan: 'gold' });
   const sent = r.named('transfer.sent')[0];
@@ -113,8 +113,8 @@ test('errors carry app frames, a signature and the trail, once a minute', async 
 });
 
 test('links tell where people came from, including ad click ids', async () => {
-  assert.deepEqual(readLink('https://smartsend.app/promo?utm_source=meta&utm_medium=paid&utm_campaign=dec_bonus&fbclid=AbC123'), {
-    host: 'smartsend.app', source: 'meta', medium: 'paid', campaign: 'dec_bonus', clickIdType: 'meta',
+  assert.deepEqual(readLink('https://wallet.example.com/promo?utm_source=meta&utm_medium=paid&utm_campaign=dec_bonus&fbclid=AbC123'), {
+    host: 'wallet.example.com', source: 'meta', medium: 'paid', campaign: 'dec_bonus', clickIdType: 'meta',
     referrer: 'utm_source=meta&utm_medium=paid&utm_campaign=dec_bonus&fbclid=AbC123',
   });
   assert.equal(readLink('https://x.com/?ttclid=t1')?.source, 'tiktok');

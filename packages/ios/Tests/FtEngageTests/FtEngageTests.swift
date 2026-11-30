@@ -24,7 +24,7 @@ final class Clock: @unchecked Sendable {
 
 final class FtEngageTests: XCTestCase {
     private func make(_ t: FakeTransport, _ s: MemoryStorage = MemoryStorage(), _ c: Clock = Clock()) throws -> FtEngage {
-        try FtEngage(config: EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com/")!, appVersion: "3.0.0", appId: "smartsend-ios"), storage: s, transport: t, now: { c.date })
+        try FtEngage(config: EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com/")!, appVersion: "3.0.0", appId: "examplewallet-ios"), storage: s, transport: t, now: { c.date })
     }
 
     func testMaskingMatchesTheOtherPlatforms() {
@@ -45,7 +45,7 @@ final class FtEngageTests: XCTestCase {
         await engage.flush()
         XCTAssertEqual(t.sent.map(\.path), ["/v1/register", "/v1/identify", "/v1/events"])
         XCTAssertEqual(t.sent[0].headers["authorization"], "Bearer pk_test_ios")
-        XCTAssertEqual(t.sent[0].headers["x-engage-app"], "smartsend-ios")
+        XCTAssertEqual(t.sent[0].headers["x-engage-app"], "examplewallet-ios")
         XCTAssertEqual(t.sent[0].body["platform"] as? String, "ios")
         let sent = t.named("transfer.sent").first
         XCTAssertEqual(sent?["userId"] as? String, "ada")
@@ -94,7 +94,7 @@ final class FtEngageTests: XCTestCase {
         let engage = try make(t, MemoryStorage(), c)
         await engage.screen("Send")
         await engage.tap(x: 0.1, y: 0.1, label: "Send")
-        let stack = ["0   SmartSend   0x0001 SendViewModel.submit() + 120", "1   UIKitCore   0x0002 -[UIApplication sendAction:] + 96"]
+        let stack = ["0   ExampleWallet   0x0001 SendViewModel.submit() + 120", "1   UIKitCore   0x0002 -[UIApplication sendAction:] + 96"]
         await engage.error(type: "TransferError", message: "Card 4111111111111111 declined", stack: stack)
         await engage.error(type: "TransferError", message: "Card 4111111111111111 declined", stack: stack)
         c.date = c.date.addingTimeInterval(61)
@@ -109,12 +109,12 @@ final class FtEngageTests: XCTestCase {
     }
 
     func testLinksReportWhereTheyCameFromOnce() async throws {
-        XCTAssertEqual(readLink(URL(string: "smartsend://open?utm_source=meta&fbclid=Ab1")!)?.clickIdType, "meta")
-        XCTAssertNil(readLink(URL(string: "smartsend://plain")!))
+        XCTAssertEqual(readLink(URL(string: "examplewallet://open?utm_source=meta&fbclid=Ab1")!)?.clickIdType, "meta")
+        XCTAssertNil(readLink(URL(string: "examplewallet://plain")!))
         let t = FakeTransport()
         let engage = try make(t)
-        await engage.opened(from: URL(string: "smartsend://open?utm_source=tiktok&ttclid=T9")!)
-        await engage.opened(from: URL(string: "smartsend://open?utm_source=tiktok&ttclid=T10")!)
+        await engage.opened(from: URL(string: "examplewallet://open?utm_source=tiktok&ttclid=T9")!)
+        await engage.opened(from: URL(string: "examplewallet://open?utm_source=tiktok&ttclid=T10")!)
         await engage.flush()
         XCTAssertEqual(t.sent.filter { $0.path == "/v1/attribution/install" }.count, 1)
         let props = t.named("link.opened").first?["props"] as? [String: Any]
