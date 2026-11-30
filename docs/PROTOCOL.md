@@ -1,0 +1,67 @@
+# FT.Engage SDK protocol
+
+Every FT.Engage SDK (Flutter, JavaScript for web and React Native, Swift for iOS, Kotlin for Android) speaks the same protocol, so the platform sees the same events whatever the app is built with. This page is the contract. A new SDK is correct when it follows it.
+
+## Keys and requests
+
+- Apps only ever hold a **public** key (`pk_test_...` or `pk_live_...`). An SDK must refuse to start with a secret key (`sk_...`).
+- Every request is `POST` or `GET` to `{endpoint}{path}` with these headers:
+  - `authorization: Bearer {publicKey}`
+  - `content-type: application/json`
+  - `x-engage-app: {appId}`, only if the app set one
+- Responses: `200` accepted. `400` and `422` mean the payload is wrong, so drop it and never retry. Anything else, or no response, means retry later with exponential backoff (2, 4, 8 ... seconds, at most 5 minutes).
+
+## Identity of the device
+
+- `installId`: generated once per install and stored, `^[A-Za-z0-9_-]{8,64}$`. Recommended form: `inst_` and 24 random base-36 characters.
+- `POST /v1/register` with `{ installId, platform: "ios" | "android" | "web", appVersion?, sdkVersion?, timezone? (IANA, such as "Africa/Lagos"), locale?, pushStatus? ("granted" | "denied" | "unknown"), pushToken? }`. Sent on first start and whenever one of these values changes.
+- `POST /v1/identify` with `{ installId, userId, email?, phone? (E.164), traits?, consent?, userHash?, userHashExpiresAt? }` when the app signs a person in.
+- `POST /v1/logout` with `{ installId }` when they sign out.
+
+## Events
+
+`POST /v1/events` with `{ sentAt, events: [...] }`, at most 50 events per request. Each event:
+
+```json
+{ "eventId": "evt_...", "name": "transfer.sent", "installId": "inst_...", "userId": "optional", "screen": "/sendMoney", "at": "2026-11-30T10:00:00.000Z", "props": { "plan": "free" } }
+```
+
+- `eventId` is unique per event (`^[A-Za-z0-9_-]{8,64}$`) so retries never double count.
+- `name` matches `^[a-z][a-z0-9_.]{0,63}$`.
+- `props` has at most 40 keys, keys match `^[a-z][a-z0-9_]{0,39}$`, values are strings (at most 256 characters), numbers, booleans or null. Keys that name money (`amount`, `balance`, `price` and similar) are refused.
+- Events queue on the device (at most 1000, oldest dropped first) and survive restarts. Flush every 10 seconds, when 20 are waiting, and when the app goes to the background.
+
+## Events every SDK sends
+
+| Event | When | Props |
+|---|---|---|
+| `session.started`, `session.ended` | After 30 minutes without activity a new session starts | `sid` |
+| `screen.viewed` | A screen or route opens | `sid`, `from` (the previous screen) |
+| `screen.changed` | What is on screen meaningfully changes (where the platform can read it) | `sid`, `title`, `texts`, `buttons`, `fields`, `errors`, `dialog`, counts |
+| `ui.tap`, `ui.rage_tap` | Taps, and 3 or more taps in one place within a second | `sid`, `x`, `y` (0 to 1), `label`, `dead` |
+| `ui.error_shown` | An error message appears on screen | `sid`, `where`, `message`, `field` |
+| `app.error` | An uncaught error or crash | `sid`, `type`, `message`, `frames`, `signature`, `fatal`, `trail`, `source` |
+| `link.opened` | The app opens from a link | `url_host`, `source`, `medium`, `campaign`, `click_id_type` |
+
+## Masking
+
+Before any screen text, error message or label leaves the device:
+
+- email addresses become `•••@•••`
+- amounts of money (`₦12,500.00`, `USD 40`) become `₦•••`
+- any run of four or more digits becomes dots
+- field values are never read; only whether a field is filled
+
+The server masks again on arrival. Areas the app marks as sensitive are never read.
+
+## Errors
+
+`app.error` carries `type` (the error class), `message` (masked, at most 200 characters), `frames` (up to 5 of the app's own stack frames, joined with ` < `), `signature` (a stable hash of type and first app frame, 8 hex characters, used to group) and `trail` (the last steps, such as `/topUpAmount > tap Continue > saw Enter an amount`). The same signature is reported at most once a minute and 25 times a session. The app's existing crash reporter must keep working.
+
+## Where people come from
+
+When the app opens from a link, the SDK reads `utm_source`, `utm_medium`, `utm_campaign` and ad click ids: `fbclid` (Meta), `ttclid` (TikTok), `ScCid` (Snapchat), `gclid` (Google), `twclid` (X) and `li_fat_id` (LinkedIn). It sends `link.opened` with the source, medium, campaign and which click id was present. The click id value itself is kept on the device and sent only with `POST /v1/attribution/install` as part of `referrer` (`utm_source=...&fbclid=...`), so the platform can report conversions to that ad network.
+
+## Consent and forgetting
+
+Nothing is sent until the app allows collection when it requires consent. `forget()` deletes the queue, the identity and the install id, and the next start is a new install.

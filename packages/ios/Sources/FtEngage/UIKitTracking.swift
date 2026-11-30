@@ -1,0 +1,149 @@
+#if canImport(UIKit)
+import ObjectiveC
+import UIKit
+
+private var sensitiveKey: UInt8 = 0
+private var engageInstance: FtEngage?
+private var previousExceptionHandler: (@convention(c) (NSException) -> Void)?
+
+public extension UIView {
+    /// Keeps this view and everything inside it out of FT.Engage screen reading.
+    var engageSensitive: Bool {
+        get { (objc_getAssociatedObject(self, &sensitiveKey) as? Bool) ?? false }
+        set { objc_setAssociatedObject(self, &sensitiveKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
+    }
+}
+
+private let errorWords = try! NSRegularExpression(pattern: "\\b(error|failed|invalid|unable|wrong|declined|insufficient|try again|not found|denied|expired|incorrect|required|could not|cannot)\\b", options: .caseInsensitive)
+
+private func looksLikeError(_ text: String) -> Bool {
+    errorWords.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) != nil
+}
+
+/// Reads what is on screen in UIKit, in words. Field values are never read.
+@MainActor public func readScreen(window: UIWindow? = nil) -> ScreenContent {
+    let key = window ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first { $0.isKeyWindow } }.first
+    var content = ScreenContent()
+    guard let root = key else { return content }
+    var top = root.rootViewController
+    while let presented = top?.presentedViewController { top = presented }
+    if let alert = top as? UIAlertController {
+        content.dialog = alert.title
+        let message = [alert.title, alert.message].compactMap { $0 }.joined(separator: " ")
+        if looksLikeError(message) { content.errors.append(ScreenError(placement: "dialog", message: message)) }
+    }
+    var visibleVC = top
+    while let nav = visibleVC as? UINavigationController { visibleVC = nav.visibleViewController }
+    while let tab = visibleVC as? UITabBarController { visibleVC = tab.selectedViewController }
+    content.title = visibleVC?.navigationItem.title ?? visibleVC?.title
+    let bounds = root.bounds
+    func visit(_ view: UIView, inButton: Bool) {
+        if view.isHidden || view.alpha < 0.01 || view.engageSensitive { return }
+        guard view.convert(view.bounds, to: root).intersects(bounds) else { return }
+        switch view {
+        case let field as UITextField:
+            let label = field.accessibilityLabel ?? field.placeholder ?? "Field"
+            content.fields.append(ScreenField(label: label, filled: !(field.text ?? "").isEmpty))
+            return
+        case let text as UITextView where text.isEditable:
+            content.fields.append(ScreenField(label: text.accessibilityLabel ?? "Text", filled: !text.text.isEmpty))
+            return
+        case let button as UIButton:
+            if let title = button.currentTitle ?? button.accessibilityLabel { content.buttons.append(title) }
+            return
+        case let label as UILabel:
+            if let text = label.text, !inButton {
+                content.texts.append(text)
+                if label.textColor == .systemRed && looksLikeError(text) { content.errors.append(ScreenError(placement: "inline", message: text)) }
+            }
+        case is UIImageView:
+            content.images += 1
+        case is UITableViewCell, is UICollectionViewCell:
+            content.listItems += 1
+        default:
+            break
+        }
+        for sub in view.subviews { visit(sub, inButton: inButton || view is UIControl) }
+    }
+    if let view = visibleVC?.view { visit(view, inButton: false) }
+    return content
+}
+
+private func screenName(of vc: UIViewController) -> String? {
+    let skip: [AnyClass] = [UINavigationController.self, UITabBarController.self, UIPageViewController.self, UISplitViewController.self, UIAlertController.self]
+    if skip.contains(where: { vc.isKind(of: $0) }) { return nil }
+    let name = String(describing: type(of: vc))
+    if name.hasPrefix("UI") || name.hasPrefix("_") { return nil }
+    return name
+}
+
+extension UIViewController {
+    @objc func ftEngage_viewDidAppear(_ animated: Bool) {
+        ftEngage_viewDidAppear(animated)
+        if let engage = engageInstance, let name = screenName(of: self) { Task { await engage.screen(name) } }
+    }
+}
+
+private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
+    @objc func tapped(_ g: UITapGestureRecognizer) {
+        guard let window = g.view as? UIWindow, let engage = engageInstance else { return }
+        let point = g.location(in: window)
+        let hit = window.hitTest(point, with: nil)
+        var node = hit
+        var control: UIView?
+        while let n = node, control == nil {
+            if n.engageSensitive { return }
+            if n is UIControl || n is UITableViewCell || n is UICollectionViewCell || !(n.gestureRecognizers ?? []).isEmpty { control = n }
+            node = n.superview
+        }
+        let label = (control as? UIButton)?.currentTitle ?? control?.accessibilityLabel
+        let x = point.x / max(1, window.bounds.width)
+        let y = point.y / max(1, window.bounds.height)
+        Task { await engage.tap(x: x, y: y, label: label, dead: control == nil) }
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+}
+
+/// Turns on automatic tracking for a UIKit app: screens as view controllers appear, what is on screen, taps and crashes.
+@MainActor public enum FtEngageUIKit {
+    private static var timer: Timer?
+    private static let watcher = TapWatcher()
+
+    public static func start(_ engage: FtEngage, readEvery seconds: TimeInterval = 1.5) {
+        guard engageInstance == nil else { return }
+        engageInstance = engage
+        if let original = class_getInstanceMethod(UIViewController.self, #selector(UIViewController.viewDidAppear(_:))),
+           let swizzled = class_getInstanceMethod(UIViewController.self, #selector(UIViewController.ftEngage_viewDidAppear(_:))) {
+            method_exchangeImplementations(original, swizzled)
+        }
+        previousExceptionHandler = NSGetUncaughtExceptionHandler()
+        NSSetUncaughtExceptionHandler { exception in
+            engageInstance?.recordCrash(type: exception.name.rawValue, message: exception.reason ?? exception.name.rawValue, stack: exception.callStackSymbols)
+            previousExceptionHandler?(exception)
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                let content = readScreen()
+                Task { await engage.content(content) }
+            }
+        }
+        for scene in UIApplication.shared.connectedScenes {
+            for window in (scene as? UIWindowScene)?.windows ?? [] {
+                let tap = UITapGestureRecognizer(target: watcher, action: #selector(TapWatcher.tapped(_:)))
+                tap.cancelsTouchesInView = false
+                tap.delegate = watcher
+                window.addGestureRecognizer(tap)
+            }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            Task { await engage.flush(force: true) }
+        }
+    }
+
+    /// Call from `scene(_:openURLContexts:)` or `application(_:open:)` with the link that opened the app.
+    public static func opened(_ url: URL) {
+        if let engage = engageInstance { Task { await engage.opened(from: url) } }
+    }
+}
+#endif

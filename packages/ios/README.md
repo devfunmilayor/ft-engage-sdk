@@ -1,0 +1,19 @@
+# FtEngage for iOS
+
+FT.Engage for native iOS apps (Swift Package Manager, iOS 14+). It follows the shared [SDK protocol](../../docs/PROTOCOL.md).
+
+Add the package from `https://github.com/devfunmilayor/ft-engage-sdk.git` (path `packages/ios`), then:
+
+```swift
+import FtEngage
+
+let engage = try FtEngage(config: EngageConfig(publicKey: "pk_test_...", endpoint: URL(string: "https://your-api.example.com")!, appVersion: "1.0.0"))
+FtEngageUIKit.start(engage)
+
+await engage.identify("user_1001", email: "ada@example.com")
+await engage.track("transfer.sent", ["method": "bank"])
+```
+
+`FtEngageUIKit.start` records each view controller as a screen, reads what is on screen every 1.5 seconds (the title, labels, buttons, text fields and whether they are filled, images, list cells, alerts and red error text, never field values), records taps and taps that hit nothing, saves crashes and sends them on the next launch with the trail of what the person did (your existing exception handler still runs), and flushes when the app goes to the background. Call `FtEngageUIKit.opened(url)` with the link that opened the app to record UTM tags and Meta, TikTok, Snapchat, Google, X and LinkedIn click ids.
+
+Set `view.engageSensitive = true` on any view to keep it out of screen reading. Text is masked on the device: emails, amounts of money and runs of four or more digits. SwiftUI apps call `engage.screen("Name")` in `.onAppear` and `engage.content(...)` where useful.

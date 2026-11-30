@@ -14,6 +14,18 @@ Track installs, sessions and funnel steps from a Flutter app, and register the d
 Version 0.14.0. Insights now read what is on each screen in words (title, text, buttons, fields, visible errors), masked on the device, and report crashes and errors with the trail of what the person did before them. Replay frames carry the same masked words. Earlier: insights can show what people type in safe text boxes (opt in), and see which boxes people fill. Event property names that look like secrets are refused. Signed identity can now expire (`userHashExpiresAt`). Install attribution (`reportAttribution`) and link tracking (`trackLinkOpened`). Logout unlinks the install on the server. App id header for per-key app limits. Firebase push source (`ft_engage_firebase`) with token refresh and a permission request. Opt-in session replay (wireframes with masked words, never pixels or field values unless you opt in). Opt-in behaviour insights (screens, taps, rage and dead taps, scroll depth). Signed identity (`userHash`). Works today: identify (user id, email, phone, traits and marketing consent), logout, track, register, offline queue, retry, consent, `forget()`, lifecycle events, and encrypted on-device storage (Hive CE).
 Not built yet: native push token and permission reading (you supply a `PushSource`), Android install referrer, Apple Search Ads token, deep links. The packages are on pub.dev as `ft_engage_core`, `ft_engage_flutter` and `ft_engage_firebase`.
 
+## Platforms
+
+| Platform | Package | Guide |
+|---|---|---|
+| Flutter | `ft_engage_flutter` on pub.dev | below |
+| Web | `@ft-engage/sdk` | [packages/js](packages/js/README.md) |
+| React Native | `@ft-engage/react-native` | [packages/react-native](packages/react-native/README.md) |
+| iOS (Swift, UIKit) | Swift package `FtEngage` | [packages/ios](packages/ios/README.md) |
+| Android (Kotlin) | `io.ftengage:ftengage` | [packages/android](packages/android/README.md) |
+
+All of them follow the same [protocol](docs/PROTOCOL.md): the same events, the same masking, the same error reports and the same ad click ids, so FT.Engage reads every app the same way.
+
 ## Integrate in about ten minutes
 
 1. Get a **public** key (`pk_test_...` for sandbox, `pk_live_...` for production) and your endpoint URL from your FT.Engage project. Never put a secret key (`sk_...`) in an app. The SDK refuses to start with one.

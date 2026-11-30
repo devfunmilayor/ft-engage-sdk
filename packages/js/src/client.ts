@@ -1,0 +1,335 @@
+import { normaliseContent } from './digest.ts';
+import type { ScreenContent } from './digest.ts';
+import { Trail, errorReport } from './errors.ts';
+import { newEventId, newInstallId, newSessionId } from './ids.ts';
+import { readLink } from './links.ts';
+import { redactText } from './redact.ts';
+import { MemoryStorage } from './storage.ts';
+import type { KeyValueStorage } from './storage.ts';
+
+export const SDK_VERSION = '0.14.0';
+
+type Value = string | number | boolean | null;
+type Props = Record<string, Value>;
+type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number }>;
+
+export interface EngageConfig {
+  publicKey: string;
+  endpoint: string;
+  platform: 'ios' | 'android' | 'web';
+  appVersion?: string;
+  appId?: string;
+  storage?: KeyValueStorage;
+  fetch?: Fetch;
+  now?: () => Date;
+  batchSize?: number;
+  flushIntervalMs?: number | null;
+  maxQueue?: number;
+  requireConsent?: boolean;
+  timezone?: string;
+  locale?: string;
+  sessionTimeoutMs?: number;
+}
+
+const NAME = /^[a-z][a-z0-9_.]{0,63}$/;
+const KEY = /^[a-z][a-z0-9_]{0,39}$/;
+const MONEY_KEY = /(^|_)(amount|amounts|fee|fees|rate|rates|price|prices|balance|balances|revenue|volume|usd|total|cost|salary)($|_)/;
+
+export const cleanProps = (props: Record<string, unknown> = {}): Props => {
+  const out: Props = {};
+  for (const [k, v] of Object.entries(props)) {
+    if (Object.keys(out).length >= 40 || !KEY.test(k) || MONEY_KEY.test(k)) continue;
+    if (typeof v === 'string') out[k] = v.slice(0, 256);
+    else if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+    else if (typeof v === 'boolean' || v === null) out[k] = v;
+  }
+  return out;
+};
+
+export class FtEngage {
+  private installId = '';
+  private queue: Record<string, unknown>[] = [];
+  private pendingRegister: Record<string, unknown> | null = null;
+  private pendingIdentify: Record<string, unknown> | null = null;
+  private pendingLogout = false;
+  private userId: string | null = null;
+  private consent: boolean;
+  private failures = 0;
+  private retryAt = 0;
+  private flushing: Promise<void> | null = null;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private sid: string | null = null;
+  private lastActivity = 0;
+  private screenName: string | null = null;
+  private fingerprint: string | null = null;
+  private contentOnScreen = 0;
+  private shownErrors = new Set<string>();
+  private reported = new Map<string, number>();
+  private reportedInSession = 0;
+  private taps: Array<{ x: number; y: number; at: number }> = [];
+  readonly trail = new Trail();
+  private readonly storage: KeyValueStorage;
+  private readonly send: Fetch;
+  private readonly now: () => Date;
+
+  readonly config: EngageConfig;
+
+  private constructor(config: EngageConfig) {
+    this.config = config;
+    this.storage = config.storage ?? new MemoryStorage();
+    this.send = config.fetch ?? ((url, init) => globalThis.fetch(url, init));
+    this.now = config.now ?? (() => new Date());
+    this.consent = !config.requireConsent;
+  }
+
+  static async init(config: EngageConfig): Promise<FtEngage> {
+    if (!/^pk_(test|live)_/.test(config.publicKey)) {
+      throw new Error('FT.Engage needs a public key (pk_test_ or pk_live_). Never put a secret key in an app.');
+    }
+    const engage = new FtEngage(config);
+    await engage.load();
+    const interval = config.flushIntervalMs === undefined ? 10_000 : config.flushIntervalMs;
+    if (interval !== null) engage.timer = setInterval(() => void engage.flush(), interval);
+    return engage;
+  }
+
+  private async load() {
+    const s = this.storage;
+    this.installId = (await s.get('install')) ?? newInstallId();
+    await s.set('install', this.installId);
+    this.queue = JSON.parse((await s.get('queue')) ?? '[]');
+    this.userId = await s.get('user');
+    if (this.config.requireConsent) this.consent = (await s.get('consent')) === 'granted';
+    const registration = {
+      installId: this.installId,
+      platform: this.config.platform,
+      sdkVersion: SDK_VERSION,
+      ...(this.config.appVersion ? { appVersion: this.config.appVersion } : {}),
+      timezone: this.config.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ...(this.config.locale ? { locale: this.config.locale } : {}),
+    };
+    if ((await s.get('registered')) !== JSON.stringify(registration)) this.pendingRegister = registration;
+  }
+
+  get id() {
+    return this.installId;
+  }
+
+  get pending() {
+    return this.queue.length;
+  }
+
+  get sessionId() {
+    return this.sid;
+  }
+
+  async setConsent(granted: boolean) {
+    this.consent = granted;
+    await this.storage.set('consent', granted ? 'granted' : 'denied');
+    if (!granted) await this.clearQueue();
+  }
+
+  async setPush(status: 'granted' | 'denied' | 'unknown', token?: string) {
+    this.pendingRegister = { ...(this.pendingRegister ?? { installId: this.installId, platform: this.config.platform, sdkVersion: SDK_VERSION }), pushStatus: status, ...(token ? { pushToken: token } : {}) };
+    await this.flush();
+  }
+
+  async identify(userId: string, extra: { email?: string; phone?: string; traits?: Record<string, unknown>; consent?: Record<string, boolean>; userHash?: string; userHashExpiresAt?: number } = {}) {
+    this.userId = userId;
+    await this.storage.set('user', userId);
+    this.pendingLogout = false;
+    this.pendingIdentify = { installId: this.installId, userId, ...extra, ...(extra.traits ? { traits: cleanProps(extra.traits) } : {}) };
+    await this.flush();
+  }
+
+  async logout() {
+    this.userId = null;
+    this.pendingIdentify = null;
+    this.pendingLogout = true;
+    await this.storage.remove('user');
+    this.trail.clear();
+    await this.flush();
+  }
+
+  async forget() {
+    await this.clearQueue();
+    for (const k of ['install', 'user', 'registered', 'consent', 'referrer']) await this.storage.remove(k);
+    this.userId = null;
+    this.installId = newInstallId();
+    await this.storage.set('install', this.installId);
+    this.pendingRegister = { installId: this.installId, platform: this.config.platform, sdkVersion: SDK_VERSION };
+    this.trail.clear();
+  }
+
+  private active(): string {
+    const now = this.now().getTime();
+    const gap = this.config.sessionTimeoutMs ?? 30 * 60_000;
+    if (!this.sid || now - this.lastActivity > gap) {
+      if (this.sid) this.enqueue('session.ended', { sid: this.sid }, undefined, new Date(this.lastActivity));
+      this.sid = newSessionId();
+      this.reportedInSession = 0;
+      this.reported.clear();
+      this.lastActivity = now;
+      this.enqueue('session.started', { sid: this.sid });
+    }
+    this.lastActivity = now;
+    return this.sid;
+  }
+
+  private enqueue(name: string, props: Props, screen = this.screenName ?? undefined, at = this.now()) {
+    if (!this.consent || !NAME.test(name)) return;
+    this.queue.push({
+      eventId: newEventId(),
+      name,
+      installId: this.installId,
+      ...(this.userId ? { userId: this.userId } : {}),
+      ...(screen ? { screen: screen.slice(0, 128) } : {}),
+      at: at.toISOString(),
+      props,
+    });
+    const max = this.config.maxQueue ?? 1000;
+    if (this.queue.length > max) this.queue.splice(0, this.queue.length - max);
+    void this.storage.set('queue', JSON.stringify(this.queue));
+    if (this.queue.length >= (this.config.batchSize ?? 20)) void this.flush();
+  }
+
+  track(name: string, props: Record<string, unknown> = {}, options: { screen?: string } = {}) {
+    this.active();
+    this.enqueue(name, cleanProps(props), options.screen ?? this.screenName ?? undefined);
+  }
+
+  screen(name: string) {
+    const clean = name.trim().slice(0, 128);
+    if (!clean || clean === this.screenName) return;
+    const sid = this.active();
+    const from = this.screenName;
+    this.screenName = clean;
+    this.fingerprint = null;
+    this.contentOnScreen = 0;
+    this.shownErrors.clear();
+    this.taps = [];
+    this.trail.add(clean);
+    this.enqueue('screen.viewed', { sid, ...(from ? { from } : {}) });
+  }
+
+  content(content: ScreenContent) {
+    if (!this.screenName) return;
+    const n = normaliseContent(content);
+    if (n.empty || n.fingerprint === this.fingerprint || this.contentOnScreen >= 30) return;
+    this.fingerprint = n.fingerprint;
+    this.contentOnScreen += 1;
+    const sid = this.active();
+    this.enqueue('screen.changed', { sid, ...n.props });
+    for (const e of n.errors) {
+      const key = `${e.where}|${e.field ?? ''}|${e.message}`;
+      if (this.shownErrors.has(key)) continue;
+      this.shownErrors.add(key);
+      this.trail.add(`saw ${e.message}`);
+      this.enqueue('ui.error_shown', { sid, where: e.where, message: e.message, ...(e.field ? { field: e.field } : {}) });
+    }
+  }
+
+  tap(tap: { x: number; y: number; label?: string | null; dead?: boolean }) {
+    if (!this.screenName) return;
+    const sid = this.active();
+    const x = Math.round(Math.min(1, Math.max(0, tap.x)) * 1000) / 1000;
+    const y = Math.round(Math.min(1, Math.max(0, tap.y)) * 1000) / 1000;
+    const label = tap.label ? redactText(tap.label, 32) : null;
+    this.trail.add(label ? `tap ${label}` : 'tap');
+    this.enqueue('ui.tap', { sid, x, y, ...(label ? { label } : {}), ...(tap.dead ? { dead: true } : {}) });
+    const now = this.now().getTime();
+    this.taps = [...this.taps.filter((t) => now - t.at <= 1000 && Math.hypot(t.x - x, t.y - y) <= 0.06), { x, y, at: now }];
+    if (this.taps.length === 3) this.enqueue('ui.rage_tap', { sid, x, y, taps: 3, ...(label ? { label } : {}) });
+  }
+
+  error(error: unknown, options: { fatal?: boolean; source?: string } = {}) {
+    const props = errorReport(error, options.fatal ?? false, this.trail.describe(), options.source ?? 'app');
+    const now = this.now().getTime();
+    const last = this.reported.get(props.signature);
+    if ((last !== undefined && now - last < 60_000) || this.reportedInSession >= 25) return;
+    this.reported.set(props.signature, now);
+    this.reportedInSession += 1;
+    const sid = this.active();
+    this.enqueue('app.error', { sid, ...props });
+  }
+
+  async openedFrom(link: string) {
+    const found = readLink(link);
+    if (!found) return;
+    this.track('link.opened', {
+      url_host: found.host,
+      source: found.source,
+      medium: found.medium,
+      campaign: found.campaign,
+      click_id_type: found.clickIdType,
+    });
+    if (found.referrer && !(await this.storage.get('referrer'))) {
+      await this.storage.set('referrer', found.referrer);
+      await this.post('/v1/attribution/install', { installId: this.installId, referrer: found.referrer }).catch(() => undefined);
+    }
+  }
+
+  private async clearQueue() {
+    this.queue = [];
+    await this.storage.set('queue', '[]');
+  }
+
+  private async post(path: string, body: unknown) {
+    const url = `${this.config.endpoint.replace(/\/+$/, '')}${path}`;
+    const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}` };
+    if (this.config.appId) headers['x-engage-app'] = this.config.appId;
+    return (await this.send(url, { method: 'POST', headers, body: JSON.stringify(body) })).status;
+  }
+
+  private fail() {
+    this.failures += 1;
+    this.retryAt = this.now().getTime() + Math.min(300, 2 ** this.failures) * 1000;
+  }
+
+  flush(force = false): Promise<void> {
+    if (!this.flushing) this.flushing = this.run(force).finally(() => (this.flushing = null));
+    return this.flushing;
+  }
+
+  private async step(path: string, body: unknown, ok: number[]): Promise<boolean> {
+    try {
+      const status = await this.post(path, body);
+      if (ok.includes(status)) return true;
+    } catch {
+      this.fail();
+      return false;
+    }
+    this.fail();
+    return false;
+  }
+
+  private async run(force: boolean) {
+    if (!this.consent || (!force && this.now().getTime() < this.retryAt)) return;
+    if (this.pendingRegister) {
+      if (!(await this.step('/v1/register', this.pendingRegister, [200, 400]))) return;
+      await this.storage.set('registered', JSON.stringify(this.pendingRegister));
+      this.pendingRegister = null;
+    }
+    if (this.pendingLogout) {
+      if (!(await this.step('/v1/logout', { installId: this.installId }, [200, 400, 404]))) return;
+      this.pendingLogout = false;
+    }
+    if (this.pendingIdentify) {
+      if (!(await this.step('/v1/identify', this.pendingIdentify, [200, 400]))) return;
+      this.pendingIdentify = null;
+    }
+    while (this.queue.length > 0) {
+      const batch = this.queue.slice(0, 50);
+      if (!(await this.step('/v1/events', { sentAt: this.now().toISOString(), events: batch }, [200, 400, 422]))) return;
+      this.queue.splice(0, batch.length);
+      await this.storage.set('queue', JSON.stringify(this.queue));
+    }
+    this.failures = 0;
+    this.retryAt = 0;
+  }
+
+  close() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+}
