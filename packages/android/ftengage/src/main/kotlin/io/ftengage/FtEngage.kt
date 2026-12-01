@@ -78,6 +78,8 @@ data class EngageConfig(
     val requireConsent: Boolean = false,
     /** In-app messages built in the console. Draw them with `FtEngageInApp.attach` or your own UI. */
     val inAppMessages: Boolean = true,
+    /** Real-screen frames and replay, masked on the device. Off until set. */
+    val frames: FrameConfig? = null,
 )
 
 private val HASH = Regex("^[a-f0-9]{64}$")
@@ -106,6 +108,7 @@ class FtEngage(
     private val transport: EngageTransport = HttpTransport(),
     private val now: () -> Long = { System.currentTimeMillis() },
     private val executor: Executor = Executors.newSingleThreadExecutor(),
+    unmetered: (() -> Boolean)? = null,
 ) {
     val trail = Trail()
 
@@ -121,6 +124,17 @@ class FtEngage(
     private var userId: String? = storage.get("user")
     private var consent: String? = storage.get("consent")
     private val openedSends = HashSet<String>()
+    private val replay = ReplayChunks()
+    private var replayOff = false
+    private var framesThisVisit = 0
+    private var lastFrameAt = 0L
+    private var lastHash: String? = null
+    private var lastClean: String? = null
+    /** Whether the device is on Wi-Fi. Set by `FtEngageAndroid.start`; false until then. */
+    @Volatile var onUnmeteredNetwork: () -> Boolean = unmetered ?: { false }
+    private val uploader: FrameUploader? = config.frames?.let { frames ->
+        FrameUploader(storage, now, frames, { onUnmeteredNetwork() }) { body -> runCatching { post("/v1/replay/frames", body) }.getOrNull() }
+    }
     private var failures = 0
     private var retryAt = 0L
     private var sid: String? = null
@@ -184,6 +198,8 @@ class FtEngage(
                 pendingIssues.clear()
                 pendingIdentify = null
                 pendingLogout = false
+                replay.restart()
+                uploader?.clear()
                 for (key in listOf("queue", "issues", "crash")) storage.set(key, null)
             }
         }
@@ -193,6 +209,8 @@ class FtEngage(
     /** Clears identity, queue, consent and registration, and starts again with a new install id. */
     @Synchronized fun forget() {
         inApp?.forget()
+        replay.restart()
+        uploader?.clear()
         for (key in listOf("queue", "issues", "user", "registered", "consent", "referrer", "crash")) storage.set(key, null)
         queue.clear()
         pendingIssues.clear()
@@ -354,21 +372,71 @@ class FtEngage(
         taps.clear()
         trail.add(clean)
         enqueue("screen.viewed", buildMap { put("sid", session); from?.let { put("from", it) } })
+        framesThisVisit = 0
+        lastHash = null
+        lastClean = null
+        if (recordingFrames) replay.add(JSONObject().put("k", "screen").put("name", clean), now())
     }
 
-    @Synchronized fun content(content: ScreenContent) {
-        if (screenName == null) return
+    /** Whether frames are being recorded: set in the config, consent given and replay allowed by the project. */
+    val recordingFrames: Boolean @Synchronized get() = config.frames != null && canCollect && !replayOff
+
+    /** Marks the app going to the background or coming back, for replay. */
+    @Synchronized fun mark(kind: String) {
+        if (recordingFrames && kind in setOf("bg", "fg", "focus")) replay.add(JSONObject().put("k", kind), now())
+    }
+
+    /** Records a masked frame the platform layer took. Error frames, and the clean frame just before them, are sent at once. */
+    fun frameTaken(shot: CapturedFrame, why: FrameReason, error: String? = null) {
+        val config = config.frames ?: return
+        val up = uploader ?: return
+        val urgent = why == FrameReason.ERROR
+        val (id, body, before) = synchronized(this) {
+            if (!recordingFrames) return
+            val t = now()
+            if (!urgent) {
+                if (framesThisVisit >= config.maxPerVisit || t - lastFrameAt < config.minGapMs) return
+                lastHash?.let { if (hashDistance(it, shot.hash) <= 2) return }
+            }
+            val id = newFrameId()
+            val event = JSONObject().put("k", "frame").put("id", id).put("w", shot.width).put("h", shot.height)
+                .put("why", (if (framesThisVisit == 0 && !urgent) FrameReason.SCREEN else why).wire)
+                .put("mv", MASKING_VERSION).put("pl", config.level.wire).put("ph", shot.hash).put("kind", "image")
+            if (urgent && !error.isNullOrEmpty()) event.put("err", error.take(120))
+            if (!replay.add(event, t)) return
+            framesThisVisit += 1
+            lastFrameAt = t
+            lastHash = shot.hash
+            val body = JSONObject().put("installId", installId).put("sid", replay.sid).put("id", id).put("mime", shot.mime)
+                .put("data", base64(shot.bytes)).put("w", shot.width)
+                .put("h", shot.height).put("mv", MASKING_VERSION)
+            val before = lastClean
+            if (!urgent) lastClean = id
+            Triple(id, body, before)
+        }
+        executor.execute {
+            if (urgent && before != null) up.sendNow(before)
+            up.add(id, body, urgent)
+            if (urgent) flushNow(force = true)
+        }
+    }
+
+    @Synchronized fun content(content: ScreenContent): ContentChange {
+        if (screenName == null) return ContentChange.None
         val n = content.normalised()
-        if (n.empty || n.fingerprint == fingerprint || contentOnScreen >= 30) return
+        if (n.empty || n.fingerprint == fingerprint || contentOnScreen >= 30) return ContentChange.None
         fingerprint = n.fingerprint
         contentOnScreen += 1
         val session = active()
         enqueue("screen.changed", n.props + ("sid" to session))
+        var newError: String? = null
         for (e in n.errors) {
             if (!shownErrors.add("${e.where}|${e.field ?: ""}|${e.message}")) continue
             trail.add("saw ${e.message}")
             enqueue("ui.error_shown", buildMap { put("sid", session); put("where", e.where); put("message", e.message); e.field?.let { put("field", it) } })
+            if (newError == null) newError = e.message
         }
+        return newError?.let { ContentChange.Error(it) } ?: ContentChange.Changed
     }
 
     @Synchronized fun tap(x: Double, y: Double, label: String? = null, dead: Boolean = false) {
@@ -450,6 +518,17 @@ class FtEngage(
             if (!step("/v1/identify", i.toString(), setOf(200, 400))) return
             synchronized(this) { if (pendingIdentify === i) pendingIdentify = null }
         }
+        while (recordingFrames) {
+            val chunk = replay.take(installId, "android") ?: break
+            val status = runCatching { post("/v1/replay", chunk.toString()) }.getOrNull()
+            if (status == 403) {
+                synchronized(this) { replayOff = true }
+                uploader?.clear()
+                break
+            }
+            if (status == null || status >= 500 || status == 429) return
+        }
+        uploader?.pump()
         while (true) {
             val issue = synchronized(this) { pendingIssues.firstOrNull() } ?: break
             if (!step("/v1/issues", issue.toString(), setOf(200, 201, 400, 404))) return

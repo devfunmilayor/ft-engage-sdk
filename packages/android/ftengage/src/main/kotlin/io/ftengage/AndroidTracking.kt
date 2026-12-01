@@ -124,9 +124,22 @@ object FtEngageAndroid {
             runCatching { engage.recordCrash(error) }
             previous?.uncaughtException(thread, error)
         }
+        val connectivity = application.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        engage.onUnmeteredNetwork = {
+            runCatching {
+                connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
+                    ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+            }.getOrDefault(false)
+        }
         val reader = object : Runnable {
             override fun run() {
-                current?.get()?.let { runCatching { engage.content(readScreen(it)) } }
+                current?.get()?.let { activity ->
+                    when (val change = runCatching { engage.content(readScreen(activity)) }.getOrNull()) {
+                        is ContentChange.Error -> frame(engage, activity, FrameReason.ERROR, change.message)
+                        ContentChange.Changed -> frame(engage, activity, FrameReason.CHANGE)
+                        else -> Unit
+                    }
+                }
                 handler.postDelayed(this, readEveryMs)
             }
         }
@@ -141,16 +154,28 @@ object FtEngageAndroid {
             override fun onActivityResumed(a: Activity) {
                 current = WeakReference(a)
                 engage.screen(a.javaClass.simpleName)
+                engage.mark("fg")
+                handler.postDelayed({ if (current?.get() === a) frame(engage, a, FrameReason.SCREEN) }, 350)
             }
             override fun onActivityPaused(a: Activity) {}
             override fun onActivityStopped(a: Activity) {
                 started -= 1
-                if (started <= 0) engage.flush(force = true)
+                if (started <= 0) {
+                    engage.mark("bg")
+                    engage.flush(force = true)
+                }
             }
             override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
             override fun onActivityDestroyed(a: Activity) {}
         })
         return engage
+    }
+
+    /** Takes and records a masked frame of [activity] when replay is on. */
+    fun frame(engage: FtEngage, activity: Activity, why: FrameReason, error: String? = null) {
+        val config = engage.config.frames ?: return
+        if (!engage.recordingFrames) return
+        FrameCapture.take(activity, config) { shot -> shot?.let { engage.frameTaken(it, why, error) } }
     }
 
     /** Call from `onNewIntent` when an already open activity receives a link. */
