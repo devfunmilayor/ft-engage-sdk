@@ -59,3 +59,39 @@ final class IntegrityTests: XCTestCase {
         XCTAssertTrue(checks.contains("tampered"), "a test runner is not the wallet app")
     }
 }
+
+final class ConsentServer: EngageTransport, EngageExchanger, @unchecked Sendable {
+    var up = true
+    var consents: [[String: Any]] = []
+    func post(_ url: URL, headers: [String: String], body: Data) async throws -> Int {
+        if url.path == "/v1/consent" {
+            guard up else { throw URLError(.notConnectedToInternet) }
+            consents.append(try JSONSerialization.jsonObject(with: body) as! [String: Any])
+        }
+        return 200
+    }
+    func exchange(_ url: URL, headers: [String: String], body: Data) async throws -> (Int, Data) {
+        guard up else { throw URLError(.notConnectedToInternet) }
+        let sent = try JSONSerialization.jsonObject(with: body) as! [String: Any]
+        consents.append(sent)
+        let receipts = (sent["purposes"] as! [String: Bool]).sorted { $0.key < $1.key }.map { ["purpose": $0.key, "status": $0.value ? "granted" : "denied"] }
+        return (200, try JSONSerialization.data(withJSONObject: ["receipts": receipts]))
+    }
+}
+
+final class ConsentTests: XCTestCase {
+    func testConsentBecomesReceiptsAndIsKeptWhenOffline() async throws {
+        let t = ConsentServer()
+        let engage = try FtEngage(config: EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com")!), storage: MemoryStorage(), transport: t)
+        let receipts = await engage.recordConsent(["analytics": true, "marketing_email": false], language: "en-NG")
+        XCTAssertEqual(receipts?.map { $0["purpose"] as? String }, ["analytics", "marketing_email"])
+        XCTAssertEqual(t.consents.first?["language"] as? String, "en-NG")
+        t.up = false
+        let offline = await engage.recordConsent(["analytics": false])
+        XCTAssertNil(offline)
+        t.up = true
+        await engage.flush(force: true)
+        XCTAssertEqual(t.consents.count, 2)
+        XCTAssertEqual(t.consents.last?["purposes"] as? [String: Bool], ["analytics": false])
+    }
+}

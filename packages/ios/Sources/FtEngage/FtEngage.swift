@@ -116,6 +116,7 @@ public actor FtEngage {
     private var pendingIdentify: [String: Any]?
     private var pendingLogout = false
     private var pendingIssues: [[String: Any]] = []
+    private var pendingConsents: [[String: Any]] = []
     private var userId: String?
     private var consent: String?
     private var openedSends = Set<String>()
@@ -165,6 +166,7 @@ public actor FtEngage {
         consent = storage.get("consent")
         if let data = storage.get("queue")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { queue = saved }
         if let data = storage.get("issues")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { pendingIssues = saved }
+        if let data = storage.get("consents")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { pendingConsents = saved }
         let registration = Self.registration(id, config, storage)
         if storage.get("registered") != Self.encode(registration) { pendingRegister = registration }
         let consented = !config.requireConsent || storage.get("consent") == "granted"
@@ -343,7 +345,7 @@ public actor FtEngage {
         inApp?.forget()
         replay.restart()
         await uploader?.clear()
-        for key in ["queue", "issues", "user", "registered", "consent", "referrer", "crash", "integrity.at", "integrity.band"] { storage.set(key, nil) }
+        for key in ["queue", "issues", "user", "registered", "consent", "referrer", "crash", "integrity.at", "integrity.band", "consents"] { storage.set(key, nil) }
         queue.removeAll()
         pendingIssues.removeAll()
         pendingIdentify = nil
@@ -436,6 +438,33 @@ public actor FtEngage {
         trail.clear()
         struggle.forget()
         await flush()
+    }
+
+    /// Records the choices a person made about how their data is used, such as `["analytics": true, "marketing_email":
+    /// false]`, as consent receipts the Nigeria Data Protection Act asks you to keep. Returns each receipt with a link the
+    /// person can open, or nil when offline; the choices are then kept and sent with the next flush.
+    @discardableResult
+    public func recordConsent(_ purposes: [String: Bool], language: String? = nil) async -> [[String: Any]]? {
+        guard canCollect else { return nil }
+        var body: [String: Any] = ["installId": installId, "purposes": purposes]
+        body["userId"] = userId
+        body["language"] = language
+        await flush(force: true)
+        var base = config.endpoint.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        var headers = ["authorization": "Bearer \(config.publicKey)", "content-type": "application/json"]
+        headers["x-engage-app"] = config.appId
+        if let exchanger = transport as? EngageExchanger,
+           let (status, data) = try? await exchanger.exchange(URL(string: base + "/v1/consent")!, headers: headers, body: JSONSerialization.data(withJSONObject: body)) {
+            if status == 200 { return ((try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["receipts"] as? [[String: Any]]) ?? [] }
+            if status == 400 { return [] }
+        } else if (transport as? EngageExchanger) == nil, let status = try? await post("/v1/consent", body), [200, 400].contains(status) {
+            return []
+        }
+        pendingConsents.append(body)
+        if pendingConsents.count > 20 { pendingConsents.removeFirst(pendingConsents.count - 20) }
+        storage.set("consents", Self.encode(pendingConsents))
+        return nil
     }
 
     /// Reports a problem the person just ran into, such as a failed sign in. FT.Engage records it with this
@@ -647,6 +676,11 @@ public actor FtEngage {
         if let i = pendingIdentify {
             guard await step("/v1/identify", i, [200, 400]) else { return }
             pendingIdentify = nil
+        }
+        while let consent = pendingConsents.first {
+            guard await step("/v1/consent", consent, [200, 400, 404]) else { return }
+            pendingConsents.removeFirst()
+            storage.set("consents", Self.encode(pendingConsents))
         }
         while let issue = pendingIssues.first {
             guard await step("/v1/issues", issue, [200, 201, 400, 404]) else { return }

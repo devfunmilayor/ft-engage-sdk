@@ -57,3 +57,40 @@ class IntegrityTest {
         assertEquals(0, t.reports.size)
     }
 }
+
+class ConsentServer : FakeTransport() {
+    var up = true
+    val consents = mutableListOf<JSONObject>()
+    override fun post(url: String, headers: Map<String, String>, body: String): Int {
+        if (url.endsWith("/v1/consent")) {
+            if (!up) throw java.io.IOException("offline")
+            consents += JSONObject(body)
+            return 200
+        }
+        return super.post(url, headers, body)
+    }
+    override fun exchange(url: String, headers: Map<String, String>, body: String): Pair<Int, String> {
+        if (!up) throw java.io.IOException("offline")
+        val sent = JSONObject(body)
+        consents += sent
+        val purposes = sent.getJSONObject("purposes")
+        val receipts = org.json.JSONArray(purposes.keys().asSequence().sorted().map { JSONObject().put("purpose", it).put("status", if (purposes.getBoolean(it)) "granted" else "denied") }.toList())
+        return 200 to JSONObject().put("receipts", receipts).toString()
+    }
+}
+
+class ConsentTest {
+    @Test fun consentBecomesReceiptsAndIsKeptWhenOffline() {
+        val t = ConsentServer()
+        val engage = FtEngage(EngageConfig("pk_test_android", "https://api.example.com"), MemoryStorage(), t, { 1_796_000_000_000L }, java.util.concurrent.Executor { it.run() })
+        val receipts = engage.recordConsent(mapOf("analytics" to true, "marketing_email" to false), language = "en-NG")
+        assertEquals(listOf("analytics", "marketing_email"), receipts?.map { it.getString("purpose") })
+        assertEquals("en-NG", t.consents.first().getString("language"))
+        t.up = false
+        assertNull(engage.recordConsent(mapOf("analytics" to false)))
+        t.up = true
+        engage.flush(force = true)
+        assertEquals(2, t.consents.size)
+        assertEquals(false, t.consents.last().getJSONObject("purposes").getBoolean("analytics"))
+    }
+}

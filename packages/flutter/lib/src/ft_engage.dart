@@ -198,6 +198,15 @@ class FtEngage with WidgetsBindingObserver {
 
   IntegrityTokenProvider? _integrityToken;
 
+  /// Records the choices a person made about how their data is used, such
+  /// as `{'analytics': true, 'marketing_email': false}`, as consent receipts.
+  /// Returns each receipt with a link the person can open, or null when
+  /// offline; the choices are then kept and sent with the next flush.
+  Future<List<Map<String, Object?>>?> recordConsent(
+    Map<String, bool> purposes, {
+    String? language,
+  }) => client.recordConsent(purposes, language: language);
+
   /// Checks the device and the app and reports a risk score to FT.Engage,
   /// with the attestation `integrityToken` gives. At most once a day unless
   /// [force]. Tracks `app.integrity` when the risk band changes.
