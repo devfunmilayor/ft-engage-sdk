@@ -227,6 +227,7 @@ extension ReplayFrames on ReplayBuffer {
     required FrameReason why,
     required PrivacyLevel level,
     String? hash,
+    String? error,
     String kind = 'image',
   }) => addEvent({
     'k': 'frame',
@@ -237,6 +238,8 @@ extension ReplayFrames on ReplayBuffer {
     'mv': maskingVersion,
     'pl': level.wire,
     'ph': ?hash,
+    if (error != null && error.isNotEmpty)
+      'err': error.length > 120 ? error.substring(0, 120) : error,
     'kind': kind,
   });
 }

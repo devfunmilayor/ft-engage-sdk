@@ -2,7 +2,7 @@
 
 ## 0.10.0
 
-- `replay` accepts `frame` events: a masked picture of the screen taken when the screen changes, when an error is shown (and the moment before), or when the content changes. Each names why it was taken (`screen`, `error`, `before_error`, `change`), the masking version and the privacy level. Taps are no longer part of replay; the `tap` event stays valid for older SDKs.
+- `replay` accepts `frame` events: a masked picture of the screen taken when the screen changes, when an error is shown (and the moment before), or when the content changes. Each names why it was taken (`screen`, `error`, `before_error`, `change`), the masking version and the privacy level. An error frame carries the masked error message as `err`. Taps are no longer part of replay; the `tap` event stays valid for older SDKs.
 - Added the `replay_frame` schema: the body of `POST /v1/replay/frames`, one masked frame as WebP, JPEG or PNG, or a masked DOM snapshot on the web, base64 encoded.
 
 ## 0.9.0

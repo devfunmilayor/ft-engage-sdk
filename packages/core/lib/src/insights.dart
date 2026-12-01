@@ -79,8 +79,9 @@ abstract class InsightsListener {
   /// What is on screen changed meaningfully.
   void contentChanged() {}
 
-  /// An error was shown to the person, or the app hit one.
-  void errorShown() {}
+  /// An error was shown to the person, or the app hit one, with its masked
+  /// message.
+  void errorShown(String message) {}
 }
 
 class TapSample {
@@ -272,10 +273,10 @@ class InsightsRecorder {
     if (config.screens) {
       _emit('screen.changed', {'sid': _sid, ...digest.toProps()});
     }
-    var newError = false;
+    String? newError;
     for (final error in digest.errors) {
       if (!_errorsShown.add(error.key)) continue;
-      newError = true;
+      newError ??= error.message;
       trail.add('saw ${error.message}');
       _emit('ui.error_shown', {
         'sid': _sid,
@@ -284,8 +285,8 @@ class InsightsRecorder {
         'field': ?error.field,
       });
     }
-    if (newError) {
-      listener?.errorShown();
+    if (newError != null) {
+      listener?.errorShown(newError);
     } else {
       listener?.contentChanged();
     }
@@ -316,7 +317,9 @@ class InsightsRecorder {
     _reportedInSession += 1;
     _active();
     _emit('app.error', {'sid': _sid, ...report.props});
-    if (!fatal) listener?.errorShown();
+    if (!fatal) {
+      listener?.errorShown(report.props['message']?.toString() ?? 'Error');
+    }
   }
 
   double _unit(double value) => (value.clamp(0.0, 1.0) * 1000).round() / 1000;

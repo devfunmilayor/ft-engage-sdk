@@ -7,6 +7,6 @@
   "events": [
     { "t": 0, "k": "screen", "name": "/sign-in" },
     { "t": 40, "k": "frame", "id": "f0123456789abcdef", "w": 360, "h": 780, "why": "screen", "mv": 1, "pl": "inputs", "ph": "00ff00ff00ff00ff", "kind": "image" },
-    { "t": 2100, "k": "frame", "id": "f1123456789abcdef", "w": 360, "h": 780, "why": "error", "mv": 1, "pl": "inputs" }
+    { "t": 2100, "k": "frame", "id": "f1123456789abcdef", "w": 360, "h": 780, "why": "error", "mv": 1, "pl": "inputs", "err": "Incorrect email or password" }
   ]
 }

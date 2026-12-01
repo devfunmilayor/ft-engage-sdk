@@ -65,11 +65,11 @@ class ReplayRecorder extends InsightsListener {
   void contentChanged() => _scheduleFrame(FrameReason.change);
 
   @override
-  void errorShown() {
+  void errorShown(String message) {
     _frameTimer?.cancel();
     final before = _lastClean;
     if (before != null) unawaited(frames?.sendNow(before));
-    unawaited(frame(FrameReason.error));
+    unawaited(frame(FrameReason.error, error: message));
   }
 
   void _scheduleFrame(FrameReason why) {
@@ -79,7 +79,7 @@ class ReplayRecorder extends InsightsListener {
   }
 
   /// Takes, masks and queues one frame. Error frames are sent at once.
-  Future<void> frame(FrameReason why) async {
+  Future<void> frame(FrameReason why, {String? error}) async {
     final uploader = frames;
     final take = takeFrame;
     final config = buffer.config.frames;
@@ -113,6 +113,7 @@ class ReplayRecorder extends InsightsListener {
         why: _framesThisVisit == 0 && !urgent ? FrameReason.screen : why,
         level: config.level,
         hash: shot.hash,
+        error: urgent ? error : null,
       );
       if (!placed) return;
       _framesThisVisit += 1;
