@@ -46,6 +46,13 @@ public final class DefaultsStorage: EngageStorage, @unchecked Sendable {
 
 public enum EngageError: Error { case secretKey }
 
+/// What reading a screen found.
+public enum ContentChange: Sendable, Equatable {
+    case none
+    case changed
+    case error(String)
+}
+
 public struct EngageConfig: Sendable {
     public var publicKey: String
     public var endpoint: URL
@@ -59,6 +66,8 @@ public struct EngageConfig: Sendable {
     public var requireConsent = false
     /// In-app messages built in the console. Draw them with `FtEngageInApp.attach` or your own UI.
     public var inAppMessages = true
+    /// Real-screen frames and replay, masked on the device. Off until set.
+    public var frames: FrameConfig?
     public init(publicKey: String, endpoint: URL, appVersion: String? = nil, appId: String? = nil, requireConsent: Bool = false) {
         self.publicKey = publicKey
         self.endpoint = endpoint
@@ -86,6 +95,15 @@ public actor FtEngage {
     private var userId: String?
     private var consent: String?
     private var openedSends = Set<String>()
+    private var replay = ReplayChunks()
+    private let uploader: FrameUploader?
+    private let framePost = FramePost()
+    private var replayOff = false
+    private var framesThisVisit = 0
+    private var lastFrameAt = Date.distantPast
+    private var lastHash: String?
+    private var lastClean: String?
+    private let network = NetworkWatch()
     private var failures = 0
     private var retryAt = Date.distantPast
     private var sid: String?
@@ -98,13 +116,20 @@ public actor FtEngage {
     private var reportedInSession = 0
     private var taps: [(x: Double, y: Double, at: Date)] = []
 
-    public init(config: EngageConfig, storage: EngageStorage = DefaultsStorage(), transport: EngageTransport = URLSessionTransport(), now: @escaping @Sendable () -> Date = { Date() }) throws {
+    public init(config: EngageConfig, storage: EngageStorage = DefaultsStorage(), transport: EngageTransport = URLSessionTransport(), now: @escaping @Sendable () -> Date = { Date() }, unmetered: (@Sendable () -> Bool)? = nil) throws {
         guard config.publicKey.hasPrefix("pk_test_") || config.publicKey.hasPrefix("pk_live_") else { throw EngageError.secretKey }
         self.config = config
         self.storage = storage
         self.transport = transport
         self.now = now
         inApp = config.inAppMessages ? InAppEngine(storage: storage, now: now) : nil
+        let network = self.network
+        let poster = framePost
+        let onWifi = unmetered ?? { network.isUnmetered }
+        uploader = config.frames.map { frames in
+            FrameUploader(storage: storage, now: now, config: frames, unmetered: onWifi,
+                          post: { body in await poster.send?(body) })
+        }
         let id = storage.get("install") ?? Ids.install()
         storage.set("install", id)
         installId = id
@@ -123,6 +148,7 @@ public actor FtEngage {
             storage.set("crash", nil)
             storage.set("queue", Self.encode(queue))
         }
+        framePost.send = { [weak self] body in await self?.postStatus("/v1/replay/frames", body) }
         inApp?.bind(
             report: { [weak self] name, props in Task { await self?.track(name, props) } },
             fetch: { [weak self] in await self?.fetchInApp() }
@@ -185,12 +211,16 @@ public actor FtEngage {
         pendingIssues.removeAll()
         pendingIdentify = nil
         pendingLogout = false
+        replay.restart()
+        await uploader?.clear()
         for key in ["queue", "issues", "crash"] { storage.set(key, nil) }
     }
 
     /// Clears identity, queue, consent and registration, and starts again with a new install id.
-    public func forget() {
+    public func forget() async {
         inApp?.forget()
+        replay.restart()
+        await uploader?.clear()
         for key in ["queue", "issues", "user", "registered", "consent", "referrer", "crash"] { storage.set(key, nil) }
         queue.removeAll()
         pendingIssues.removeAll()
@@ -328,16 +358,64 @@ public actor FtEngage {
         var props: [String: Any] = ["sid": session]
         props["from"] = from
         enqueue("screen.viewed", props)
+        framesThisVisit = 0
+        lastHash = nil
+        lastClean = nil
+        if config.frames != nil, canCollect, !replayOff { _ = replay.add(["k": "screen", "name": clean], at: now()) }
     }
 
-    public func content(_ content: ScreenContent) {
-        guard screenName != nil else { return }
+    /// Whether frames are being recorded: set in the config, consent given and replay allowed by the project.
+    public var recordingFrames: Bool { config.frames != nil && canCollect && !replayOff }
+
+    /// The rules frames follow, or nil when replay is off.
+    public nonisolated var frameConfig: FrameConfig? { config.frames }
+
+    /// Marks the app going to the background or coming back, for replay.
+    public func mark(_ kind: String) {
+        guard recordingFrames, ["bg", "fg", "focus"].contains(kind) else { return }
+        _ = replay.add(["k": kind], at: now())
+    }
+
+    /// Records a masked frame the platform layer took. Error frames, and the clean frame just before them, are sent at once.
+    public func frameTaken(_ shot: CapturedFrame, why: FrameReason, error: String? = nil) async {
+        guard let config = config.frames, let uploader, recordingFrames else { return }
+        let urgent = why == .error
+        let t = now()
+        if !urgent {
+            guard framesThisVisit < config.maxPerVisit, t.timeIntervalSince(lastFrameAt) >= config.minGap else { return }
+            if let lastHash, hashDistance(lastHash, shot.hash) <= 2 { return }
+        }
+        let id = newFrameId()
+        var event: [String: Any] = ["k": "frame", "id": id, "w": shot.width, "h": shot.height,
+                                    "why": (framesThisVisit == 0 && !urgent ? FrameReason.screen : why).rawValue,
+                                    "mv": maskingVersion, "pl": config.level.rawValue, "ph": shot.hash, "kind": "image"]
+        if urgent, let error, !error.isEmpty { event["err"] = String(error.prefix(120)) }
+        guard replay.add(event, at: t) else { return }
+        framesThisVisit += 1
+        lastFrameAt = t
+        lastHash = shot.hash
+        let body: [String: Any] = ["installId": installId, "sid": replay.sid, "id": id, "mime": shot.mime,
+                                   "data": shot.bytes.base64EncodedString(), "w": shot.width, "h": shot.height, "mv": maskingVersion]
+        if urgent, let before = lastClean { await uploader.sendNow(before) }
+        if !urgent { lastClean = id }
+        await uploader.add(id, body, urgent: urgent)
+        if urgent { await flush(force: true) }
+    }
+
+    private func postStatus(_ path: String, _ body: Any) async -> Int? {
+        try? await post(path, body)
+    }
+
+    @discardableResult
+    public func content(_ content: ScreenContent) -> ContentChange {
+        guard screenName != nil else { return .none }
         let n = content.normalised()
-        guard !n.empty, n.fingerprint != fingerprint, contentOnScreen < 30 else { return }
+        guard !n.empty, n.fingerprint != fingerprint, contentOnScreen < 30 else { return .none }
         fingerprint = n.fingerprint
         contentOnScreen += 1
         let session = active()
         enqueue("screen.changed", n.props.merging(["sid": session]) { $1 })
+        var newError: String?
         for e in n.errors {
             let key = "\(e.placement)|\(e.field ?? "")|\(e.message)"
             guard shownErrors.insert(key).inserted else { continue }
@@ -345,7 +423,9 @@ public actor FtEngage {
             var props: [String: Any] = ["sid": session, "where": e.placement, "message": e.message]
             props["field"] = e.field
             enqueue("ui.error_shown", props)
+            newError = newError ?? e.message
         }
+        return newError.map(ContentChange.error) ?? .changed
     }
 
     public func tap(x: Double, y: Double, label: String? = nil, dead: Bool = false) {
@@ -424,6 +504,16 @@ public actor FtEngage {
             pendingIssues.removeFirst()
             storage.set("issues", Self.encode(pendingIssues))
         }
+        while recordingFrames, let chunk = replay.take(installId: installId, platform: config.platform) {
+            let status = try? await post("/v1/replay", chunk)
+            if status == 403 {
+                replayOff = true
+                await uploader?.clear()
+                break
+            }
+            guard let status, status < 500, status != 429 else { return }
+        }
+        await uploader?.pump()
         while !queue.isEmpty {
             let batch = Array(queue.prefix(50))
             guard await step("/v1/events", ["sentAt": ISO8601DateFormatter.engage.string(from: now()), "events": batch], [200, 400, 422]) else { return }

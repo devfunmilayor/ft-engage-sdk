@@ -80,7 +80,12 @@ private func screenName(of vc: UIViewController) -> String? {
 extension UIViewController {
     @objc func ftEngage_viewDidAppear(_ animated: Bool) {
         ftEngage_viewDidAppear(animated)
-        if let engage = engageInstance, let name = screenName(of: self) { Task { await engage.screen(name) } }
+        if let engage = engageInstance, let name = screenName(of: self) {
+            Task {
+                await engage.screen(name)
+                await FtEngageUIKit.frame(engage, .screen, delay: 0.35)
+            }
+        }
     }
 }
 
@@ -125,7 +130,13 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
         timer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: true) { _ in
             MainActor.assumeIsolated {
                 let content = readScreen()
-                Task { await engage.content(content) }
+                Task {
+                    switch await engage.content(content) {
+                    case .error(let message): await FtEngageUIKit.frame(engage, .error, error: message)
+                    case .changed: await FtEngageUIKit.frame(engage, .change)
+                    case .none: break
+                    }
+                }
             }
         }
         for scene in UIApplication.shared.connectedScenes {
@@ -137,11 +148,21 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
             }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
-            Task { await engage.flush(force: true) }
+            Task {
+                await engage.mark("bg")
+                await engage.flush(force: true)
+            }
         }
     }
 
     /// Call from `scene(_:openURLContexts:)` or `application(_:open:)` with the link that opened the app.
+    static func frame(_ engage: FtEngage, _ why: FrameReason, error: String? = nil, delay: TimeInterval = 0) async {
+        guard let config = engage.frameConfig, await engage.recordingFrames else { return }
+        if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
+        guard let shot = await FrameCapture.take(config) else { return }
+        await engage.frameTaken(shot, why: why, error: error)
+    }
+
     public static func opened(_ url: URL) {
         if let engage = engageInstance { Task { await engage.opened(from: url) } }
     }
