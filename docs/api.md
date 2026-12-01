@@ -81,7 +81,9 @@ The `FtEngage` Swift package, iOS 14 and later.
 | `FtEngage(config: EngageConfig(publicKey, endpoint, appVersion, appId))` | Start the client. `EngageConfig` also has `batchSize`, `maxQueue` and `sessionTimeout`. |
 | `FtEngageUIKit.start(engage)` | Record view controllers as screens, read screens every 1.5 seconds, record taps and crashes, and flush in the background. |
 | `FtEngageUIKit.opened(url)` | Record UTM tags and ad click ids from the link that opened the app. |
-| `identify(_ userId, email:, traits:)` | Link this install to a person. |
+| `identify(_ userId, email:, phone:, traits:, userHash:, userHashExpiresAt:, marketingConsent:)` | Link this install to a person, with a signed hash when your project requires one and marketing consent per channel. |
+| `EngageConfig(..., requireConsent: true)`, `setConsent(_ granted)`, `canCollect` | Collect nothing until the person agrees. Denying clears everything waiting. |
+| `forget()` | Clear the device and start again with a new install id. |
 | `logout()` | Unlink the install on the server. |
 | `reportIssue(_ kind, code:, message:, screen:, httpStatus:, requestId:, attemptedEmail:, attemptedPhone:, props:)` | Report a problem the person just hit, such as `.signInFailed`. Throws `IssueError` for a secret-looking property. See [issues.md](issues.md). |
 | `track(_ name, _ props)` | Queue an event. |
@@ -97,7 +99,9 @@ The Kotlin library, minSdk 23.
 | Member | Purpose |
 |---|---|
 | `FtEngageAndroid.start(application, EngageConfig(publicKey, endpoint, appVersion, appId))` | Start the client and record activities, screen content every 1.5 seconds, taps, crashes and opening links. `EngageConfig` also has `batchSize`, `maxQueue` and `sessionTimeoutMs`. |
-| `identify(userId, email, traits)` | Link this install to a person. |
+| `identify(userId, email, traits, phone, userHash, userHashExpiresAt, marketingConsent)` | Link this install to a person, with a signed hash when your project requires one and marketing consent per channel. |
+| `EngageConfig(..., requireConsent = true)`, `setConsent(granted)`, `canCollect` | Collect nothing until the person agrees. Denying clears everything waiting. |
+| `forget()` | Clear the device and start again with a new install id. |
 | `logout()` | Unlink the install on the server. |
 | `reportIssue(kind, code, message, screen, httpStatus, requestId, attemptedEmail, attemptedPhone, props)` | Report a problem the person just hit, such as `IssueKind.SIGN_IN_FAILED`. Sends in the background and keeps it if offline. See [issues.md](issues.md). |
 | `track(name, props)` | Queue an event. |
@@ -141,7 +145,7 @@ The public key is inside every copy of your app, so on its own it cannot prove w
 
 1. In the console, open People, then Identity security, and copy your project's identity secret. Keep it on your server only. Never put it in the app.
 2. When someone signs in, your server computes `HMAC-SHA256(secret, userId)` as lowercase hex and returns it to the app together with the sign-in result.
-3. The app passes it along: `engage.identify(userId, userHash: hashFromServer)` in Flutter, or `engage.identify(userId, { userHash })` on the web and in React Native. The iOS and Android SDKs do not take a hash yet: call identify from your server instead, which needs no hash.
+3. The app passes it along: `engage.identify(userId, userHash: hashFromServer)` in Flutter, `engage.identify(userId, { userHash })` on the web and in React Native, `await engage.identify(userId, userHash: hash)` on iOS and `engage.identify(userId, userHash = hash)` on Android.
 
 ```js
 import { createHmac } from 'node:crypto';
