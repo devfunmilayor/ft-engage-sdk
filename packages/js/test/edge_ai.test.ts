@@ -168,3 +168,11 @@ test('with Edge AI off, nothing is downloaded and events carry no labels', async
   assert.ok(!paths.some((p) => p.startsWith('/v1/models')));
   assert.equal(engage.ai, null);
 });
+
+import { sha256Plain } from '../src/edge_ai.ts';
+
+test('the plain SHA-256 used where WebCrypto is missing matches the platform one', () => {
+  for (const text of ['', 'abc', 'a'.repeat(55), 'a'.repeat(56), 'a'.repeat(64), read('struggle.json'), read('person-name.json')]) {
+    assert.equal(sha256Plain(new TextEncoder().encode(text)), createHash('sha256').update(text).digest('hex'));
+  }
+});
