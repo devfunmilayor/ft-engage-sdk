@@ -1,0 +1,1 @@
+{ "installId": "inst_00000001", "platform": "android", "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "checks": ["root", "debugger"], "risk": 60, "sdkVersion": "0.19.0", "token": { "kind": "play_integrity", "value": "eyJhbGciOiJBMjU2S1ciLCJlbmMiOiJBMjU2R0NNIn0.token" } }

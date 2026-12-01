@@ -24,6 +24,16 @@ export const initEngage = (config: RnConfig): Promise<BoundEngage> =>
     linking: Linking,
     alert: Alert,
     ...(NativeModules.FtEngageCapture ? { capture: (level: string, budget: number) => NativeModules.FtEngageCapture.capture(level, 360, budget) } : {}),
+    ...(NativeModules.FtEngageCapture?.integrityChecks
+      ? {
+          integrity: {
+            checks: (id: string | null) => NativeModules.FtEngageCapture.integrityChecks(id),
+            token: (nonce: string, project: number) =>
+              Platform.OS === 'android' ? NativeModules.FtEngageCapture.integrityToken(nonce, project) : NativeModules.FtEngageCapture.integrityToken(nonce),
+            verified: () => NativeModules.FtEngageCapture.integrityVerified(),
+          },
+        }
+      : {}),
     asyncStorage: AsyncStorage,
     ...(typeof ErrorUtils !== 'undefined' && ErrorUtils ? { errorUtils: ErrorUtils } : {}),
   });

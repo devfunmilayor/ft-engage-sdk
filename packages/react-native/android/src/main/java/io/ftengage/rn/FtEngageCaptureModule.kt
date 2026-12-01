@@ -142,4 +142,26 @@ class FtEngageCaptureModule(context: ReactApplicationContext) : ReactContextBase
     } finally {
         bitmap.recycle()
     }
+
+    @ReactMethod
+    fun integrityChecks(signatureSha256: String?, promise: Promise) {
+        Thread({
+            val out = Arguments.createArray()
+            runCatching { RnIntegrity.checks(reactApplicationContext, signatureSha256) }.getOrDefault(emptyList()).forEach { out.pushString(it) }
+            promise.resolve(out)
+        }, "ft-engage-integrity").start()
+    }
+
+    @ReactMethod
+    fun integrityToken(nonce: String, cloudProjectNumber: Double, promise: Promise) {
+        val present = runCatching { Class.forName("com.google.android.play.core.integrity.IntegrityManagerFactory") }.isSuccess
+        if (!present || cloudProjectNumber <= 0) return promise.resolve(null)
+        Thread({
+            val token = runCatching { RnPlayIntegrity.token(reactApplicationContext, cloudProjectNumber.toLong(), nonce) }.getOrNull()
+            promise.resolve(token?.let { Arguments.createMap().apply { putString("kind", "play_integrity"); putString("value", it) } })
+        }, "ft-engage-integrity").start()
+    }
+
+    @ReactMethod
+    fun integrityVerified(promise: Promise) = promise.resolve(null)
 }

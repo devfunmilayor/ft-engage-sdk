@@ -1,0 +1,12 @@
+{
+  "weights": { "hooked": 45, "tampered": 40, "automation": 40, "root": 35, "jailbreak": 35, "headless": 30, "debugger": 25, "emulator": 20, "simulator": 20, "untrusted_installer": 10, "dev_build": 5 },
+  "bands": [{ "band": "low", "below": 30 }, { "band": "medium", "below": 60 }, { "band": "high", "below": 101 }],
+  "cases": [
+    { "checks": [], "risk": 0, "band": "low" },
+    { "checks": ["dev_build", "simulator"], "risk": 25, "band": "low" },
+    { "checks": ["root"], "risk": 35, "band": "medium" },
+    { "checks": ["root", "debugger"], "risk": 60, "band": "high" },
+    { "checks": ["hooked", "tampered", "root"], "risk": 100, "band": "high" },
+    { "checks": ["automation", "headless"], "risk": 70, "band": "high" }
+  ]
+}

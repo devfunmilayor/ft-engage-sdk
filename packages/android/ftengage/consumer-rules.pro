@@ -1,3 +1,5 @@
 -keep class io.ftengage.** { *; }
 -dontwarn com.google.mlkit.genai.**
 -dontwarn kotlinx.coroutines.**
+-dontwarn com.google.android.play.core.integrity.**
+-dontwarn com.google.android.gms.tasks.**

@@ -107,4 +107,20 @@ class FtEngageCapture: NSObject {
             }
         }
     }
+
+    @objc(integrityChecks:resolver:rejecter:)
+    func integrityChecks(_ bundleId: String?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        resolve(RnIntegrity.checks(bundleId: bundleId))
+    }
+
+    @objc(integrityToken:resolver:rejecter:)
+    func integrityToken(_ nonce: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        Task { resolve(await RnAppAttest.token(nonce: nonce)) }
+    }
+
+    @objc(integrityVerified:rejecter:)
+    func integrityVerified(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        RnAppAttest.attested()
+        resolve(nil)
+    }
 }

@@ -9,6 +9,8 @@ import { StruggleTracker, browserModel, explainError, loadModels, maskNames } fr
 import type { EdgeModels, Explanation, OnDeviceModel } from './edge_ai.ts';
 import { FrameUploader, MASKING_VERSION, ReplayChunks, browserUnmetered, frameDefaults, hashDistance, newFrameId } from './frames.ts';
 import type { CapturedFrame, FrameConfig, FrameReason } from './frames.ts';
+import { bandOf, browserChecks, riskOf } from './integrity.ts';
+import type { IntegrityCheck, IntegrityResult, TokenProvider } from './integrity.ts';
 import { readLink } from './links.ts';
 import { pushSend } from './push.ts';
 import { redactText } from './redact.ts';
@@ -50,6 +52,11 @@ export interface EngageConfig {
   ai?: boolean;
   /** The language model `explain` uses. The browser's built-in one by default; null to always use the prepared help. */
   helpModel?: OnDeviceModel | null;
+  /**
+   * App integrity: checks the device and the app once a day and reports a risk score with a platform attestation
+   * when `token` gives one. `checks` replaces the browser's own checks (React Native passes the native ones).
+   */
+  integrity?: boolean | { checks?: () => Promise<IntegrityCheck[]> | IntegrityCheck[]; token?: TokenProvider; auto?: boolean };
 }
 
 export type ContentChange = { kind: 'none' } | { kind: 'changed' } | { kind: 'error'; message: string };
@@ -152,6 +159,7 @@ export class FtEngage {
       void inApp.refresh();
     }
     if (config.ai) void engage.loadAi();
+    if (config.integrity && (config.integrity === true || config.integrity.auto !== false)) void engage.checkIntegrity().catch(() => null);
     const interval = config.flushIntervalMs === undefined ? 10_000 : config.flushIntervalMs;
     if (interval !== null) engage.timer = setInterval(() => void engage.flush(), interval);
     return engage;
@@ -273,7 +281,7 @@ export class FtEngage {
   async forget() {
     await this.clearQueue();
     await this.inApp?.forget();
-    for (const k of ['install', 'user', 'registered', 'consent', 'referrer']) await this.storage.remove(k);
+    for (const k of ['install', 'user', 'registered', 'consent', 'referrer', 'integrity.at', 'integrity.band']) await this.storage.remove(k);
     this.userId = null;
     this.installId = newInstallId();
     await this.storage.set('install', this.installId);
@@ -478,6 +486,49 @@ export class FtEngage {
     this.pendingIssues = [];
     await this.storage.set('queue', '[]');
     await this.storage.set('issues', '[]');
+  }
+
+  /**
+   * Checks the device and the app, gets a one-time challenge from FT.Engage, adds a platform attestation when one is
+   * set up, and reports it. Runs at most once a day unless forced. Sends `app.integrity` when the risk band changes.
+   */
+  async checkIntegrity(force = false): Promise<IntegrityResult | null> {
+    if (!this.consent) return null;
+    const now = this.now().getTime();
+    const last = Number((await this.storage.get('integrity.at')) ?? '0');
+    if (!force && now - last < 86_400_000) return null;
+    await this.flush(true);
+    const option = typeof this.config.integrity === 'object' ? this.config.integrity : {};
+    const checks = [...new Set(await (option.checks ? option.checks() : browserChecks()))];
+    const risk = riskOf(checks);
+    const base = this.config.endpoint.replace(/\/+$/, '');
+    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}`, 'content-type': 'application/json' };
+    if (this.config.appId) headers['x-engage-app'] = this.config.appId;
+    let verified = false;
+    let serverRisk = risk;
+    try {
+      const challenge = await this.send(`${base}/v1/integrity/challenge?installId=${encodeURIComponent(this.installId)}`, { method: 'GET', headers });
+      if (challenge.status === 200 && challenge.text) {
+        const { nonce } = JSON.parse(await challenge.text()) as { nonce: string };
+        const token = option.token ? await option.token(nonce).catch(() => null) : null;
+        const body = { installId: this.installId, platform: this.config.platform, nonce, checks, risk, sdkVersion: SDK_VERSION, ...(token ? { token } : {}) };
+        const sent = await this.send(`${base}/v1/integrity`, { method: 'POST', headers, body: JSON.stringify(body) });
+        if (sent.status === 200 && sent.text) {
+          const r = JSON.parse(await sent.text()) as { risk?: number; verified?: boolean };
+          if (typeof r.risk === 'number') serverRisk = r.risk;
+          verified = r.verified === true;
+        }
+      }
+    } catch {
+      return null;
+    }
+    const band = bandOf(serverRisk);
+    await this.storage.set('integrity.at', String(now));
+    if ((await this.storage.get('integrity.band')) !== band) {
+      await this.storage.set('integrity.band', band);
+      this.track('app.integrity', { risk: serverRisk, band, checks: checks.join(',') || 'none', verified });
+    }
+    return { risk: serverRisk, band, checks, verified };
   }
 
   /** Downloads the Edge AI models the project allows, checks them and keeps them for offline use. */

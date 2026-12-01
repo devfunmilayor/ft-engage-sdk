@@ -13,6 +13,6 @@ Pod::Spec.new do |s|
   s.source       = { :git => "https://github.com/devfunmilayor/ft-engage-sdk.git", :tag => "v#{s.version}" }
   s.source_files = "ios/**/*.{h,m,swift}"
   s.swift_version = "5.9"
-  s.frameworks   = "Vision"
+  s.frameworks   = "Vision", "DeviceCheck", "CryptoKit"
   s.dependency "React-Core"
 end

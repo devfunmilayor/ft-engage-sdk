@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/integrity.schema.json",
+  "title": "Integrity report",
+  "description": "What an app found about the device and itself, with an optional platform attestation bound to a one-time server challenge. Sent with a public key. Holds no personal data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["installId", "platform", "nonce", "checks", "risk"],
+  "properties": {
+    "installId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$" },
+    "platform": { "enum": ["ios", "android", "web"] },
+    "nonce": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" },
+    "checks": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "enum": ["root", "jailbreak", "emulator", "simulator", "debugger", "hooked", "tampered", "untrusted_installer", "dev_build", "automation", "headless"]
+      }
+    },
+    "risk": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "sdkVersion": { "type": "string", "maxLength": 32 },
+    "token": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": { "kind": { "const": "play_integrity" }, "value": { "type": "string", "minLength": 16, "maxLength": 16384 } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "keyId", "attestation"],
+          "properties": {
+            "kind": { "const": "app_attest" },
+            "keyId": { "type": "string", "pattern": "^[A-Za-z0-9+/=]{20,128}$" },
+            "attestation": { "type": "string", "pattern": "^[A-Za-z0-9+/=]{16,32768}$" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "keyId", "assertion"],
+          "properties": {
+            "kind": { "const": "app_attest_assertion" },
+            "keyId": { "type": "string", "pattern": "^[A-Za-z0-9+/=]{20,128}$" },
+            "assertion": { "type": "string", "pattern": "^[A-Za-z0-9+/=]{16,8192}$" }
+          }
+        }
+      ]
+    }
+  }
+}

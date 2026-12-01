@@ -7,6 +7,7 @@ import 'package:ft_engage_core/ft_engage_core.dart';
 import 'hive_storage.dart';
 import 'insights/engage_navigator_observer.dart';
 import 'insights/replay_recorder.dart';
+import 'integrity_checks.dart';
 import 'network.dart';
 import 'push_source.dart';
 
@@ -61,6 +62,8 @@ class FtEngage with WidgetsBindingObserver {
     InsightsConfig? insights,
     ReplayConfig? replay,
     bool ai = false,
+    bool integrity = false,
+    IntegrityTokenProvider? integrityToken,
   }) async {
     WidgetsFlutterBinding.ensureInitialized();
     final store = storage ?? await HiveStorage.open();
@@ -163,6 +166,10 @@ class FtEngage with WidgetsBindingObserver {
     }
     await client.track('app.opened');
     await instance.sessions?.foreground();
+    instance._integrityToken = integrityToken;
+    if (integrity) {
+      unawaited(instance.checkIntegrity().catchError((Object _) => null));
+    }
     return instance;
   }
 
@@ -188,6 +195,22 @@ class FtEngage with WidgetsBindingObserver {
   }) => client.track(name, props: props, screen: screen);
 
   void screen(String name) => insights?.screenViewed(name);
+
+  IntegrityTokenProvider? _integrityToken;
+
+  /// Checks the device and the app and reports a risk score to FT.Engage,
+  /// with the attestation `integrityToken` gives. At most once a day unless
+  /// [force]. Tracks `app.integrity` when the risk band changes.
+  Future<IntegrityResult?> checkIntegrity({bool force = false}) {
+    final platform = _platform;
+    if (platform == null) return Future.value();
+    return client.checkIntegrity(
+      platform: platform,
+      checks: deviceIntegrityChecks,
+      token: _integrityToken,
+      force: force,
+    );
+  }
 
   /// Explains an error the person sees, in plain words. Pass [model] to use
   /// a language model on the device (for example one your app already
