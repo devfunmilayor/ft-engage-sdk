@@ -1,5 +1,5 @@
 export { FtEngage, SDK_VERSION, cleanProps } from './client.ts';
-export type { ContentChange, EngageConfig } from './client.ts';
+export type { ConsentReceipt, ContentChange, EngageConfig } from './client.ts';
 export { FrameUploader, ReplayChunks, averageHash, hashDistance, newFrameId, MASKING_VERSION } from './frames.ts';
 export type { CapturedFrame, FrameConfig, FrameReason, PrivacyLevel } from './frames.ts';
 export type { ScreenContent, ScreenError, ScreenField } from './digest.ts';

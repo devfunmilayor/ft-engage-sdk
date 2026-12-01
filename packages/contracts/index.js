@@ -31,4 +31,5 @@ export const validateAttributionInstall = compile('attribution_install');
 export const validateIssue = compile('issue');
 export const validateReplayFrame = compile('replay_frame');
 export const validateIntegrity = compile('integrity');
+export const validateConsentRecord = compile('consent_record');
 export const MAX_BATCH_SIZE = 50;

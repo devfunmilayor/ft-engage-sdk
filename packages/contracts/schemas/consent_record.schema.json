@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/consent_record.schema.json",
+  "title": "Consent record",
+  "description": "Choices a person made about how their data is used, recorded as consent receipts. Marketing channels use the purposes marketing_email, marketing_sms, marketing_whatsapp and marketing_push.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["purposes"],
+  "properties": {
+    "installId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$" },
+    "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "language": { "type": "string", "pattern": "^[a-zA-Z-]{2,16}$" },
+    "purposes": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 20,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]{1,39}$" },
+      "additionalProperties": { "type": "boolean" }
+    }
+  }
+}

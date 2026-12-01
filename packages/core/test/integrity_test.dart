@@ -34,6 +34,7 @@ class _IntegrityServer extends ScriptedTransport implements ReadTransport {
 }
 
 void main() {
+  consentTests();
   test('risk and bands match the shared cases', () {
     final fixture =
         jsonDecode(
@@ -100,4 +101,70 @@ void main() {
     );
     expect(server.reports, isEmpty);
   });
+}
+
+class _ConsentServer extends ScriptedTransport {
+  bool up = true;
+  final List<Map<String, Object?>> consents = [];
+
+  @override
+  Future<TransportResponse> post(
+    Uri url,
+    Map<String, String> headers,
+    String body,
+  ) async {
+    if (url.path != '/v1/consent') return super.post(url, headers, body);
+    if (!up) throw const TransportException('offline');
+    final sent = jsonDecode(body) as Map<String, Object?>;
+    consents.add(sent);
+    return TransportResponse(
+      200,
+      jsonEncode({
+        'receipts': [
+          for (final e in (sent['purposes']! as Map).entries)
+            {
+              'id': 'r',
+              'purpose': e.key,
+              'status': e.value == true ? 'granted' : 'denied',
+              'url': 'https://x',
+            },
+        ],
+      }),
+    );
+  }
+}
+
+void consentTests() {
+  test(
+    'consent choices become receipts, and are kept and sent later when offline',
+    () async {
+      final server = _ConsentServer();
+      final client = await makeClient(transport: server);
+      final receipts = await client.recordConsent({
+        'analytics': true,
+        'marketing_email': false,
+      }, language: 'en-NG');
+      expect(
+        [
+          for (final r in receipts!) [r['purpose'], r['status']],
+        ],
+        [
+          ['analytics', 'granted'],
+          ['marketing_email', 'denied'],
+        ],
+      );
+      expect(server.consents.single['language'], 'en-NG');
+      server.up = false;
+      expect(await client.recordConsent({'analytics': false}), isNull);
+      server.up = true;
+      await client.flush(force: true);
+      expect(
+        [for (final c in server.consents) c['purposes']],
+        [
+          {'analytics': true, 'marketing_email': false},
+          {'analytics': false},
+        ],
+      );
+    },
+  );
 }

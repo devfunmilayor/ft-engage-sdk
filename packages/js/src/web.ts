@@ -5,6 +5,8 @@ import { snapshotDom } from './dom_frame.ts';
 import { frameDefaults } from './frames.ts';
 import type { FrameReason } from './frames.ts';
 export { buildCard, mountInApp } from './in_app_view.ts';
+export { consentChoices, mountConsentBanner } from './consent_banner.ts';
+export type { BannerPurpose, ConsentBannerOptions } from './consent_banner.ts';
 export type { InAppStyle } from './in_app_view.ts';
 import type { ScreenContent, ScreenError, ScreenField } from './digest.ts';
 

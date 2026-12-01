@@ -73,6 +73,7 @@ class EngageClient {
   static const _userKey = 'ft_engage.user_id';
   static const _consentKey = 'ft_engage.consent';
   static const _integrityAtKey = 'ft_engage.integrity.at';
+  static const _consentsKey = 'ft_engage.consents';
   static const _integrityBandKey = 'ft_engage.integrity.band';
   static const _registerKey = 'ft_engage.register';
   static const _identifyKey = 'ft_engage.identify';
@@ -399,6 +400,58 @@ class EngageClient {
     }
   }
 
+  List<Map<String, Object?>>? _pendingConsents;
+
+  Future<List<Map<String, Object?>>> _consents() async {
+    final loaded = _pendingConsents;
+    if (loaded != null) return loaded;
+    final raw = await _store.read(_consentsKey);
+    return _pendingConsents = raw == null
+        ? []
+        : [
+            for (final c in jsonDecode(raw) as List)
+              (c as Map).cast<String, Object?>(),
+          ];
+  }
+
+  /// Records the choices a person made about how their data is used, such
+  /// as `{'analytics': true, 'marketing_email': false}`, as consent receipts
+  /// the Nigeria Data Protection Act asks you to keep. Returns each receipt
+  /// with a link the person can open, or null when offline; the choices are
+  /// then kept and sent with the next flush.
+  Future<List<Map<String, Object?>>?> recordConsent(
+    Map<String, bool> purposes, {
+    String? language,
+  }) async {
+    if (!canCollect) return null;
+    final body = <String, Object?>{
+      'installId': _installId,
+      'userId': ?_userId,
+      'purposes': purposes,
+      'language': ?language,
+    };
+    await flush(force: true);
+    final response = await _transport
+        .post(_url('/v1/consent'), _headers, jsonEncode(body))
+        .then<TransportResponse?>((r) => r)
+        .catchError((Object _) => null, test: (e) => e is TransportException);
+    if (response?.status == 200) {
+      final receipts = (jsonDecode(response!.body) as Map)['receipts'];
+      return [
+        for (final r in receipts as List? ?? const [])
+          (r as Map).cast<String, Object?>(),
+      ];
+    }
+    if (response?.status == 400) return const [];
+    final pending = await _consents();
+    pending.add(body);
+    while (pending.length > 20) {
+      pending.removeAt(0);
+    }
+    await _store.write(_consentsKey, jsonEncode(pending));
+    return null;
+  }
+
   /// Checks the device and the app with [checks], gets a one-time challenge
   /// from FT.Engage, adds the attestation [token] gives, and reports it. At
   /// most once a day unless [force]. Tracks `app.integrity` when the risk band
@@ -568,6 +621,7 @@ class EngageClient {
       InAppEngine.historyKey,
       _integrityAtKey,
       _integrityBandKey,
+      _consentsKey,
     ]) {
       await _store.delete(key);
     }
@@ -669,6 +723,27 @@ class EngageClient {
         if (status == 200 || status == 400) {
           _pendingIdentify = null;
           await _store.delete(_identifyKey);
+        } else {
+          _fail();
+          return _result(0, 0, status);
+        }
+      } on TransportException {
+        _fail();
+        return _result(0, 0, null);
+      }
+    }
+    final consents = await _consents();
+    while (consents.isNotEmpty) {
+      try {
+        final response = await _transport.post(
+          _url('/v1/consent'),
+          _headers,
+          jsonEncode(consents.first),
+        );
+        status = response.status;
+        if (status == 200 || status == 400 || status == 404) {
+          consents.removeAt(0);
+          await _store.write(_consentsKey, jsonEncode(consents));
         } else {
           _fail();
           return _result(0, 0, status);

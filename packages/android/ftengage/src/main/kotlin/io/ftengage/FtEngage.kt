@@ -151,6 +151,7 @@ class FtEngage(
     private var pendingIdentify: JSONObject? = null
     private var pendingLogout = false
     private val pendingIssues = ArrayList<JSONObject>()
+    private val pendingConsents = ArrayList<JSONObject>()
     private var userId: String? = storage.get("user")
     private var consent: String? = storage.get("consent")
     private val openedSends = HashSet<String>()
@@ -192,6 +193,7 @@ class FtEngage(
         storage.set("install", installId)
         storage.get("queue")?.let { saved -> JSONArray(saved).let { a -> for (i in 0 until a.length()) queue += a.getJSONObject(i) } }
         storage.get("issues")?.let { saved -> runCatching { JSONArray(saved).let { a -> for (i in 0 until a.length()) pendingIssues += a.getJSONObject(i) } } }
+        storage.get("consents")?.let { saved -> runCatching { JSONArray(saved).let { a -> for (i in 0 until a.length()) pendingConsents += a.getJSONObject(i) } } }
         val registration = registration()
         if (storage.get("registered") != registration.toString()) pendingRegister = registration
         storage.get("crash")?.takeIf { canCollect }?.let { saved ->
@@ -240,6 +242,34 @@ class FtEngage(
             track("app.integrity", mapOf("risk" to risk, "band" to band, "checks" to checks.joinToString(",").ifEmpty { "none" }, "verified" to verified))
         }
         return IntegrityResult(risk, band, checks, verified)
+    }
+
+    /**
+     * Records the choices a person made about how their data is used, such as `mapOf("analytics" to true,
+     * "marketing_email" to false)`, as consent receipts the Nigeria Data Protection Act asks you to keep. Returns each
+     * receipt with a link the person can open, or null when offline; the choices are then kept and sent with the next
+     * flush. Blocks; call off the main thread.
+     */
+    fun recordConsent(purposes: Map<String, Boolean>, language: String? = null): List<JSONObject>? {
+        if (!canCollect) return null
+        val body = JSONObject().put("installId", installId).put("purposes", JSONObject(purposes))
+        userId?.let { body.put("userId", it) }
+        language?.let { body.put("language", it) }
+        flushNow(force = true)
+        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}", "content-type" to "application/json")
+        config.appId?.let { headers["x-engage-app"] = it }
+        val sent = runCatching { transport.exchange(config.endpoint.trimEnd('/') + "/v1/consent", headers, body.toString()) }.getOrNull()
+        if (sent?.first == 200) {
+            val receipts = runCatching { JSONObject(sent.second).optJSONArray("receipts") }.getOrNull()
+            return List(receipts?.length() ?: 0) { receipts!!.getJSONObject(it) }
+        }
+        if (sent?.first == 400) return emptyList()
+        synchronized(this) {
+            pendingConsents += body
+            while (pendingConsents.size > 20) pendingConsents.removeAt(0)
+            storage.set("consents", JSONArray(pendingConsents).toString())
+        }
+        return null
     }
 
     /** Downloads the Edge AI models the project allows, checks them and keeps them for offline use. Blocks; call off the main thread. */
@@ -322,7 +352,7 @@ class FtEngage(
         inApp?.forget()
         replay.restart()
         uploader?.clear()
-        for (key in listOf("queue", "issues", "user", "registered", "consent", "referrer", "crash", "integrity.at", "integrity.band")) storage.set(key, null)
+        for (key in listOf("queue", "issues", "user", "registered", "consent", "referrer", "crash", "integrity.at", "integrity.band", "consents")) storage.set(key, null)
         queue.clear()
         pendingIssues.clear()
         pendingIdentify = null
@@ -665,6 +695,14 @@ class FtEngage(
             if (status == null || status >= 500 || status == 429) return
         }
         uploader?.pump()
+        while (true) {
+            val consent = synchronized(this) { pendingConsents.firstOrNull() } ?: break
+            if (!step("/v1/consent", consent.toString(), setOf(200, 400, 404))) return
+            synchronized(this) {
+                pendingConsents.remove(consent)
+                storage.set("consents", JSONArray(pendingConsents).toString())
+            }
+        }
         while (true) {
             val issue = synchronized(this) { pendingIssues.firstOrNull() } ?: break
             if (!step("/v1/issues", issue.toString(), setOf(200, 201, 400, 404))) return

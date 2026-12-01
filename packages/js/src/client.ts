@@ -59,6 +59,15 @@ export interface EngageConfig {
   integrity?: boolean | { checks?: () => Promise<IntegrityCheck[]> | IntegrityCheck[]; token?: TokenProvider; auto?: boolean };
 }
 
+/** A consent receipt: what the person chose, when, and a link where they can see it. */
+export interface ConsentReceipt {
+  id: string;
+  purpose: string;
+  status: 'granted' | 'denied';
+  at: string;
+  url: string | null;
+}
+
 export type ContentChange = { kind: 'none' } | { kind: 'changed' } | { kind: 'error'; message: string };
 
 const NAME = /^[a-z][a-z0-9_.]{0,63}$/;
@@ -83,6 +92,7 @@ export class FtEngage {
   private pendingIdentify: Record<string, unknown> | null = null;
   private pendingLogout = false;
   private pendingIssues: Record<string, unknown>[] = [];
+  private pendingConsents: Record<string, unknown>[] = [];
   private userId: string | null = null;
   private consent: boolean;
   private failures = 0;
@@ -172,6 +182,7 @@ export class FtEngage {
     this.queue = JSON.parse((await s.get('queue')) ?? '[]');
     this.userId = await s.get('user');
     this.pendingIssues = JSON.parse((await s.get('issues')) ?? '[]');
+    this.pendingConsents = JSON.parse((await s.get('consents')) ?? '[]');
     if (this.config.requireConsent) this.consent = (await s.get('consent')) === 'granted';
     const registration = await this.registration();
     if ((await s.get('registered')) !== JSON.stringify(registration)) this.pendingRegister = registration;
@@ -489,6 +500,25 @@ export class FtEngage {
   }
 
   /**
+   * Records the choices a person made about how their data is used, such as `{ analytics: true, marketing_email: false }`,
+   * as consent receipts the Nigeria Data Protection Act asks you to keep. Resolves with each receipt and a link the
+   * person can open, or null when offline; the choices are then kept and sent with the next flush.
+   */
+  async recordConsent(purposes: Record<string, boolean>, options: { language?: string } = {}): Promise<ConsentReceipt[] | null> {
+    const body = { installId: this.installId, ...(this.userId ? { userId: this.userId } : {}), purposes, ...(options.language ? { language: options.language } : {}) };
+    await this.flush(true);
+    const base = this.config.endpoint.replace(/\/+$/, '');
+    const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}` };
+    if (this.config.appId) headers['x-engage-app'] = this.config.appId;
+    const res = await this.send(`${base}/v1/consent`, { method: 'POST', headers, body: JSON.stringify(body) }).catch(() => null);
+    if (res?.status === 200 && res.text) return (JSON.parse(await res.text()) as { receipts?: ConsentReceipt[] }).receipts ?? [];
+    if (res?.status === 400) return [];
+    this.pendingConsents = [...this.pendingConsents, body].slice(-20);
+    await this.storage.set('consents', JSON.stringify(this.pendingConsents));
+    return null;
+  }
+
+  /**
    * Checks the device and the app, gets a one-time challenge from FT.Engage, adds a platform attestation when one is
    * set up, and reports it. Runs at most once a day unless forced. Sends `app.integrity` when the risk band changes.
    */
@@ -659,6 +689,11 @@ export class FtEngage {
       if (status === null || status >= 500 || status === 429) return;
     }
     await this.uploader?.pump();
+    while (this.pendingConsents.length > 0) {
+      if (!(await this.step('/v1/consent', this.pendingConsents[0], [200, 400, 404]))) return;
+      this.pendingConsents = this.pendingConsents.slice(1);
+      await this.storage.set('consents', JSON.stringify(this.pendingConsents));
+    }
     while (this.pendingIssues.length > 0) {
       if (!(await this.step('/v1/issues', this.pendingIssues[0], [200, 201, 400, 404]))) return;
       this.pendingIssues = this.pendingIssues.slice(1);

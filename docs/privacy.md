@@ -14,7 +14,7 @@ Every request carries the public key in an `Authorization` header and a JSON bod
 
 **Behaviour insights** (only if you turn them on, see `docs/insights.md`): screen names, tap positions as fractions of the screen, whether a tap looked dead, scroll depth and a random session id, sent as ordinary events. From 0.14.0 also what is on each screen in words (title, visible text, button labels, field names and whether they are filled, errors shown) and crash reports with the app's own stack frames and the last few steps. Field contents are never read for this.
 
-**Session replay** (only if you turn it on, see `docs/replay.md`): from 0.19.0 masked frames of the real screen when it appears, changes or shows an error, with screen names and app state marks. Inputs, password fields, sensitive areas, web views, video and any text holding personal data are painted over on the device before encoding, and a frame whose masking fails is dropped. Taps are not part of replay. Error frames go at once; others wait for Wi-Fi, up to 2 MB a device a day. SDKs before 0.17.0 sent wireframes of rectangles instead.
+**Session replay** (only if you turn it on, see `docs/replay.md`): from 0.17.0 masked frames of the real screen when it appears, changes or shows an error, with screen names and app state marks. Inputs, password fields, sensitive areas, web views, video and any text holding personal data are painted over on the device before encoding, and a frame whose masking fails is dropped. Taps are not part of replay. Error frames go at once; others wait for Wi-Fi, up to 2 MB a device a day. SDKs before 0.17.0 sent wireframes of rectangles instead.
 
 ## What it does not do
 
@@ -34,7 +34,20 @@ Each tap event can carry a `label` and a `role`, so the platform can say "Tapped
 
 ## Consent
 
-With `requireConsent: true` nothing is collected until consent is granted: `setConsent(ConsentState.granted)` in Flutter, `setConsent(true)` on the web and in React Native. Denying consent clears the queue. The iOS and Android SDKs have no consent switch yet, so start them only after the person agrees.
+With `requireConsent: true` nothing is collected until consent is granted: `setConsent(ConsentState.granted)` in Flutter, `setConsent(true)` on the web, in React Native, iOS and Android. Denying consent clears the queue.
+
+## Consent receipts (NDPA)
+
+The Nigeria Data Protection Act puts the burden of proving consent on you. `recordConsent` records each choice a person makes, such as `{ analytics: true, marketing_email: false }`, as a consent receipt on FT.Engage: what they chose, when, how, and which version of your notice they saw. Each receipt comes back with a link the person can open. Offline, the choices are kept on the device and sent with the next flush. Marketing channels use the purposes `marketing_email`, `marketing_sms`, `marketing_whatsapp` and `marketing_push`, which also change the person's marketing consent.
+
+| Platform | Call |
+|---|---|
+| Flutter | `engage.recordConsent({'analytics': true})` |
+| Web, React, React Native | `engage.recordConsent({ analytics: true })` |
+| iOS | `await engage.recordConsent(["analytics": true])` |
+| Android | `engage.recordConsent(mapOf("analytics" to true))` (off the main thread) |
+
+On the web, `mountConsentBanner(engage, { organisation, purposes, policyUrl })` from `@ft-engage/sdk/web` shows a cookie and tracking banner that follows the GAID (Article 19): at the top of the page without scrolling, Accept all and Reject all with equal weight, a choice per purpose, the organisation responsible, a link to your policy, and a function to reopen it so people can change their mind. Each choice is recorded as a receipt, and with `requireConsent` it also turns collection on or off.
 
 ## Forgetting a user
 
