@@ -20,6 +20,9 @@ interface EngageTransport {
 
     /** Reads a resource, for the in-app feed. Returns the status and body. */
     fun get(url: String, headers: Map<String, String>): Pair<Int, String> = 0 to ""
+
+    /** Posts and reads the reply. Falls back to `post` with an empty reply for transports that cannot read. */
+    fun exchange(url: String, headers: Map<String, String>, body: String): Pair<Int, String> = post(url, headers, body) to ""
 }
 
 class HttpTransport : EngageTransport {
@@ -33,6 +36,22 @@ class HttpTransport : EngageTransport {
             headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
             c.outputStream.use { it.write(body.toByteArray()) }
             c.responseCode
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    override fun exchange(url: String, headers: Map<String, String>, body: String): Pair<Int, String> {
+        val c = URL(url).openConnection() as HttpURLConnection
+        return try {
+            c.requestMethod = "POST"
+            c.connectTimeout = 15_000
+            c.readTimeout = 20_000
+            c.doOutput = true
+            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+            c.outputStream.use { it.write(body.toByteArray()) }
+            val code = c.responseCode
+            code to if (code == 200) c.inputStream.bufferedReader().use { it.readText() } else ""
         } finally {
             c.disconnect()
         }
@@ -85,6 +104,12 @@ data class EngageConfig(
      * struggling, and mask names. Only labels and scores are sent, never text. Off until set.
      */
     val ai: Boolean = false,
+    /** App integrity: checks the device and the app once a day and reports a risk score. Off until set. */
+    val integrity: Boolean = false,
+    /** SHA-256 of your release signing certificate, to detect a repackaged app. */
+    val signatureSha256: String? = null,
+    /** Your Google Cloud project number, for Play Integrity when your app adds `com.google.android.play:integrity`. */
+    val playCloudProjectNumber: Long? = null,
 )
 
 private val HASH = Regex("^[a-f0-9]{64}$")
@@ -179,6 +204,44 @@ class FtEngage(
         if (config.ai) executor.execute { loadAi() }
     }
 
+    /** The device checks to report; `FtEngageAndroid.start` sets the Android ones. Empty by default. */
+    @Volatile var integrityChecks: () -> List<String> = { emptyList() }
+
+    /** A platform attestation for integrity reports, such as `PlayIntegrity.provider(...)`. None by default. */
+    @Volatile var integrityToken: TokenProvider? = null
+
+    /**
+     * Checks the device and the app, gets a one-time challenge from FT.Engage, adds a platform attestation when one is
+     * set up, and reports it. At most once a day unless forced. Sends `app.integrity` when the risk band changes.
+     * Blocks; call off the main thread.
+     */
+    fun checkIntegrity(force: Boolean = false): IntegrityResult? {
+        if (!canCollect) return null
+        val t = now()
+        val last = storage.get("integrity.at")?.toLongOrNull() ?: 0L
+        if (!force && t - last < 86_400_000L) return null
+        flushNow(force = true)
+        val checks = runCatching { integrityChecks() }.getOrDefault(emptyList()).distinct()
+        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}", "content-type" to "application/json")
+        config.appId?.let { headers["x-engage-app"] = it }
+        val base = config.endpoint.trimEnd('/')
+        val (status, body) = runCatching { transport.get("$base/v1/integrity/challenge?installId=$installId", headers) }.getOrNull() ?: return null
+        if (status != 200) return null
+        val nonce = runCatching { JSONObject(body).getString("nonce") }.getOrNull() ?: return null
+        val token = runCatching { integrityToken?.token(nonce) }.getOrNull()
+        val sent = runCatching { transport.exchange("$base/v1/integrity", headers, integrityBody(installId, nonce, checks, token).toString()) }.getOrNull() ?: return null
+        val reply = if (sent.first == 200) runCatching { JSONObject(sent.second) }.getOrNull() else null
+        val risk = reply?.optInt("risk", riskOf(checks)) ?: riskOf(checks)
+        val verified = reply?.optBoolean("verified", false) ?: false
+        val band = bandOf(risk)
+        storage.set("integrity.at", t.toString())
+        if (storage.get("integrity.band") != band) {
+            storage.set("integrity.band", band)
+            track("app.integrity", mapOf("risk" to risk, "band" to band, "checks" to checks.joinToString(",").ifEmpty { "none" }, "verified" to verified))
+        }
+        return IntegrityResult(risk, band, checks, verified)
+    }
+
     /** Downloads the Edge AI models the project allows, checks them and keeps them for offline use. Blocks; call off the main thread. */
     fun loadAi(): EdgeModels? {
         val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}")
@@ -259,7 +322,7 @@ class FtEngage(
         inApp?.forget()
         replay.restart()
         uploader?.clear()
-        for (key in listOf("queue", "issues", "user", "registered", "consent", "referrer", "crash")) storage.set(key, null)
+        for (key in listOf("queue", "issues", "user", "registered", "consent", "referrer", "crash", "integrity.at", "integrity.band")) storage.set(key, null)
         queue.clear()
         pendingIssues.clear()
         pendingIdentify = null

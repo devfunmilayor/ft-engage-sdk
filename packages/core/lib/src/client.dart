@@ -9,6 +9,7 @@ import 'consent.dart';
 import 'identity.dart';
 import 'identity_payload.dart';
 import 'in_app.dart';
+import 'integrity.dart';
 import 'issue_report.dart';
 import 'property_guard.dart';
 import 'queue.dart';
@@ -71,6 +72,8 @@ class EngageClient {
   static const _installKey = 'ft_engage.install_id';
   static const _userKey = 'ft_engage.user_id';
   static const _consentKey = 'ft_engage.consent';
+  static const _integrityAtKey = 'ft_engage.integrity.at';
+  static const _integrityBandKey = 'ft_engage.integrity.band';
   static const _registerKey = 'ft_engage.register';
   static const _identifyKey = 'ft_engage.identify';
   static const _logoutKey = 'ft_engage.logout';
@@ -396,6 +399,87 @@ class EngageClient {
     }
   }
 
+  /// Checks the device and the app with [checks], gets a one-time challenge
+  /// from FT.Engage, adds the attestation [token] gives, and reports it. At
+  /// most once a day unless [force]. Tracks `app.integrity` when the risk band
+  /// changes.
+  Future<IntegrityResult?> checkIntegrity({
+    required String platform,
+    required List<String> Function() checks,
+    IntegrityTokenProvider? token,
+    bool force = false,
+  }) async {
+    final transport = _transport;
+    if (transport is! ReadTransport || !canCollect) return null;
+    final now = _clock.now().millisecondsSinceEpoch;
+    final last = int.tryParse(await _store.read(_integrityAtKey) ?? '') ?? 0;
+    if (!force && now - last < 86400000) return null;
+    await flush(force: true);
+    final found = <String>{...checks()}.toList();
+    var risk = riskOf(found);
+    var verified = false;
+    try {
+      final challenge = await (transport as ReadTransport).get(
+        _url(
+          '/v1/integrity/challenge',
+        ).replace(queryParameters: {'installId': _installId}),
+        _headers,
+      );
+      if (challenge.status != 200) return null;
+      final nonce =
+          (jsonDecode(challenge.body) as Map<String, Object?>)['nonce']!
+              as String;
+      Map<String, Object?>? attestation;
+      if (token != null) {
+        try {
+          attestation = await token(nonce);
+        } on Object {
+          attestation = null;
+        }
+      }
+      final sent = await transport.post(
+        _url('/v1/integrity'),
+        _headers,
+        jsonEncode({
+          'installId': _installId,
+          'platform': platform,
+          'nonce': nonce,
+          'checks': found,
+          'risk': risk,
+          'sdkVersion': sdkVersion,
+          'token': ?attestation,
+        }),
+      );
+      if (sent.status == 200) {
+        final reply = jsonDecode(sent.body) as Map<String, Object?>;
+        risk = (reply['risk'] as num?)?.toInt() ?? risk;
+        verified = reply['verified'] == true;
+      }
+    } on Object {
+      return null;
+    }
+    final band = bandOf(risk);
+    await _store.write(_integrityAtKey, '$now');
+    if (await _store.read(_integrityBandKey) != band) {
+      await _store.write(_integrityBandKey, band);
+      await track(
+        'app.integrity',
+        props: {
+          'risk': risk,
+          'band': band,
+          'checks': found.isEmpty ? 'none' : found.join(','),
+          'verified': verified,
+        },
+      );
+    }
+    return IntegrityResult(
+      risk: risk,
+      band: band,
+      checks: found,
+      verified: verified,
+    );
+  }
+
   /// Reads the Edge AI manifest (`status` 403 when the project turned Edge
   /// AI off) or one model file. Used by [loadModels].
   Future<({int status, String? body})> fetchModels([
@@ -482,6 +566,8 @@ class EngageClient {
       SessionTracker.storageKey,
       InAppEngine.messagesKey,
       InAppEngine.historyKey,
+      _integrityAtKey,
+      _integrityBandKey,
     ]) {
       await _store.delete(key);
     }

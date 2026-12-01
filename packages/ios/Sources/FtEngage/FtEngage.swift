@@ -23,6 +23,22 @@ public protocol EngageReader: Sendable {
     func get(_ url: URL, headers: [String: String]) async throws -> (Int, Data)
 }
 
+/// A transport that can post and read the reply, used for integrity reports.
+public protocol EngageExchanger: Sendable {
+    func exchange(_ url: URL, headers: [String: String], body: Data) async throws -> (Int, Data)
+}
+
+extension URLSessionTransport: EngageExchanger {
+    public func exchange(_ url: URL, headers: [String: String], body: Data) async throws -> (Int, Data) {
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.httpMethod = "POST"
+        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        request.httpBody = body
+        let (data, response) = try await URLSession.shared.data(for: request)
+        return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
+    }
+}
+
 extension URLSessionTransport: EngageReader {
     public func get(_ url: URL, headers: [String: String]) async throws -> (Int, Data) {
         var request = URLRequest(url: url, timeoutInterval: 20)
@@ -71,6 +87,11 @@ public struct EngageConfig: Sendable {
     /// Engage Edge AI: models on the device that read what a screen is for, what an error means and when the person
     /// is struggling, and mask names. Only labels and scores are sent, never text. Off until set.
     public var ai = false
+    /// App integrity: checks the device and the app once a day and reports a risk score, with App Attest where the
+    /// device supports it. Off until set.
+    public var integrity = false
+    /// Your bundle id, to detect a repackaged app.
+    public var bundleId: String?
     public init(publicKey: String, endpoint: URL, appVersion: String? = nil, appId: String? = nil, requireConsent: Bool = false) {
         self.publicKey = publicKey
         self.endpoint = endpoint
@@ -161,6 +182,62 @@ public actor FtEngage {
             fetch: { [weak self] in await self?.fetchInApp() }
         )
         if config.ai { Task { [weak self] in await self?.loadAi() } }
+        if config.integrity {
+            let bundleId = config.bundleId
+            Task { [weak self] in
+                await self?.setIntegrity(checks: { IOSIntegrity.checks(bundleId: bundleId) }, token: AppAttest.supported ? AppAttest() : nil)
+                await self?.checkIntegrity()
+            }
+        }
+    }
+
+    /// The device checks to report. The iOS ones by default.
+    public var integrityChecks: @Sendable () -> [String] = { IOSIntegrity.checks() }
+    /// A platform attestation for integrity reports. App Attest where the device supports it.
+    public var integrityToken: IntegrityTokenProvider? = AppAttest.supported ? AppAttest() : nil
+
+    public func setIntegrity(checks: @escaping @Sendable () -> [String], token: IntegrityTokenProvider?) {
+        integrityChecks = checks
+        integrityToken = token
+    }
+
+    /// Checks the device and the app, gets a one-time challenge from FT.Engage, adds a platform attestation when one
+    /// is set up, and reports it. At most once a day unless forced. Sends `app.integrity` when the risk band changes.
+    @discardableResult
+    public func checkIntegrity(force: Bool = false) async -> IntegrityResult? {
+        guard canCollect, let reader = transport as? EngageReader else { return nil }
+        let t = now()
+        let last = Double(storage.get("integrity.at") ?? "0") ?? 0
+        if !force && t.timeIntervalSince1970 - last < 86_400 { return nil }
+        await flush(force: true)
+        var seen = Set<String>()
+        let checks = integrityChecks().filter { seen.insert($0).inserted }
+        var base = config.endpoint.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        var headers = ["authorization": "Bearer \(config.publicKey)", "content-type": "application/json"]
+        headers["x-engage-app"] = config.appId
+        guard let (status, data) = try? await reader.get(URL(string: base + "/v1/integrity/challenge?installId=" + installId)!, headers: headers), status == 200,
+              let nonce = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["nonce"] as? String else { return nil }
+        let token = await integrityToken?.token(nonce: nonce, storage: storage)
+        var body: [String: Any] = ["installId": installId, "platform": "ios", "nonce": nonce, "checks": checks, "risk": riskOf(checks), "sdkVersion": ftEngageSdkVersion]
+        body["token"] = token
+        var risk = riskOf(checks)
+        var verified = false
+        if let sent = try? await (transport as? EngageExchanger)?.exchange(URL(string: base + "/v1/integrity")!, headers: headers, body: JSONSerialization.data(withJSONObject: body)),
+           sent.0 == 200, let reply = try? JSONSerialization.jsonObject(with: sent.1) as? [String: Any] {
+            risk = (reply["risk"] as? Int) ?? risk
+            verified = reply["verified"] as? Bool == true
+            if verified, token?["kind"] as? String == "app_attest" { storage.set("integrity.attested", "yes") }
+        } else if (transport as? EngageExchanger) == nil {
+            _ = try? await post("/v1/integrity", body)
+        }
+        let band = bandOf(risk)
+        storage.set("integrity.at", String(t.timeIntervalSince1970))
+        if storage.get("integrity.band") != band {
+            storage.set("integrity.band", band)
+            track("app.integrity", ["risk": risk, "band": band, "checks": checks.isEmpty ? "none" : checks.joined(separator: ","), "verified": verified])
+        }
+        return IntegrityResult(risk: risk, band: band, checks: checks, verified: verified)
     }
 
     /// Downloads the Edge AI models the project allows, checks them and keeps them for offline use.
@@ -266,7 +343,7 @@ public actor FtEngage {
         inApp?.forget()
         replay.restart()
         await uploader?.clear()
-        for key in ["queue", "issues", "user", "registered", "consent", "referrer", "crash"] { storage.set(key, nil) }
+        for key in ["queue", "issues", "user", "registered", "consent", "referrer", "crash", "integrity.at", "integrity.band"] { storage.set(key, nil) }
         queue.removeAll()
         pendingIssues.removeAll()
         pendingIdentify = nil

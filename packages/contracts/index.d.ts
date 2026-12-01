@@ -102,6 +102,7 @@ export interface ReplayFramePayload {
 }
 
 export const validateReplayFrame: (value: unknown) => ValidationResult;
+export const validateIntegrity: (value: unknown) => ValidationResult;
 export const MAX_BATCH_SIZE: number;
 
 export type ReplayNodeKind = 't' | 'i' | 'b' | 'f' | 'x' | 'm';

@@ -1,0 +1,1 @@
+{ "installId": "inst_00000002", "platform": "ios", "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "checks": [], "risk": 0, "token": { "kind": "app_attest", "keyId": "bXkta2V5LWlkLWZvci10ZXN0cw==", "attestation": "o2NmbXRvYXBwbGUtYXBwYXR0ZXN0Z2F0dFN0bXSi" } }

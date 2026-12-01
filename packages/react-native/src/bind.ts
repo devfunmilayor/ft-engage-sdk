@@ -1,5 +1,5 @@
 import { FtEngage } from '@ft-engage/sdk';
-import type { EngageConfig, KeyValueStorage } from '@ft-engage/sdk';
+import type { EngageConfig, IntegrityCheck, IntegrityToken, KeyValueStorage } from '@ft-engage/sdk';
 import { takeFrame, useFrameCapture } from './frames.ts';
 import type { FrameCapture } from './frames.ts';
 
@@ -13,10 +13,25 @@ export interface NativeDeps {
   };
   alert?: { alert: (title: string, message?: string, ...rest: unknown[]) => void };
   capture?: FrameCapture;
+  integrity?: {
+    checks(id: string | null): Promise<string[]>;
+    token(nonce: string, cloudProjectNumber: number): Promise<IntegrityToken | null>;
+    verified(): Promise<void>;
+  };
   asyncStorage: { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void> };
 }
 
-export type RnConfig = Omit<EngageConfig, 'platform' | 'storage'> & { errors?: boolean; links?: boolean; alerts?: boolean };
+export type RnConfig = Omit<EngageConfig, 'platform' | 'storage' | 'integrity'> & {
+  errors?: boolean;
+  links?: boolean;
+  alerts?: boolean;
+  /** App integrity with the native checks, App Attest on iOS and Play Integrity on Android when set up. */
+  integrity?: boolean;
+  /** Android: SHA-256 of your release signing certificate. iOS: your bundle id. Used to detect a repackaged app. */
+  appIdentity?: string;
+  /** Android: your Google Cloud project number, for Play Integrity when your app adds `com.google.android.play:integrity`. */
+  playCloudProjectNumber?: number;
+};
 
 const ERRORISH = /error|fail|wrong|invalid|incorrect|unable|could ?n[o']t|can ?n[o']t|try again|declined|insufficient|expired|denied|blocked|locked|went wrong|not found|timed? ?out|no internet|offline/i;
 
@@ -33,7 +48,27 @@ export interface BoundEngage {
 
 export const bind = async (config: RnConfig, deps: NativeDeps): Promise<BoundEngage> => {
   const platform = deps.os === 'ios' ? 'ios' : deps.os === 'android' ? 'android' : 'web';
-  const engage = await FtEngage.init({ ...config, platform, storage: asyncStorageAdapter(deps.asyncStorage) });
+  const native = deps.integrity;
+  let lastKind: string | null = null;
+  const integrity =
+    config.integrity && native
+      ? {
+          auto: false,
+          checks: () => native.checks(config.appIdentity ?? null) as Promise<IntegrityCheck[]>,
+          token: async (nonce: string) => {
+            const token = await native.token(nonce, config.playCloudProjectNumber ?? 0);
+            lastKind = token?.kind ?? null;
+            return token;
+          },
+        }
+      : config.integrity === true;
+  const engage = await FtEngage.init({ ...config, integrity, platform, storage: asyncStorageAdapter(deps.asyncStorage) });
+  if (config.integrity && native) {
+    void engage
+      .checkIntegrity()
+      .then((r) => (r?.verified && lastKind === 'app_attest' ? native.verified() : undefined))
+      .catch(() => undefined);
+  }
   const stops: Array<() => void> = [];
   useFrameCapture(deps.capture ?? null);
   const sub = deps.appState.addEventListener('change', (state) => {

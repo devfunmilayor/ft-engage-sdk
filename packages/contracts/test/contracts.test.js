@@ -11,6 +11,7 @@ import {
   validateAttributionInstall,
   validateIssue,
   validateReplayFrame,
+  validateIntegrity,
   MAX_BATCH_SIZE,
 } from '../index.js';
 
@@ -31,6 +32,7 @@ const validatorFor = (file) => {
   if (file.startsWith('attributioninstall_')) return validateAttributionInstall;
   if (file.startsWith('issue_')) return validateIssue;
   if (file.startsWith('replayframe_')) return validateReplayFrame;
+  if (file.startsWith('integrity_')) return validateIntegrity;
   return validateBatch;
 };
 

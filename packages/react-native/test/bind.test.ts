@@ -124,3 +124,34 @@ test('React Native takes masked frames through the native module: on a new scree
   assert.equal(chunk.events[2].err, 'Sign in failed: Incorrect email or password');
   stop();
 });
+
+test('integrity uses the native checks and attestation, and marks an App Attest key verified', async () => {
+  const f = fakes();
+  const calls: string[] = [];
+  const reports: any[] = [];
+  const deps = {
+    ...f.deps,
+    os: 'ios',
+    integrity: {
+      checks: async (id: string | null) => (calls.push(`checks:${id}`), ['jailbreak']),
+      token: async (nonce: string) => (calls.push(`token:${nonce.length}`), { kind: 'app_attest' as const, keyId: 'a2V5LWlkLWZvci10ZXN0cy0xMjM=', attestation: 'b2JqZWN0LWZvci10ZXN0cw==' }),
+      verified: async () => void calls.push('verified'),
+    },
+  };
+  const fetch = async (url: string, init: { body?: string }) => {
+    const path = new URL(url).pathname;
+    if (path === '/v1/integrity/challenge') return { status: 200, text: async () => JSON.stringify({ nonce: 'N'.repeat(43) }) };
+    if (path === '/v1/integrity') {
+      reports.push(JSON.parse(init.body!));
+      return { status: 200, text: async () => JSON.stringify({ risk: 35, verified: true }) };
+    }
+    return { status: 200 };
+  };
+  const { stop } = await bind({ publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', flushIntervalMs: null, fetch, integrity: true, appIdentity: 'io.example.wallet' }, deps);
+  for (let i = 0; i < 50 && !calls.includes('verified'); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(calls, ['checks:io.example.wallet', 'token:43', 'verified']);
+  assert.deepEqual(reports[0].checks, ['jailbreak']);
+  assert.equal(reports[0].platform, 'ios');
+  assert.equal(reports[0].token.kind, 'app_attest');
+  stop();
+});
