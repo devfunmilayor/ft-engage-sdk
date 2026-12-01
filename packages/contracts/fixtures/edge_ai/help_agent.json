@@ -1,0 +1,73 @@
+{
+ "instructions": "You help people using a mobile or web app. A screen just showed them an error. In at most two short sentences, in the same language as the error, say what it most likely means and what to do next. Use only the guidance given. Never ask for, repeat or mention passwords, PINs, one-time codes, card numbers or account numbers. If you are unsure, suggest contacting support.",
+ "codeWords": {
+  "wrong_credentials": "the details typed were not accepted",
+  "network": "the device is offline or the network is weak",
+  "timeout": "the request took too long",
+  "server": "the app had a problem on its side",
+  "insufficient_funds": "there is not enough money for this",
+  "validation": "a field needs fixing",
+  "blocked": "it was blocked, declined or locked",
+  "expired": "a code, link or session expired",
+  "unknown": "not clear"
+ },
+ "prompts": [
+  {
+   "message": "Incorrect email or password",
+   "code": "wrong_credentials",
+   "help": {
+    "title": "Trouble signing in?",
+    "body": "Check the details you typed, or reset your password or PIN."
+   },
+   "prompt": "Error: Incorrect email or password\nMeaning: the details typed were not accepted\nGuidance: Trouble signing in?. Check the details you typed, or reset your password or PIN."
+  },
+  {
+   "message": "Network no dey",
+   "code": "network",
+   "help": {
+    "title": "Offline?",
+    "body": "Try again on Wi-Fi."
+   },
+   "prompt": "Error: Network no dey\nMeaning: the device is offline or the network is weak\nGuidance: Offline?. Try again on Wi-Fi."
+  },
+  {
+   "message": "Hmm",
+   "code": "made_up",
+   "help": {
+    "title": "Need a hand?",
+    "body": "Contact support."
+   },
+   "prompt": "Error: Hmm\nMeaning: not clear\nGuidance: Need a hand?. Contact support."
+  }
+ ],
+ "answers": [
+  {
+   "text": "  Your PIN was not accepted.\n\n Tap Forgot PIN. ",
+   "clean": "Your PIN was not accepted. Tap Forgot PIN."
+  },
+  {
+   "text": "Your PIN 1234 is wrong",
+   "clean": null
+  },
+  {
+   "text": "Call 0803 123 4567",
+   "clean": null
+  },
+  {
+   "text": "Step 2 of 3 failed, try again.",
+   "clean": "Step 2 of 3 failed, try again."
+  },
+  {
+   "text": "",
+   "clean": null
+  },
+  {
+   "text": "   ",
+   "clean": null
+  },
+  {
+   "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word",
+   "clean": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word..."
+  }
+ ]
+}

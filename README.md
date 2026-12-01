@@ -47,6 +47,7 @@ Servers use a **secret key** (`sk_...`) and keep it out of every app. Each libra
 | Push token, permission and receipts | `ft_engage_firebase` | `setPush`, `handlePushClicks` | `trackPush` | `FtEngagePush` | `FtEngagePush` |
 | In-app messages | Yes | Yes | Yes | Yes | Yes |
 | Session replay of the real screen, masked on the device | Yes | Yes | Yes | Yes | Yes |
+| Edge AI: screen kind, error meaning, names masked, struggle help on the device | `ai: true` | `ai: true` | `ai: true` | `config.ai = true` | `ai = true` |
 
 Everything is masked on the device before it leaves: field values are never read, and emails, amounts of money and runs of four or more digits are replaced. Mark anything private as sensitive to keep it out completely: `EngageSensitive` in Flutter, `data-engage-sensitive` on the web, and `view.engageSensitive = true` on iOS and Android.
 

@@ -1,0 +1,71 @@
+{
+ "model": "struggle",
+ "version": 1,
+ "cases": [
+  {
+   "features": {
+    "errors": 0,
+    "repeats": 0,
+    "backtracks": 0,
+    "edits": 1,
+    "seconds": 8,
+    "idle": 2,
+    "same_error": 0,
+    "flow": 0
+   },
+   "score": 0.000425
+  },
+  {
+   "features": {
+    "errors": 3,
+    "repeats": 2,
+    "backtracks": 1,
+    "edits": 9,
+    "seconds": 180,
+    "idle": 60,
+    "same_error": 1,
+    "flow": 1
+   },
+   "score": 0.99962
+  },
+  {
+   "features": {
+    "errors": 1,
+    "repeats": 0,
+    "backtracks": 0,
+    "edits": 3,
+    "seconds": 30,
+    "idle": 10,
+    "same_error": 0,
+    "flow": 1
+   },
+   "score": 0.069754
+  },
+  {
+   "features": {
+    "errors": 2,
+    "repeats": 1,
+    "backtracks": 0,
+    "edits": 6,
+    "seconds": 90,
+    "idle": 120,
+    "same_error": 1,
+    "flow": 1
+   },
+   "score": 0.991096
+  },
+  {
+   "features": {
+    "errors": 0,
+    "repeats": 0,
+    "backtracks": 1,
+    "edits": 2,
+    "seconds": 40,
+    "idle": 5,
+    "same_error": 0,
+    "flow": 1
+   },
+   "score": 0.008063
+  }
+ ]
+}

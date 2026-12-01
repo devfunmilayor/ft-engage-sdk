@@ -1,0 +1,28 @@
+{
+ "models": [
+  {
+   "name": "error-meaning",
+   "version": 1,
+   "sha256": "23beb7bf8fc89750d7f8d97721d750f6246ddbe4765ccdc993482b5c8237bddf",
+   "bytes": 393694
+  },
+  {
+   "name": "screen-kind",
+   "version": 1,
+   "sha256": "4cc152b7b3b1923f5018e4669d8f8668b0f38a45ede949d2b2347eb5cfab1fb8",
+   "bytes": 481107
+  },
+  {
+   "name": "person-name",
+   "version": 1,
+   "sha256": "eef91df939cff67300e1fcff9729e1a6776f13bf33db3b2ca06c2a39b5a683c0",
+   "bytes": 87611
+  },
+  {
+   "name": "struggle",
+   "version": 1,
+   "sha256": "28a96e08c2010e97ebb3ce6760c86e713ebe8ab002ee7199f7780e88a7b78ecc",
+   "bytes": 264
+  }
+ ]
+}

@@ -80,6 +80,11 @@ data class EngageConfig(
     val inAppMessages: Boolean = true,
     /** Real-screen frames and replay, masked on the device. Off until set. */
     val frames: FrameConfig? = null,
+    /**
+     * Engage Edge AI: models on the device that read what a screen is for, what an error means and when the person is
+     * struggling, and mask names. Only labels and scores are sent, never text. Off until set.
+     */
+    val ai: Boolean = false,
 )
 
 private val HASH = Regex("^[a-f0-9]{64}$")
@@ -147,6 +152,12 @@ class FtEngage(
     private var reportedInSession = 0
     private val taps = ArrayList<Triple<Double, Double, Long>>()
 
+    /** The Edge AI models in use, or null until they load or when Edge AI is off. */
+    @Volatile var ai: EdgeModels? = null
+        private set
+    private val struggle = StruggleTracker()
+    private var lastCode: String? = null
+
     init {
         inApp?.report = { name, props -> track(name, props) }
         inApp?.fetcher = { fetchInApp() }
@@ -165,6 +176,43 @@ class FtEngage(
             storage.set("crash", null)
             persist()
         }
+        if (config.ai) executor.execute { loadAi() }
+    }
+
+    /** Downloads the Edge AI models the project allows, checks them and keeps them for offline use. Blocks; call off the main thread. */
+    fun loadAi(): EdgeModels? {
+        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}")
+        config.appId?.let { headers["x-engage-app"] = it }
+        val base = config.endpoint.trimEnd('/')
+        ai = loadModels(
+            manifest = { transport.get("$base/v1/models", headers) },
+            model = { name, version -> transport.get("$base/v1/models/$name/$version", headers).let { if (it.first == 200) it.second else null } },
+            storage = storage,
+        )
+        return ai
+    }
+
+    /**
+     * Explains an error the person sees, in plain words. Uses Gemini Nano where the device and your app have it, or the
+     * model you pass, and the project's prepared help otherwise. Nothing leaves the device. Blocks; call off the main
+     * thread.
+     */
+    fun explain(message: String, model: OnDeviceModel? = GeminiNano.available()): Explanation =
+        explainError(redactText(message, 200) ?: message, ai, model)
+
+    private fun checkStruggle(here: Boolean) {
+        val model = ai?.struggle ?: return
+        val session = sid ?: return
+        if (screenName == null) return
+        val score = model.score(struggle.input(now()))
+        if (!struggle.crossed(score)) return
+        val code = lastCode ?: "unknown"
+        enqueue("ui.struggle", buildMap {
+            put("sid", session); put("score", Math.round(score * 1000) / 1000.0); put("ai_v", model.tag); put("ai_code", code)
+            struggle.kind?.let { put("ai_kind", it) }
+        })
+        val help = ai?.help?.get(code)
+        if (here && help != null) inApp?.offerHelp(code, help)
     }
 
     val pending: Int @Synchronized get() = queue.size
@@ -220,6 +268,7 @@ class FtEngage(
         consent = null
         sid = null
         trail.clear()
+        struggle.forget()
         installId = Ids.install()
         storage.set("install", installId)
         pendingRegister = registration()
@@ -312,6 +361,7 @@ class FtEngage(
         pendingLogout = true
         storage.set("user", null)
         trail.clear()
+        struggle.forget()
         flush()
     }
 
@@ -372,6 +422,9 @@ class FtEngage(
         taps.clear()
         trail.add(clean)
         enqueue("screen.viewed", buildMap { put("sid", session); from?.let { put("from", it) } })
+        checkStruggle(here = false)
+        struggle.enter(clean, now())
+        lastCode = null
         framesThisVisit = 0
         lastHash = null
         lastClean = null
@@ -428,14 +481,34 @@ class FtEngage(
         fingerprint = n.fingerprint
         contentOnScreen += 1
         val session = active()
-        enqueue("screen.changed", n.props + ("sid" to session))
+        val at = now()
+        val models = ai
+        val changed = LinkedHashMap<String, Any?>(n.props)
+        models?.names?.let { names -> for (k in listOf("title", "texts", "dialog")) (changed[k] as? String)?.let { changed[k] = maskNames(names, it) } }
+        models?.screens?.let { screens ->
+            val kind = screens.predict(listOf("title", "fields", "buttons", "texts", "errors").mapNotNull { changed[it] as? String }.joinToString(" | "))
+            if (struggle.kind == null || kind.label != "other") struggle.kind = kind.label
+            changed["ai_kind"] = kind.label
+            changed["ai_v"] = screens.tag
+        }
+        enqueue("screen.changed", changed + ("sid" to session))
         var newError: String? = null
         for (e in n.errors) {
             if (!shownErrors.add("${e.where}|${e.field ?: ""}|${e.message}")) continue
             trail.add("saw ${e.message}")
-            enqueue("ui.error_shown", buildMap { put("sid", session); put("where", e.where); put("message", e.message); e.field?.let { put("field", it) } })
+            val errorModel = models?.errors
+            val code = errorModel?.predict(e.message)?.label
+            if (code != null) lastCode = code
+            enqueue("ui.error_shown", buildMap {
+                put("sid", session); put("where", e.where); put("message", models?.names?.let { maskNames(it, e.message) } ?: e.message)
+                e.field?.let { put("field", it) }
+                if (errorModel != null && code != null) { put("ai_code", code); put("ai_v", errorModel.tag); struggle.kind?.let { put("ai_kind", it) } }
+            })
+            struggle.error(e.message, at)
             if (newError == null) newError = e.message
         }
+        if (newError == null) struggle.changed(at)
+        checkStruggle(here = true)
         return newError?.let { ContentChange.Error(it) } ?: ContentChange.Changed
     }
 

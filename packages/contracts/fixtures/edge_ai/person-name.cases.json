@@ -1,0 +1,61 @@
+{
+ "model": "person-name",
+ "version": 1,
+ "cases": [
+  {
+   "text": "Chiamaka",
+   "label": "name",
+   "confidence": 0.999992
+  },
+  {
+   "text": "Okonkwo",
+   "label": "name",
+   "confidence": 0.998658
+  },
+  {
+   "text": "Adeyemi",
+   "label": "name",
+   "confidence": 0.999994
+  },
+  {
+   "text": "Balance",
+   "label": "other",
+   "confidence": 0.99804
+  },
+  {
+   "text": "Transfer",
+   "label": "other",
+   "confidence": 1.0
+  },
+  {
+   "text": "Ikeja",
+   "label": "other",
+   "confidence": 0.992706
+  },
+  {
+   "text": "Oluwadamilare",
+   "label": "name",
+   "confidence": 0.999998
+  },
+  {
+   "text": "Nwankwo",
+   "label": "other",
+   "confidence": 0.733246
+  },
+  {
+   "text": "Settings",
+   "label": "other",
+   "confidence": 0.99965
+  },
+  {
+   "text": "Bisola",
+   "label": "name",
+   "confidence": 0.999893
+  },
+  {
+   "text": "Checkout",
+   "label": "other",
+   "confidence": 0.999954
+  }
+ ]
+}

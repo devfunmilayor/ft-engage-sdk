@@ -177,6 +177,26 @@ class InAppEngine(
         return t - seen.second >= m.minHoursBetween * 3_600_000L
     }
 
+    /**
+     * Shows Edge AI help for the error the person keeps hitting, built on the device so it works offline. Each kind of
+     * help shows at most once a day.
+     */
+    fun offerHelp(code: String, help: HelpText) {
+        val id = "help_$code"
+        synchronized(this) {
+            if (onScreen != null || waiting) return
+            val seen = history[id]
+            if (seen != null && now() - seen.second < 24 * 3_600_000L) return
+        }
+        offer(
+            InAppMessage(
+                id = id, triggerEvent = "ui.struggle", triggerScreen = null, layout = InAppLayout.BANNER, position = InAppPosition.BOTTOM,
+                parts = listOf(InAppPart.TITLE, InAppPart.BODY), title = help.title, body = help.body, buttonLabel = null, actionUrl = null,
+                imageUrl = null, delayMs = 0, maxShows = 1, minHoursBetween = 24, updatedAt = null, direct = false,
+            ),
+        )
+    }
+
     private fun offerDirect() {
         val pick = synchronized(this) {
             if (onScreen != null || waiting) return

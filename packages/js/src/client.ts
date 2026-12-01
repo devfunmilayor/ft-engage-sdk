@@ -5,6 +5,8 @@ import { newEventId, newInstallId, newSessionId } from './ids.ts';
 import { buildIssue } from './issues.ts';
 import type { IssueDetails, IssueKind } from './issues.ts';
 import { InAppEngine } from './in_app.ts';
+import { StruggleTracker, browserModel, explainError, loadModels, maskNames } from './edge_ai.ts';
+import type { EdgeModels, Explanation, OnDeviceModel } from './edge_ai.ts';
 import { FrameUploader, MASKING_VERSION, ReplayChunks, browserUnmetered, frameDefaults, hashDistance, newFrameId } from './frames.ts';
 import type { CapturedFrame, FrameConfig, FrameReason } from './frames.ts';
 import { readLink } from './links.ts';
@@ -41,6 +43,13 @@ export interface EngageConfig {
   frames?: FrameConfig;
   /** Whether the device is on Wi-Fi. The browser's own reading by default. */
   unmetered?: () => boolean;
+  /**
+   * Engage Edge AI: models on the device that read what a screen is for, what an error means and when the
+   * person is struggling, and mask names. Only labels and scores are sent, never text. Off until set.
+   */
+  ai?: boolean;
+  /** The language model `explain` uses. The browser's built-in one by default; null to always use the prepared help. */
+  helpModel?: OnDeviceModel | null;
 }
 
 export type ContentChange = { kind: 'none' } | { kind: 'changed' } | { kind: 'error'; message: string };
@@ -97,6 +106,10 @@ export class FtEngage {
   private lastFrameAt = 0;
   private lastHash: string | null = null;
   private lastClean: string | null = null;
+  /** The Edge AI models in use, or null until they load or when Edge AI is off. */
+  ai: EdgeModels | null = null;
+  private readonly struggle = new StruggleTracker();
+  private lastCode: string | null = null;
 
   private constructor(config: EngageConfig) {
     this.config = config;
@@ -138,6 +151,7 @@ export class FtEngage {
       engage.inApp = inApp;
       void inApp.refresh();
     }
+    if (config.ai) void engage.loadAi();
     const interval = config.flushIntervalMs === undefined ? 10_000 : config.flushIntervalMs;
     if (interval !== null) engage.timer = setInterval(() => void engage.flush(), interval);
     return engage;
@@ -265,6 +279,7 @@ export class FtEngage {
     await this.storage.set('install', this.installId);
     this.pendingRegister = await this.registration();
     this.trail.clear();
+    this.struggle.forget();
   }
 
   private active(): string {
@@ -317,6 +332,9 @@ export class FtEngage {
     this.taps = [];
     this.trail.add(clean);
     this.enqueue('screen.viewed', { sid, ...(from ? { from } : {}) });
+    this.checkStruggle(false);
+    this.struggle.enter(clean, this.now().getTime());
+    this.lastCode = null;
     this.framesThisVisit = 0;
     this.lastHash = null;
     this.lastClean = null;
@@ -379,16 +397,37 @@ export class FtEngage {
     this.fingerprint = n.fingerprint;
     this.contentOnScreen += 1;
     const sid = this.active();
-    this.enqueue('screen.changed', { sid, ...n.props });
+    const at = this.now().getTime();
+    const props: Props = { ...n.props };
+    const ai = this.ai;
+    if (ai?.names) for (const k of ['title', 'texts', 'dialog']) if (typeof props[k] === 'string') props[k] = maskNames(ai.names, props[k] as string);
+    if (ai?.screens) {
+      const kind = ai.screens.predict(['title', 'fields', 'buttons', 'texts', 'errors'].map((k) => props[k]).filter((v) => typeof v === 'string').join(' | '));
+      if (this.struggle.kind === null || kind.label !== 'other') this.struggle.kind = kind.label;
+      props.ai_kind = kind.label;
+      props.ai_v = ai.screens.tag;
+    }
+    this.enqueue('screen.changed', { sid, ...props });
     let newError: string | null = null;
     for (const e of n.errors) {
       const key = `${e.where}|${e.field ?? ''}|${e.message}`;
       if (this.shownErrors.has(key)) continue;
       this.shownErrors.add(key);
       this.trail.add(`saw ${e.message}`);
-      this.enqueue('ui.error_shown', { sid, where: e.where, message: e.message, ...(e.field ? { field: e.field } : {}) });
+      const message = ai?.names ? maskNames(ai.names, e.message) : e.message;
+      const label: Props = {};
+      if (ai?.errors) {
+        this.lastCode = ai.errors.predict(e.message).label;
+        label.ai_code = this.lastCode;
+        label.ai_v = ai.errors.tag;
+        if (this.struggle.kind !== null) label.ai_kind = this.struggle.kind;
+      }
+      this.enqueue('ui.error_shown', { sid, where: e.where, message, ...(e.field ? { field: e.field } : {}), ...label });
+      this.struggle.error(e.message, at);
       newError ??= e.message;
     }
+    if (newError === null) this.struggle.changed(at);
+    this.checkStruggle(true);
     return newError === null ? { kind: 'changed' } : { kind: 'error', message: newError };
   }
 
@@ -439,6 +478,51 @@ export class FtEngage {
     this.pendingIssues = [];
     await this.storage.set('queue', '[]');
     await this.storage.set('issues', '[]');
+  }
+
+  /** Downloads the Edge AI models the project allows, checks them and keeps them for offline use. */
+  async loadAi(): Promise<EdgeModels | null> {
+    const base = this.config.endpoint.replace(/\/+$/, '');
+    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}` };
+    if (this.config.appId) headers['x-engage-app'] = this.config.appId;
+    const get = async (path: string) => {
+      const res = await this.send(`${base}${path}`, { method: 'GET', headers });
+      return { status: res.status, body: res.status === 200 && res.text ? await res.text() : null };
+    };
+    this.ai = await loadModels({
+      manifest: () => get('/v1/models'),
+      model: async (name, version) => (await get(`/v1/models/${name}/${version}`).catch(() => ({ body: null }))).body,
+      get: (k) => this.storage.get(k),
+      set: (k, v) => this.storage.set(k, v),
+      remove: (k) => this.storage.remove(k),
+    }).catch(() => null);
+    return this.ai;
+  }
+
+  /**
+   * Explains an error the person sees, in plain words. Uses the device's own language model when there is one
+   * (Chrome's built-in model on the web) and the project's prepared help otherwise. Nothing leaves the device.
+   */
+  explain(message: string): Promise<Explanation> {
+    const model = this.config.helpModel === undefined ? browserModel() : this.config.helpModel;
+    return explainError(redactText(message, 200) ?? message, this.ai, model);
+  }
+
+  private checkStruggle(here: boolean) {
+    const model = this.ai?.struggle;
+    if (!model || !this.screenName || !this.sid) return;
+    const score = model.score(this.struggle.input(this.now().getTime()));
+    if (!this.struggle.crossed(score)) return;
+    const code = this.lastCode ?? 'unknown';
+    this.enqueue('ui.struggle', {
+      sid: this.sid,
+      score: Math.round(score * 1000) / 1000,
+      ai_v: model.tag,
+      ai_code: code,
+      ...(this.struggle.kind ? { ai_kind: this.struggle.kind } : {}),
+    });
+    const help = this.ai?.help[code];
+    if (here && help) this.inApp?.offerHelp(code, help);
   }
 
   /** The live in-app messages for this install, as the server sends them, or null when it cannot be read. */

@@ -216,6 +216,31 @@ class InAppEngine {
     _due.add(pick);
   }
 
+  /// Shows Edge AI help for the error the person keeps hitting, built on
+  /// the device so it works offline. Each kind of help shows at most once a
+  /// day.
+  void offerHelp(String code, ({String title, String body}) help) {
+    if (_onScreen != null || _waiting || _due.isClosed) return;
+    final id = 'help_$code';
+    final seen = _history[id];
+    if (seen != null &&
+        _clock.now().difference(seen.last) < const Duration(hours: 24)) {
+      return;
+    }
+    _onScreen = id;
+    _due.add(
+      InAppMessage(
+        id: id,
+        triggerEvent: 'ui.struggle',
+        layout: InAppLayout.banner,
+        position: InAppPosition.bottom,
+        parts: const [InAppPart.title, InAppPart.body],
+        title: help.title,
+        body: help.body,
+      ),
+    );
+  }
+
   /// Call for every tracked event. Offers at most one matching message.
   void onEvent(String name, String? screen) {
     if (name.startsWith('inapp.') || _onScreen != null || _waiting) return;

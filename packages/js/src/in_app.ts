@@ -190,6 +190,35 @@ export class InAppEngine {
     return now - seen.last >= m.minHoursBetween * 3_600_000;
   }
 
+  /**
+   * Shows Edge AI help for the error the person keeps hitting, built on the device so it works offline. Each
+   * kind of help shows at most once a day.
+   */
+  offerHelp(code: string, help: { title: string; body: string }) {
+    if (this.onScreen !== null || this.waiting) return;
+    const m: InAppMessage = {
+      id: `help_${code}`,
+      triggerEvent: 'ui.struggle',
+      triggerScreen: null,
+      layout: 'banner',
+      position: 'bottom',
+      parts: ['title', 'body'],
+      title: help.title,
+      body: help.body,
+      buttonLabel: null,
+      actionUrl: null,
+      imageUrl: null,
+      delayMs: 0,
+      maxShows: 1,
+      minHoursBetween: 24,
+      updatedAt: null,
+      direct: false,
+    };
+    const seen = this.history[m.id];
+    if (seen && this.options.now().getTime() - seen.last < 24 * 3_600_000) return;
+    this.offer(m);
+  }
+
   private offerDirect() {
     if (this.onScreen !== null || this.waiting) return;
     const now = this.options.now().getTime();

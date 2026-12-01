@@ -1,0 +1,1 @@
+{"name": "struggle", "version": 1, "kind": "logistic", "features": ["errors", "repeats", "backtracks", "edits", "seconds", "idle", "same_error", "flow"], "weights": [4.350382, 1.767357, 1.629717, 1.59243, 1.353997, 2.439275, 2.798951, 0.981645], "bias": -9.073228}

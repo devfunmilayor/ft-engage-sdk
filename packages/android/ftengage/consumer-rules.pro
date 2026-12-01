@@ -1,1 +1,3 @@
 -keep class io.ftengage.** { *; }
+-dontwarn com.google.mlkit.genai.**
+-dontwarn kotlinx.coroutines.**

@@ -68,6 +68,9 @@ public struct EngageConfig: Sendable {
     public var inAppMessages = true
     /// Real-screen frames and replay, masked on the device. Off until set.
     public var frames: FrameConfig?
+    /// Engage Edge AI: models on the device that read what a screen is for, what an error means and when the person
+    /// is struggling, and mask names. Only labels and scores are sent, never text. Off until set.
+    public var ai = false
     public init(publicKey: String, endpoint: URL, appVersion: String? = nil, appId: String? = nil, requireConsent: Bool = false) {
         self.publicKey = publicKey
         self.endpoint = endpoint
@@ -115,6 +118,10 @@ public actor FtEngage {
     private var reported: [String: Date] = [:]
     private var reportedInSession = 0
     private var taps: [(x: Double, y: Double, at: Date)] = []
+    /// The Edge AI models in use, or nil until they load or when Edge AI is off.
+    public private(set) var ai: EdgeModels?
+    private var struggle = StruggleTracker()
+    private var lastCode: String?
 
     public init(config: EngageConfig, storage: EngageStorage = DefaultsStorage(), transport: EngageTransport = URLSessionTransport(), now: @escaping @Sendable () -> Date = { Date() }, unmetered: (@Sendable () -> Bool)? = nil) throws {
         guard config.publicKey.hasPrefix("pk_test_") || config.publicKey.hasPrefix("pk_live_") else { throw EngageError.secretKey }
@@ -153,6 +160,44 @@ public actor FtEngage {
             report: { [weak self] name, props in Task { await self?.track(name, props) } },
             fetch: { [weak self] in await self?.fetchInApp() }
         )
+        if config.ai { Task { [weak self] in await self?.loadAi() } }
+    }
+
+    /// Downloads the Edge AI models the project allows, checks them and keeps them for offline use.
+    @discardableResult
+    public func loadAi() async -> EdgeModels? {
+        guard let reader = transport as? EngageReader else { return nil }
+        var base = config.endpoint.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        var headers = ["authorization": "Bearer \(config.publicKey)"]
+        headers["x-engage-app"] = config.appId
+        let get: (String) async throws -> (Int, String?) = { path in
+            let (status, data) = try await reader.get(URL(string: base + path)!, headers: headers)
+            return (status, status == 200 ? String(data: data, encoding: .utf8) : nil)
+        }
+        ai = await loadModels(
+            manifest: { try await get("/v1/models") },
+            model: { name, version in (try? await get("/v1/models/\(name)/\(version)"))?.1 },
+            storage: storage
+        )
+        return ai
+    }
+
+    /// Explains an error the person sees, in plain words. Uses Apple's on-device model where the device has Apple
+    /// Intelligence, or the model you pass, and the project's prepared help otherwise. Nothing leaves the device.
+    public func explain(_ message: String, model: OnDeviceModel? = AppleModel.available) async -> Explanation {
+        await explainError(redactText(message, max: 200) ?? message, models: ai, model: model)
+    }
+
+    private func checkStruggle(here: Bool) {
+        guard let model = ai?.struggle, screenName != nil, let sid else { return }
+        let score = model.score(struggle.input(at: now().timeIntervalSince1970))
+        guard struggle.crossed(score) else { return }
+        let code = lastCode ?? "unknown"
+        var props: [String: Any] = ["sid": sid, "score": (score * 1000).rounded() / 1000, "ai_v": model.tag, "ai_code": code]
+        props["ai_kind"] = struggle.kind
+        enqueue("ui.struggle", props)
+        if here, let help = ai?.help[code] { inApp?.offerHelp(code: code, help: help) }
     }
 
     /// The live in-app messages for this install, as the server sends them, or nil when they cannot be read.
@@ -230,6 +275,7 @@ public actor FtEngage {
         consent = nil
         sid = nil
         trail.clear()
+        struggle.forget()
         installId = Ids.install()
         storage.set("install", installId)
         pendingRegister = Self.registration(installId, config, storage)
@@ -311,6 +357,7 @@ public actor FtEngage {
         pendingLogout = true
         storage.set("user", nil)
         trail.clear()
+        struggle.forget()
         await flush()
     }
 
@@ -358,6 +405,9 @@ public actor FtEngage {
         var props: [String: Any] = ["sid": session]
         props["from"] = from
         enqueue("screen.viewed", props)
+        checkStruggle(here: false)
+        struggle.enter(clean, at: now().timeIntervalSince1970)
+        lastCode = nil
         framesThisVisit = 0
         lastHash = nil
         lastClean = nil
@@ -414,17 +464,39 @@ public actor FtEngage {
         fingerprint = n.fingerprint
         contentOnScreen += 1
         let session = active()
-        enqueue("screen.changed", n.props.merging(["sid": session]) { $1 })
+        let at = now().timeIntervalSince1970
+        var changed = n.props.merging(["sid": session]) { $1 }
+        if let names = ai?.names {
+            for k in ["title", "texts", "dialog"] { if let v = changed[k] as? String { changed[k] = maskNames(names, v) } }
+        }
+        if let screens = ai?.screens {
+            let text = ["title", "fields", "buttons", "texts", "errors"].compactMap { changed[$0] as? String }.joined(separator: " | ")
+            let kind = screens.predict(text)
+            if struggle.kind == nil || kind.label != "other" { struggle.kind = kind.label }
+            changed["ai_kind"] = kind.label
+            changed["ai_v"] = screens.tag
+        }
+        enqueue("screen.changed", changed)
         var newError: String?
         for e in n.errors {
             let key = "\(e.placement)|\(e.field ?? "")|\(e.message)"
             guard shownErrors.insert(key).inserted else { continue }
             trail.add("saw \(e.message)")
-            var props: [String: Any] = ["sid": session, "where": e.placement, "message": e.message]
+            var props: [String: Any] = ["sid": session, "where": e.placement, "message": ai?.names.map { maskNames($0, e.message) } ?? e.message]
             props["field"] = e.field
+            if let errors = ai?.errors {
+                let code = errors.predict(e.message).label
+                lastCode = code
+                props["ai_code"] = code
+                props["ai_v"] = errors.tag
+                props["ai_kind"] = struggle.kind
+            }
             enqueue("ui.error_shown", props)
+            struggle.error(e.message, at: at)
             newError = newError ?? e.message
         }
+        if newError == nil { struggle.changed(at: at) }
+        checkStruggle(here: true)
         return newError.map(ContentChange.error) ?? .changed
     }
 

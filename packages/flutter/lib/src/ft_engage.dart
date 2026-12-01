@@ -60,6 +60,7 @@ class FtEngage with WidgetsBindingObserver {
     String? platformOverride,
     InsightsConfig? insights,
     ReplayConfig? replay,
+    bool ai = false,
   }) async {
     WidgetsFlutterBinding.ensureInitialized();
     final store = storage ?? await HiveStorage.open();
@@ -96,7 +97,7 @@ class FtEngage with WidgetsBindingObserver {
                   ),
           );
     final insightsConfig =
-        insights ?? (replay == null ? null : const InsightsConfig());
+        insights ?? (replay == null && !ai ? null : const InsightsConfig());
     final instance = FtEngage._(
       client,
       pushSource,
@@ -144,6 +145,22 @@ class FtEngage with WidgetsBindingObserver {
       client.onTracked = inApp.onEvent;
       unawaited(inApp.refresh());
     }
+    final recorderForAi = instance.insights;
+    if (ai && recorderForAi != null) {
+      recorderForAi.onHelp = instance.inApp?.offerHelp;
+      unawaited(
+        loadModels(
+              FunctionModelSource(
+                fetch: client.fetchModels,
+                read: store.read,
+                write: store.write,
+                delete: store.delete,
+              ),
+            )
+            .then((models) => recorderForAi.ai = models)
+            .catchError((Object _) => null),
+      );
+    }
     await client.track('app.opened');
     await instance.sessions?.foreground();
     return instance;
@@ -171,6 +188,17 @@ class FtEngage with WidgetsBindingObserver {
   }) => client.track(name, props: props, screen: screen);
 
   void screen(String name) => insights?.screenViewed(name);
+
+  /// Explains an error the person sees, in plain words. Pass [model] to use
+  /// a language model on the device (for example one your app already
+  /// runs); otherwise the project's prepared help is used. Nothing leaves the
+  /// device.
+  Future<Explanation> explain(String message, {OnDeviceModel? model}) =>
+      explainError(
+        redactText(message, max: 200) ?? message,
+        insights?.ai,
+        model,
+      );
 
   Future<void> identify(
     String userId, {
