@@ -31,7 +31,7 @@ afterEvaluate {
                 from(components["release"])
                 groupId = "com.github.devfunmilayor"
                 artifactId = "ft-engage-android"
-                version = (findProperty("ftEngageVersion") as String?) ?: "0.17.0"
+                version = (findProperty("ftEngageVersion") as String?) ?: "0.18.0"
             }
         }
     }
