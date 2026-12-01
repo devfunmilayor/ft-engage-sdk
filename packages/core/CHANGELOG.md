@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.0
+
+- `EngageClient.recordConsent` records each choice a person makes as a consent receipt under the Nigeria Data Protection Act, with a link they can open; offline, the choices are kept and sent with the next flush.
+
 ## 0.19.0
 
 - App integrity: `EngageClient.checkIntegrity` reports device checks with a one-time server challenge and an optional attestation, `riskOf` and `bandOf` score them the same way as every platform, and `app.integrity` is tracked when the risk band changes.
