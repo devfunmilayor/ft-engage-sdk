@@ -1,6 +1,6 @@
 import Foundation
 
-public let ftEngageSdkVersion = "0.14.0"
+public let ftEngageSdkVersion = "0.16.0"
 
 public protocol EngageTransport: Sendable {
     func post(_ url: URL, headers: [String: String], body: Data) async throws -> Int
@@ -41,11 +41,14 @@ public struct EngageConfig {
     public var maxQueue = 1000
     public var sessionTimeout: TimeInterval = 30 * 60
     public var platform = "ios"
-    public init(publicKey: String, endpoint: URL, appVersion: String? = nil, appId: String? = nil) {
+    /// When true, nothing is collected, queued or sent until `setConsent(true)`.
+    public var requireConsent = false
+    public init(publicKey: String, endpoint: URL, appVersion: String? = nil, appId: String? = nil, requireConsent: Bool = false) {
         self.publicKey = publicKey
         self.endpoint = endpoint
         self.appVersion = appVersion
         self.appId = appId
+        self.requireConsent = requireConsent
     }
 }
 
@@ -63,6 +66,7 @@ public actor FtEngage {
     private var pendingLogout = false
     private var pendingIssues: [[String: Any]] = []
     private var userId: String?
+    private var consent: String?
     private var failures = 0
     private var retryAt = Date.distantPast
     private var sid: String?
@@ -85,12 +89,13 @@ public actor FtEngage {
         storage.set("install", id)
         installId = id
         userId = storage.get("user")
+        consent = storage.get("consent")
         if let data = storage.get("queue")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { queue = saved }
         if let data = storage.get("issues")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { pendingIssues = saved }
         var registration: [String: Any] = ["installId": id, "platform": config.platform, "sdkVersion": ftEngageSdkVersion, "timezone": TimeZone.current.identifier]
         registration["appVersion"] = config.appVersion
         if storage.get("registered") != Self.encode(registration) { pendingRegister = registration }
-        if let crash = storage.get("crash")?.data(using: .utf8), var props = try? JSONSerialization.jsonObject(with: crash) as? [String: Any] {
+        if !config.requireConsent || consent == "granted", let crash = storage.get("crash")?.data(using: .utf8), var props = try? JSONSerialization.jsonObject(with: crash) as? [String: Any] {
             let at = props.removeValue(forKey: "at") as? String ?? ISO8601DateFormatter.engage.string(from: now())
             var event: [String: Any] = ["eventId": Ids.event(), "name": "app.error", "installId": id, "at": at, "props": props]
             event["userId"] = userId
@@ -102,6 +107,7 @@ public actor FtEngage {
 
     /// Saves a crash synchronously so it survives the app dying. It is sent on the next launch.
     public nonisolated func recordCrash(type: String, message: String, stack: [String]) {
+        guard !config.requireConsent || storage.get("consent") == "granted" else { return }
         var props = errorProps(type: type, message: message, stack: stack, fatal: true, trail: trail.describe(), source: "crash")
         props["at"] = ISO8601DateFormatter.engage.string(from: Date())
         storage.set("crash", Self.encode(props))
@@ -127,7 +133,44 @@ public actor FtEngage {
         return sid!
     }
 
+    /// False while consent is required and not granted. Nothing is queued or sent then.
+    public var canCollect: Bool { !config.requireConsent || consent == "granted" }
+
+    /// Records the person's answer. Denying clears everything waiting to be sent.
+    public func setConsent(_ granted: Bool) async {
+        consent = granted ? "granted" : "denied"
+        storage.set("consent", consent)
+        if granted {
+            await flush(force: true)
+            return
+        }
+        queue.removeAll()
+        pendingIssues.removeAll()
+        pendingIdentify = nil
+        pendingLogout = false
+        for key in ["queue", "issues", "crash"] { storage.set(key, nil) }
+    }
+
+    /// Clears identity, queue, consent and registration, and starts again with a new install id.
+    public func forget() {
+        for key in ["queue", "issues", "user", "registered", "consent", "referrer", "crash"] { storage.set(key, nil) }
+        queue.removeAll()
+        pendingIssues.removeAll()
+        pendingIdentify = nil
+        pendingLogout = false
+        userId = nil
+        consent = nil
+        sid = nil
+        trail.clear()
+        installId = Ids.install()
+        storage.set("install", installId)
+        var registration: [String: Any] = ["installId": installId, "platform": config.platform, "sdkVersion": ftEngageSdkVersion, "timezone": TimeZone.current.identifier]
+        registration["appVersion"] = config.appVersion
+        pendingRegister = registration
+    }
+
     private func enqueue(_ name: String, _ props: [String: Any], at: Date? = nil) {
+        guard canCollect else { return }
         var event: [String: Any] = ["eventId": Ids.event(), "name": name, "installId": installId, "at": ISO8601DateFormatter.engage.string(from: at ?? now()), "props": props]
         event["userId"] = userId
         event["screen"] = screenName.map { String($0.prefix(128)) }
@@ -136,12 +179,26 @@ public actor FtEngage {
         storage.set("queue", Self.encode(queue))
     }
 
-    public func identify(_ userId: String, email: String? = nil, traits: [String: Any] = [:]) async {
+    /// Links this install to a person. When the project requires signed identity, pass the `userHash` your
+    /// server made (and `userHashExpiresAt` for a hash that expires). `marketingConsent` records the person's
+    /// choice per channel: email, whatsapp or sms.
+    public func identify(
+        _ userId: String, email: String? = nil, phone: String? = nil, traits: [String: Any] = [:],
+        userHash: String? = nil, userHashExpiresAt: Int? = nil, marketingConsent: [String: Bool] = [:]
+    ) async {
         self.userId = userId
         storage.set("user", userId)
+        guard canCollect else { return }
         pendingLogout = false
         var body: [String: Any] = ["installId": installId, "userId": userId, "traits": traits]
         body["email"] = email
+        body["phone"] = phone
+        if let userHash, userHash.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil {
+            body["userHash"] = userHash
+            if let userHashExpiresAt, userHashExpiresAt >= 1, userHashExpiresAt <= 4_102_444_800 { body["userHashExpiresAt"] = userHashExpiresAt }
+        }
+        let channels = marketingConsent.filter { ["email", "whatsapp", "sms"].contains($0.key) }
+        if !channels.isEmpty { body["consent"] = channels.mapValues { $0 ? "granted" : "denied" } }
         pendingIdentify = body
         await flush()
     }
@@ -164,6 +221,7 @@ public actor FtEngage {
         _ kind: IssueKind, code: String? = nil, message: String? = nil, screen: String? = nil, httpStatus: Int? = nil,
         requestId: String? = nil, attemptedEmail: String? = nil, attemptedPhone: String? = nil, props: [String: Any] = [:]
     ) async throws -> Bool {
+        guard canCollect else { return false }
         let issue = try buildIssue(
             installId: installId, kind: kind, at: now(), code: code, message: message, screen: screen ?? screenName,
             httpStatus: httpStatus, requestId: requestId, attemptedEmail: attemptedEmail, attemptedPhone: attemptedPhone, props: props
@@ -249,7 +307,7 @@ public actor FtEngage {
     }
 
     public func opened(from url: URL) async {
-        guard let found = readLink(url) else { return }
+        guard canCollect, let found = readLink(url) else { return }
         track("link.opened", ["url_host": found.host ?? NSNull(), "source": found.source ?? NSNull(), "medium": found.medium ?? NSNull(), "campaign": found.campaign ?? NSNull(), "click_id_type": found.clickIdType ?? NSNull()])
         if let referrer = found.referrer, storage.get("referrer") == nil {
             storage.set("referrer", referrer)
@@ -273,7 +331,7 @@ public actor FtEngage {
     }
 
     public func flush(force: Bool = false) async {
-        guard force || now() >= retryAt else { return }
+        guard canCollect, force || now() >= retryAt else { return }
         if let r = pendingRegister {
             guard await step("/v1/register", r, [200, 400]) else { return }
             storage.set("registered", Self.encode(r))

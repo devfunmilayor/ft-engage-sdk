@@ -73,7 +73,7 @@ After sign in, link the device to the person in your system. Events from then on
 
 On sign out call `logout()`. The device is unlinked on the server, so it stops receiving that person's messages.
 
-If your project requires **signed identity**, your server returns a hash with the sign-in result and the app passes it to `identify` (`userHash`, and `userHashExpiresAt` for a hash that expires). The iOS and Android SDKs do not take a hash yet: identify those people from your server with a [server library](../README.md#servers), which needs no hash. See [signed identity](api.md#signed-identity).
+If your project requires **signed identity**, your server returns a hash with the sign-in result and the app passes it to `identify` (`userHash`, and `userHashExpiresAt` for a hash that expires). See [signed identity](api.md#signed-identity).
 
 ## 4. Consent
 
@@ -83,8 +83,10 @@ If you must ask before collecting anything, start with consent required and reco
 |---|---|---|
 | Flutter | `FtEngage.init(..., requireConsent: true)` | `engage.setConsent(ConsentState.granted)` |
 | Web, React, React Native | `requireConsent: true` | `await engage.setConsent(true)` |
+| iOS | `EngageConfig(..., requireConsent: true)` | `await engage.setConsent(true)` |
+| Android | `EngageConfig(..., requireConsent = true)` | `engage.setConsent(true)` |
 
-Until consent is granted nothing is collected, queued or sent. Denying clears anything waiting. `forget()` clears the device and starts again with a new install id. The iOS and Android SDKs do not have a consent switch yet, so start them only after the person agrees.
+Until consent is granted nothing is collected, queued or sent. Denying clears anything waiting. `forget()` clears the device and starts again with a new install id.
 
 Consent to **marketing** per channel (email, WhatsApp, SMS) is separate. Send it with `identify` (`marketingConsent` in Flutter, `consent` on the web) or from your server.
 

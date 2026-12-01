@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.min
 
-const val SDK_VERSION = "0.14.0"
+const val SDK_VERSION = "0.16.0"
 
 interface EngageTransport {
     fun post(url: String, headers: Map<String, String>, body: String): Int
@@ -58,8 +58,11 @@ data class EngageConfig(
     val maxQueue: Int = 1000,
     val sessionTimeoutMs: Long = 30 * 60_000,
     val appPackage: String? = null,
+    /** When true, nothing is collected, queued or sent until `setConsent(true)`. */
+    val requireConsent: Boolean = false,
 )
 
+private val HASH = Regex("^[a-f0-9]{64}$")
 private val NAME = Regex("^[a-z][a-z0-9_.]{0,63}$")
 private val KEY = Regex("^[a-z][a-z0-9_]{0,39}$")
 private val MONEY_KEY = Regex("(^|_)(amount|amounts|fee|fees|rate|rates|price|prices|balance|balances|revenue|volume|usd|total|cost|salary)($|_)")
@@ -95,6 +98,7 @@ class FtEngage(
     private var pendingLogout = false
     private val pendingIssues = ArrayList<JSONObject>()
     private var userId: String? = storage.get("user")
+    private var consent: String? = storage.get("consent")
     private var failures = 0
     private var retryAt = 0L
     private var sid: String? = null
@@ -117,7 +121,7 @@ class FtEngage(
         val registration = JSONObject().put("installId", installId).put("platform", "android").put("sdkVersion", SDK_VERSION).put("timezone", TimeZone.getDefault().id)
         config.appVersion?.let { registration.put("appVersion", it) }
         if (storage.get("registered") != registration.toString()) pendingRegister = registration
-        storage.get("crash")?.let { saved ->
+        storage.get("crash")?.takeIf { canCollect }?.let { saved ->
             val props = JSONObject(saved)
             val at = props.remove("at") as? String ?: isoNow(Date(now()))
             queue += JSONObject().put("eventId", Ids.event()).put("name", "app.error").put("installId", installId).put("at", at).put("props", props).also { e -> userId?.let { e.put("userId", it) } }
@@ -144,7 +148,44 @@ class FtEngage(
         return sid!!
     }
 
+    /** False while consent is required and not granted. Nothing is queued or sent then. */
+    val canCollect: Boolean @Synchronized get() = !config.requireConsent || consent == "granted"
+
+    /** Records the person's answer. Denying clears everything waiting to be sent. */
+    fun setConsent(granted: Boolean) {
+        synchronized(this) {
+            consent = if (granted) "granted" else "denied"
+            storage.set("consent", consent)
+            if (!granted) {
+                queue.clear()
+                pendingIssues.clear()
+                pendingIdentify = null
+                pendingLogout = false
+                for (key in listOf("queue", "issues", "crash")) storage.set(key, null)
+            }
+        }
+        if (granted) flush(force = true)
+    }
+
+    /** Clears identity, queue, consent and registration, and starts again with a new install id. */
+    @Synchronized fun forget() {
+        for (key in listOf("queue", "issues", "user", "registered", "consent", "referrer", "crash")) storage.set(key, null)
+        queue.clear()
+        pendingIssues.clear()
+        pendingIdentify = null
+        pendingLogout = false
+        userId = null
+        consent = null
+        sid = null
+        trail.clear()
+        installId = Ids.install()
+        storage.set("install", installId)
+        pendingRegister = JSONObject().put("installId", installId).put("platform", "android").put("sdkVersion", SDK_VERSION).put("timezone", TimeZone.getDefault().id)
+            .also { r -> config.appVersion?.let { r.put("appVersion", it) } }
+    }
+
     private fun enqueue(name: String, props: Map<String, Any?>, at: Long = now()) {
+        if (!canCollect) return
         val event = JSONObject().put("eventId", Ids.event()).put("name", name).put("installId", installId).put("at", isoNow(Date(at))).put("props", JSONObject(props.mapValues { it.value ?: JSONObject.NULL }))
         userId?.let { event.put("userId", it) }
         screenName?.let { event.put("screen", it.take(128)) }
@@ -154,11 +195,34 @@ class FtEngage(
         if (queue.size >= config.batchSize) flush()
     }
 
-    @Synchronized fun identify(userId: String, email: String? = null, traits: Map<String, Any?> = emptyMap()) {
+    /**
+     * Links this install to a person. When the project requires signed identity, pass the [userHash] your
+     * server made (and [userHashExpiresAt] for a hash that expires). [marketingConsent] records the person's
+     * choice per channel: email, whatsapp or sms.
+     */
+    @Synchronized fun identify(
+        userId: String,
+        email: String? = null,
+        traits: Map<String, Any?> = emptyMap(),
+        phone: String? = null,
+        userHash: String? = null,
+        userHashExpiresAt: Long? = null,
+        marketingConsent: Map<String, Boolean> = emptyMap(),
+    ) {
         this.userId = userId
         storage.set("user", userId)
+        if (!canCollect) return
         pendingLogout = false
-        pendingIdentify = JSONObject().put("installId", installId).put("userId", userId).put("traits", JSONObject(cleanProps(traits).mapValues { it.value ?: JSONObject.NULL })).also { b -> email?.let { b.put("email", it) } }
+        val body = JSONObject().put("installId", installId).put("userId", userId).put("traits", JSONObject(cleanProps(traits).mapValues { it.value ?: JSONObject.NULL }))
+        email?.let { body.put("email", it) }
+        phone?.let { body.put("phone", it) }
+        if (userHash != null && HASH.matches(userHash)) {
+            body.put("userHash", userHash)
+            userHashExpiresAt?.takeIf { it in 1..4_102_444_800 }?.let { body.put("userHashExpiresAt", it) }
+        }
+        val channels = marketingConsent.filterKeys { it in setOf("email", "whatsapp", "sms") }
+        if (channels.isNotEmpty()) body.put("consent", JSONObject(channels.mapValues { if (it.value) "granted" else "denied" }))
+        pendingIdentify = body
         flush()
     }
 
@@ -188,6 +252,7 @@ class FtEngage(
         attemptedPhone: String? = null,
         props: Map<String, Any?> = emptyMap(),
     ) {
+        if (!canCollect) return
         pendingIssues += buildIssue(installId, kind, Date(now()), code, message, screen ?: screenName, httpStatus, requestId, attemptedEmail, attemptedPhone, props)
         while (pendingIssues.size > 20) pendingIssues.removeAt(0)
         storage.set("issues", JSONArray(pendingIssues).toString())
@@ -260,11 +325,13 @@ class FtEngage(
 
     /** Saves a crash synchronously so it survives the process dying. It is sent on the next launch. */
     fun recordCrash(error: Throwable) {
+        if (!canCollect) return
         val props = JSONObject(errorProps(error, true, trail.describe(), "crash", config.appPackage)).put("at", isoNow(Date(now())))
         storage.set("crash", props.toString())
     }
 
     @Synchronized fun openedFrom(link: String) {
+        if (!canCollect) return
         val found = readLink(link) ?: return
         track("link.opened", mapOf("url_host" to found.host, "source" to found.source, "medium" to found.medium, "campaign" to found.campaign, "click_id_type" to found.clickIdType))
         val referrer = found.referrer ?: return
@@ -294,6 +361,7 @@ class FtEngage(
 
     /** Sends everything waiting, on the calling thread. */
     fun flushNow(force: Boolean = false) {
+        if (!canCollect) return
         if (!force && now() < synchronized(this) { retryAt }) return
         synchronized(this) { pendingRegister }?.let { r ->
             if (!step("/v1/register", r.toString(), setOf(200, 400))) return

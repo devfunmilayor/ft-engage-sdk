@@ -42,8 +42,8 @@ Servers use a **secret key** (`sk_...`) and keep it out of every app. Each libra
 | Errors on sign in, payment and verification screens become issues | Yes | Yes | From `engage.content` | Yes | Yes |
 | Sessions and lifecycle | Yes | Yes | Yes | Yes | Yes |
 | Links, UTM tags and ad click ids | `trackLinkOpened` | Page that opened | Deep links | `FtEngageUIKit.opened` | Opening intent |
-| Signed identity hash | Yes | Yes | Yes | From your server | From your server |
-| Consent before collecting | Yes | Yes | Yes | Not yet | Not yet |
+| Signed identity hash | Yes | Yes | Yes | Yes | Yes |
+| Consent before collecting | Yes | Yes | Yes | Yes | Yes |
 | Push token and permission | `ft_engage_firebase` | `setPush` | `setPush` | Not yet | Not yet |
 | In-app messages | Yes | Not yet | Not yet | Not yet | Not yet |
 | Session replay | Yes | Not yet | Not yet | Not yet | Not yet |
