@@ -174,6 +174,23 @@ public final class InAppEngine: @unchecked Sendable {
         return t.timeIntervalSince(seen.last) >= Double(m.minHoursBetween) * 3600
     }
 
+    /// Shows Edge AI help for the error the person keeps hitting, built on the device so it works offline. Each kind of
+    /// help shows at most once a day.
+    public func offerHelp(code: String, help: HelpText) {
+        let id = "help_\(code)"
+        let ok: Bool = lock.withLock {
+            guard onScreen == nil, !waiting else { return false }
+            if let seen = history[id], now().timeIntervalSince(seen.last) < 24 * 3600 { return false }
+            return true
+        }
+        guard ok else { return }
+        offer(InAppMessage(
+            id: id, triggerEvent: "ui.struggle", triggerScreen: nil, layout: .banner, position: .bottom, parts: [.title, .body],
+            title: help.title, body: help.body, buttonLabel: nil, actionUrl: nil, imageUrl: nil, delay: 0, maxShows: 1,
+            minHoursBetween: 24, updatedAt: nil, direct: false
+        ))
+    }
+
     private func offerDirect() {
         let pick: InAppMessage? = lock.withLock {
             guard onScreen == nil, !waiting else { return nil }
