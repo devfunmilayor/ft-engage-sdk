@@ -75,3 +75,11 @@ engage.track('order.placed', { items: 3 });
 - `screenName` groups pages such as `/orders/123` and `/orders/456` into one screen, `/orders/:id`. Leave it out to use the path as it is.
 - `autoTrack` returns a function that stops it, so the effect cleans up and React's development mode does not attach it twice.
 - Next.js: start it in a `'use client'` component inside `useEffect`. It needs `window`, so it cannot run while the page renders on the server.
+
+## Report issues
+
+```ts
+await engage.reportIssue('sign_in_failed', { code: 'wrong_credentials', httpStatus: 401, requestId, attemptedEmail: email });
+```
+
+Records a problem the person just hit and, when they are known in your project, reaches them within a minute. Never pass a password. See [issues](../../docs/issues.md).

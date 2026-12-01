@@ -23,4 +23,9 @@ final class Identity
     {
         return 'evt_' . substr(hash('sha256', $source), 0, 40);
     }
+
+    public static function issueIdFrom(string $source): string
+    {
+        return 'iss_' . substr(hash('sha256', $source), 0, 40);
+    }
 }

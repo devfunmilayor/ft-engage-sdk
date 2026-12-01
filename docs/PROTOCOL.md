@@ -58,6 +58,10 @@ The server masks again on arrival. Areas the app marks as sensitive are never re
 
 `app.error` carries `type` (the error class), `message` (masked, at most 200 characters), `frames` (up to 5 of the app's own stack frames, joined with ` < `), `signature` (a stable hash of type and first app frame, 8 hex characters, used to group) and `trail` (the last steps, such as `/topUpAmount > tap Continue > saw Enter an amount`). The same signature is reported at most once a minute and 25 times a session. The app's existing crash reporter must keep working.
 
+## Issues
+
+`POST /v1/issues` reports a problem the person ran into, with the body in `issue.schema.json`: an `issueId` (`iss_` and 24 lowercase letters or digits on the device), the install, a `kind`, an optional lowercase `code`, the masked `message` (at most 300 characters), the `screen`, `httpStatus`, `requestId`, and the email or phone the person typed if they are well formed. There is no password field. Property names that look like secrets or money are refused, and string values are masked. An SDK sends it at once, keeps up to 20 that could not be sent in storage under `issues`, and sends them after identify and before events on the next flush. 200, 201, 400 and 404 end a retry. A server sends `reason` with a secret key, and an issue id made from the request id. See [issues.md](issues.md).
+
 ## Where people come from
 
 When the app opens from a link, the SDK reads `utm_source`, `utm_medium`, `utm_campaign` and ad click ids: `fbclid` (Meta), `ttclid` (TikTok), `ScCid` (Snapchat), `gclid` (Google), `twclid` (X) and `li_fat_id` (LinkedIn). It sends `link.opened` with the source, medium, campaign and which click id was present. The click id value itself is kept on the device and sent only with `POST /v1/attribution/install` as part of `referrer` (`utm_source=...&fbclid=...`), so the platform can report conversions to that ad network.

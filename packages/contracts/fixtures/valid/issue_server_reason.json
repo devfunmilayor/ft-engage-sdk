@@ -1,0 +1,9 @@
+{
+  "issueId": "srv_0000000001",
+  "userId": "user_42",
+  "kind": "sign_in_failed",
+  "reason": "upstream_timeout",
+  "requestId": "req_7f3a91",
+  "httpStatus": 504,
+  "at": "2026-12-01T09:30:01Z"
+}

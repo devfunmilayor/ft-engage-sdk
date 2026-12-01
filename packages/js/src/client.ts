@@ -2,6 +2,8 @@ import { normaliseContent } from './digest.ts';
 import type { ScreenContent } from './digest.ts';
 import { Trail, errorReport } from './errors.ts';
 import { newEventId, newInstallId, newSessionId } from './ids.ts';
+import { buildIssue } from './issues.ts';
+import type { IssueDetails, IssueKind } from './issues.ts';
 import { readLink } from './links.ts';
 import { redactText } from './redact.ts';
 import { MemoryStorage } from './storage.ts';
@@ -52,6 +54,7 @@ export class FtEngage {
   private pendingRegister: Record<string, unknown> | null = null;
   private pendingIdentify: Record<string, unknown> | null = null;
   private pendingLogout = false;
+  private pendingIssues: Record<string, unknown>[] = [];
   private userId: string | null = null;
   private consent: boolean;
   private failures = 0;
@@ -99,6 +102,7 @@ export class FtEngage {
     await s.set('install', this.installId);
     this.queue = JSON.parse((await s.get('queue')) ?? '[]');
     this.userId = await s.get('user');
+    this.pendingIssues = JSON.parse((await s.get('issues')) ?? '[]');
     if (this.config.requireConsent) this.consent = (await s.get('consent')) === 'granted';
     const registration = {
       installId: this.installId,
@@ -149,6 +153,23 @@ export class FtEngage {
     await this.storage.remove('user');
     this.trail.clear();
     await this.flush();
+  }
+
+  /**
+   * Reports a problem the person just ran into, such as a failed sign in.
+   * FT.Engage records it with this device and, when the person is known in
+   * your project, reaches them within a minute by push, in-app message or
+   * email. Pass what the person typed as `attemptedEmail` or
+   * `attemptedPhone`, never a password. Resolves true once delivered;
+   * otherwise it is kept and sent with the next flush.
+   */
+  async reportIssue(kind: IssueKind, details: IssueDetails = {}): Promise<boolean> {
+    if (!this.consent) return false;
+    const issue = buildIssue(this.installId, kind, details, this.now());
+    this.pendingIssues = [...this.pendingIssues, issue].slice(-20);
+    await this.storage.set('issues', JSON.stringify(this.pendingIssues));
+    await this.flush(true);
+    return !this.pendingIssues.includes(issue);
   }
 
   async forget() {
@@ -271,7 +292,9 @@ export class FtEngage {
 
   private async clearQueue() {
     this.queue = [];
+    this.pendingIssues = [];
     await this.storage.set('queue', '[]');
+    await this.storage.set('issues', '[]');
   }
 
   private async post(path: string, body: unknown) {
@@ -317,6 +340,11 @@ export class FtEngage {
     if (this.pendingIdentify) {
       if (!(await this.step('/v1/identify', this.pendingIdentify, [200, 400]))) return;
       this.pendingIdentify = null;
+    }
+    while (this.pendingIssues.length > 0) {
+      if (!(await this.step('/v1/issues', this.pendingIssues[0], [200, 201, 400, 404]))) return;
+      this.pendingIssues = this.pendingIssues.slice(1);
+      await this.storage.set('issues', JSON.stringify(this.pendingIssues));
     }
     while (this.queue.length > 0) {
       const batch = this.queue.slice(0, 50);

@@ -61,6 +61,7 @@ public actor FtEngage {
     private var pendingRegister: [String: Any]?
     private var pendingIdentify: [String: Any]?
     private var pendingLogout = false
+    private var pendingIssues: [[String: Any]] = []
     private var userId: String?
     private var failures = 0
     private var retryAt = Date.distantPast
@@ -85,6 +86,7 @@ public actor FtEngage {
         installId = id
         userId = storage.get("user")
         if let data = storage.get("queue")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { queue = saved }
+        if let data = storage.get("issues")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { pendingIssues = saved }
         var registration: [String: Any] = ["installId": id, "platform": config.platform, "sdkVersion": ftEngageSdkVersion, "timezone": TimeZone.current.identifier]
         registration["appVersion"] = config.appVersion
         if storage.get("registered") != Self.encode(registration) { pendingRegister = registration }
@@ -151,6 +153,27 @@ public actor FtEngage {
         storage.set("user", nil)
         trail.clear()
         await flush()
+    }
+
+    /// Reports a problem the person just ran into, such as a failed sign in. FT.Engage records it with this
+    /// device and, when the person is known in your project, reaches them within a minute by push, in-app
+    /// message or email. Pass what the person typed as `attemptedEmail` or `attemptedPhone`, never a password.
+    /// Returns true once delivered; otherwise it is kept and sent with the next flush.
+    @discardableResult
+    public func reportIssue(
+        _ kind: IssueKind, code: String? = nil, message: String? = nil, screen: String? = nil, httpStatus: Int? = nil,
+        requestId: String? = nil, attemptedEmail: String? = nil, attemptedPhone: String? = nil, props: [String: Any] = [:]
+    ) async throws -> Bool {
+        let issue = try buildIssue(
+            installId: installId, kind: kind, at: now(), code: code, message: message, screen: screen ?? screenName,
+            httpStatus: httpStatus, requestId: requestId, attemptedEmail: attemptedEmail, attemptedPhone: attemptedPhone, props: props
+        )
+        let id = issue["issueId"] as! String
+        pendingIssues.append(issue)
+        if pendingIssues.count > 20 { pendingIssues.removeFirst(pendingIssues.count - 20) }
+        storage.set("issues", Self.encode(pendingIssues))
+        await flush(force: true)
+        return !pendingIssues.contains { ($0["issueId"] as? String) == id }
     }
 
     public func track(_ name: String, _ props: [String: Any] = [:]) {
@@ -263,6 +286,11 @@ public actor FtEngage {
         if let i = pendingIdentify {
             guard await step("/v1/identify", i, [200, 400]) else { return }
             pendingIdentify = nil
+        }
+        while let issue = pendingIssues.first {
+            guard await step("/v1/issues", issue, [200, 201, 400, 404]) else { return }
+            pendingIssues.removeFirst()
+            storage.set("issues", Self.encode(pendingIssues))
         }
         while !queue.isEmpty {
             let batch = Array(queue.prefix(50))

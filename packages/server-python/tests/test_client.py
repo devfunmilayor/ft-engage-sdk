@@ -5,7 +5,7 @@ import unittest
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from ft_engage import EngageApiError, EngageConfigError, FtEngage, event_id_from, sign_identity, user_hash
+from ft_engage import EngageApiError, EngageConfigError, FtEngage, event_id_from, issue_id_from, sign_identity, user_hash
 
 KEY = "sk_test_abcdefghijklmnopqrstuvwxyz012345"
 VECTORS = pathlib.Path(__file__).resolve().parents[2] / "contracts" / "fixtures" / "identity_hash_vectors.json"
@@ -78,6 +78,24 @@ class ClientTest(unittest.TestCase):
         ])
         self.assertEqual(calls[0]["body"], {"installId": "inst_00000001", "userId": "user_42", "email": "ada@example.com", "consent": {"email": "granted"}})
         self.assertEqual(calls[3]["body"], {"userLabel": "ada@yourcompany.example", "role": "viewer", "sessionMinutes": 60})
+
+    def test_report_issue_sends_the_real_reason_with_a_stable_id(self):
+        client, calls, _ = fake([(200, {"ok": True, "issue": "i1", "misleading": True})])
+        result = client.report_issue("sign_in_failed", reason="upstream_timeout", request_id="req_7f3a91", user_id="ada", http_status=504, at=datetime(2026, 12, 1, 9, 30, 1, tzinfo=timezone.utc))
+        self.assertTrue(result["misleading"])
+        self.assertEqual(calls[0]["url"], "https://api.example.com/v1/issues")
+        self.assertEqual(calls[0]["body"], {
+            "issueId": issue_id_from("request:req_7f3a91:sign_in_failed"),
+            "kind": "sign_in_failed",
+            "reason": "upstream_timeout",
+            "requestId": "req_7f3a91",
+            "userId": "ada",
+            "httpStatus": 504,
+            "at": calls[0]["body"]["at"],
+        })
+        self.assertTrue(calls[0]["body"]["at"].startswith("2026-12-01T09:30:01"))
+        with self.assertRaises(EngageConfigError):
+            client.report_issue("app_error")
 
     def test_retries(self):
         client, _, waits = fake([(503, {"error": "unavailable"}), (429, {"error": "rate_limited"}), (200, {"accepted": 1, "duplicates": 0, "rejected": []})])

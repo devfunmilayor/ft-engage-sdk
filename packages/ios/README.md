@@ -23,3 +23,11 @@ await engage.track("transfer.sent", ["method": "bank"])
 `FtEngageUIKit.start` records each view controller as a screen, reads what is on screen every 1.5 seconds (the title, labels, buttons, text fields and whether they are filled, images, list cells, alerts and red error text, never field values), records taps and taps that hit nothing, saves crashes and sends them on the next launch with the trail of what the person did (your existing exception handler still runs), and flushes when the app goes to the background. Call `FtEngageUIKit.opened(url)` with the link that opened the app to record UTM tags and Meta, TikTok, Snapchat, Google, X and LinkedIn click ids.
 
 Set `view.engageSensitive = true` on any view to keep it out of screen reading. Text is masked on the device: emails, amounts of money and runs of four or more digits. SwiftUI apps call `engage.screen("Name")` in `.onAppear` and `engage.content(...)` where useful.
+
+## Report issues
+
+```swift
+try await engage.reportIssue(.signInFailed, code: "wrong_credentials", httpStatus: 401, requestId: requestId, attemptedEmail: emailField.text)
+```
+
+Records a problem the person just hit with the current screen, and when they are known in your project reaches them within a minute. Never pass a password. Errors shown on sign in, payment and verification screens become issues on their own. See [issues](../../docs/issues.md).

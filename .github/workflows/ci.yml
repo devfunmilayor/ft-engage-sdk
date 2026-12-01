@@ -56,6 +56,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: npm ci
       - run: cd packages/js && npm ci && npx tsc --noEmit && npm test && npm run build
       - run: cd packages/react-native && npm ci && npx tsc --noEmit && npm test
 

@@ -9,6 +9,7 @@ import 'consent.dart';
 import 'identity.dart';
 import 'identity_payload.dart';
 import 'in_app.dart';
+import 'issue_report.dart';
 import 'property_guard.dart';
 import 'queue.dart';
 import 'replay.dart';
@@ -64,6 +65,7 @@ class EngageClient {
     this._pendingRegister,
     this._pendingIdentify,
     this._pendingLogout,
+    this._pendingIssues,
   );
 
   static const _installKey = 'ft_engage.install_id';
@@ -73,6 +75,8 @@ class EngageClient {
   static const _identifyKey = 'ft_engage.identify';
   static const _logoutKey = 'ft_engage.logout';
   static const _attributionKey = 'ft_engage.attribution';
+  static const _issuesKey = 'ft_engage.issues';
+  static const _maxPendingIssues = 20;
   static const _baseBackoff = Duration(seconds: 5);
   static const _maxBackoff = Duration(minutes: 5);
 
@@ -88,6 +92,7 @@ class EngageClient {
   Map<String, Object?>? _pendingRegister;
   Map<String, Object?>? _pendingIdentify;
   bool _pendingLogout;
+  final List<Map<String, Object?>> _pendingIssues;
   int _failures = 0;
   DateTime? _retryAt;
   Future<FlushResult>? _flushing;
@@ -117,6 +122,7 @@ class EngageClient {
     );
     final rawRegister = await kv.read(_registerKey);
     final rawIdentify = await kv.read(_identifyKey);
+    final rawIssues = await kv.read(_issuesKey);
     final client = EngageClient._(
       config,
       kv,
@@ -134,6 +140,7 @@ class EngageClient {
           ? null
           : Map<String, Object?>.from(jsonDecode(rawIdentify) as Map),
       await kv.read(_logoutKey) != null,
+      _readIssues(rawIssues),
     );
     final interval = config.flushInterval;
     if (interval != null) {
@@ -163,7 +170,63 @@ class EngageClient {
       await _store.delete(_registerKey);
       await _store.delete(_identifyKey);
       await _store.delete(_logoutKey);
+      _pendingIssues.clear();
+      await _store.delete(_issuesKey);
     }
+  }
+
+  static List<Map<String, Object?>> _readIssues(String? raw) {
+    if (raw == null) return [];
+    try {
+      return [
+        for (final item in jsonDecode(raw) as List<dynamic>)
+          Map<String, Object?>.from(item as Map),
+      ];
+    } on Object {
+      return [];
+    }
+  }
+
+  /// Reports a problem the person just ran into, such as a sign in that
+  /// failed. FT.Engage records it with this device, and when the person is
+  /// known in your project it reaches them within a minute by push, in-app
+  /// message or email. Pass what the person typed as [attemptedEmail] or
+  /// [attemptedPhone], never a password. [requestId] lets your server report
+  /// the real reason for the same request. Returns true once it is delivered;
+  /// otherwise it is kept and sent with the next flush.
+  Future<bool> reportIssue(
+    IssueKind kind, {
+    String? code,
+    String? message,
+    String? screen,
+    int? httpStatus,
+    String? requestId,
+    String? attemptedEmail,
+    String? attemptedPhone,
+    Map<String, Object?> props = const {},
+  }) async {
+    if (!canCollect) return false;
+    final issue = buildIssue(
+      issueId: _ids.event().replaceFirst('evt_', 'iss_'),
+      installId: _installId,
+      kind: kind,
+      at: _clock.now(),
+      code: code,
+      message: message,
+      screen: screen,
+      httpStatus: httpStatus,
+      requestId: requestId,
+      attemptedEmail: attemptedEmail,
+      attemptedPhone: attemptedPhone,
+      props: props,
+    );
+    _pendingIssues.add(issue);
+    while (_pendingIssues.length > _maxPendingIssues) {
+      _pendingIssues.removeAt(0);
+    }
+    await _store.write(_issuesKey, jsonEncode(_pendingIssues));
+    await flush(force: true);
+    return !_pendingIssues.contains(issue);
   }
 
   Future<void> identify(
@@ -486,6 +549,26 @@ class EngageClient {
         if (status == 200 || status == 400) {
           _pendingIdentify = null;
           await _store.delete(_identifyKey);
+        } else {
+          _fail();
+          return _result(0, 0, status);
+        }
+      } on TransportException {
+        _fail();
+        return _result(0, 0, null);
+      }
+    }
+    while (_pendingIssues.isNotEmpty) {
+      try {
+        final response = await _transport.post(
+          _url('/v1/issues'),
+          _headers,
+          jsonEncode(_pendingIssues.first),
+        );
+        status = response.status;
+        if (status == 200 || status == 201 || status == 400 || status == 404) {
+          _pendingIssues.removeAt(0);
+          await _store.write(_issuesKey, jsonEncode(_pendingIssues));
         } else {
           _fail();
           return _result(0, 0, status);

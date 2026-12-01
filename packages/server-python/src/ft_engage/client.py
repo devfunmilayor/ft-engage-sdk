@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Iterable, Optional, Tuple
 
 from .errors import EngageApiError, EngageConfigError
+from .identity import issue_id_from
 
 SDK_VERSION = "0.14.2"
 BATCH = 50
@@ -85,6 +86,31 @@ class FtEngage:
             if value is not None:
                 body[name] = value
         return self.request("POST", "/v1/identify", body)
+
+    def report_issue(
+        self,
+        kind: str,
+        reason: Optional[str] = None,
+        request_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        install_id: Optional[str] = None,
+        http_status: Optional[int] = None,
+        message: Optional[str] = None,
+        issue_id: Optional[str] = None,
+        at: Any = None,
+    ) -> Dict[str, Any]:
+        """Reports why a request really failed. Send the same request id the app reports and FT.Engage joins
+        the two; when your reason disagrees with what the app told the person, the issue is marked misleading."""
+        if not (user_id or install_id or request_id):
+            raise EngageConfigError("An issue needs a user_id, an install_id or a request_id.")
+        if issue_id is None:
+            issue_id = issue_id_from(f"request:{request_id}:{kind}" if request_id else f"{time.time()}:{id(self)}")
+        body: Dict[str, Any] = {"issueId": issue_id, "kind": kind}
+        for name, value in (("reason", reason), ("requestId", request_id), ("userId", user_id), ("installId", install_id), ("httpStatus", http_status), ("message", message)):
+            if value is not None:
+                body[name] = value
+        body["at"] = _iso(at if at is not None else datetime.now(timezone.utc))
+        return self.request("POST", "/v1/issues", body)
 
     def set_consent(self, user_id: str, channel: str, status: str) -> None:
         self.request("PUT", f"/v1/people/{urllib.parse.quote(user_id, safe='')}/consent/{channel}", {"status": status})

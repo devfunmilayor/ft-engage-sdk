@@ -38,6 +38,8 @@ Servers use a **secret key** (`sk_...`) and keep it out of every app. Each libra
 | What is on screen, in words | Yes | Yes | `engage.content` | Every 1.5 s | Every 1.5 s |
 | Errors people see | Yes | Alerts and dialogs | `engage.content` | Alerts and red text | Field errors and red text |
 | Crashes, with the trail before them | Yes | Uncaught errors | Yes | On next launch | On next launch |
+| Report issues (`reportIssue`), reached within a minute | Yes | Yes | Yes | Yes | Yes |
+| Errors on sign in, payment and verification screens become issues | Yes | Yes | From `engage.content` | Yes | Yes |
 | Sessions and lifecycle | Yes | Yes | Yes | Yes | Yes |
 | Links, UTM tags and ad click ids | `trackLinkOpened` | Page that opened | Deep links | `FtEngageUIKit.opened` | Opening intent |
 | Signed identity hash | Yes | Yes | Yes | From your server | From your server |
@@ -188,6 +190,7 @@ The same calls exist in [Python](packages/server-python/README.md), [Go](package
 | [API reference](docs/api.md) | Every public call, per platform, and the shared rules for identity and delivery |
 | [Behaviour insights](docs/insights.md) | Screens, taps, screen content and errors, per platform |
 | [Push notifications](docs/push.md) | Push tokens and permission |
+| [Issues](docs/issues.md) | Failed sign ins, payments and verifications, reported and answered within a minute |
 | [In-app messages](docs/in-app.md) | Cards and banners built in the console |
 | [Session replay](docs/replay.md) | Wireframe replays of what people did |
 | [Event naming](docs/event-naming.md) | Names and properties the platform accepts |

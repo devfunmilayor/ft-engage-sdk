@@ -24,3 +24,11 @@ const identity = signIdentity(process.env.ENGAGE_IDENTITY_SECRET!, 'user_1001', 
 - Server errors and rate limits are retried twice with backoff. Other errors throw `EngageApiError` with `status` and `code`.
 - A public key is refused with `EngageConfigError`.
 - `get(path, query)` reads any route your key may read, for example `get('/v1/people', { q: 'user_1', limit: 20 })`.
+
+## Report why a request failed
+
+```ts
+await engage.reportIssue({ kind: 'sign_in_failed', reason: 'upstream_timeout', requestId, userId: 'user_1001', httpStatus: 504 });
+```
+
+Send the same `requestId` your app reports with `reportIssue`. When your `reason` disagrees with what the app told the person, the issue is marked misleading in the console. The issue id is made from the request id (`issueIdFrom`), so a retry is recorded once. See [issues](../../docs/issues.md).

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `FtEngage.reportIssue` reports a problem the person just hit and fetches any reply at once, so it shows in the app within seconds. See docs/issues.md.
+
 ## 0.15.0
 
 - `EngageInApp` places each message at the top, middle or bottom, and draws its image, title, text and button in the order set in the console. Messages without these fields look as before.

@@ -1,0 +1,12 @@
+{
+  "issueId": "iss_0000000001",
+  "installId": "inst_00000001",
+  "kind": "sign_in_failed",
+  "code": "wrong_credentials",
+  "message": "Incorrect email or password",
+  "screen": "/sign-in",
+  "httpStatus": 401,
+  "requestId": "req_7f3a91",
+  "attemptedEmail": "ada@example.com",
+  "at": "2026-12-01T09:30:00Z"
+}

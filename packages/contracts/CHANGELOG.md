@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0
+
+- Added the `issue` schema: the body of `POST /v1/issues`, a problem a person ran into (a kind, an optional code, the masked message and screen, the request id, and the email or phone they tried). It has no field for a password, and property names that look like secrets are refused. Apps send `code`; servers send `reason` for the same `requestId`.
+
 ## 0.8.0
 
 - A replay `f` node can carry the text of the box as a sixth item (1 to 80 characters), only for field nodes.

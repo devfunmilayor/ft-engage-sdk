@@ -20,6 +20,7 @@ Every public call, per platform. The rules for identity, delivery and errors at 
 | `FtEngage.init({publicKey, endpoint, requireConsent, appVersion, appId, timezone, sessionTimeout, inAppMessages, pushSource, transport, storage, flushInterval, observeLifecycle, insights, replay})` | Create the client. `publicKey` and `endpoint` are required, and there is no default endpoint. `timezone` is the device's IANA time zone, such as `Africa/Lagos`, for example from the `flutter_timezone` package. Without it the SDK sends `UTC` or an `Etc/GMT` zone worked out from the device's offset, and nothing for offsets that are not whole hours. Campaigns that deliver at a local hour use it. |
 | `identify(userId, {userHash, email, phone, traits, marketingConsent})` | Link this install to a person and tag later events with the user id. Sends `/v1/identify` after registration. Throws `InvalidIdentityException` for a bad value. See below. |
 | `logout()` | Stop tagging events with the user id, drop any identity still waiting to be sent, and ask the server to unlink this install from the person (`POST /v1/logout`). If the device is offline the request is kept and retried before the next identify. Keeps the install id and consent. |
+| `reportIssue(kind, {code, message, screen, httpStatus, requestId, attemptedEmail, attemptedPhone, props})` | Report a problem the person just hit, such as `IssueKind.signInFailed`. Sends at once, keeps it if offline, then fetches any reply to show in the app. Returns true once delivered. See [issues.md](issues.md). |
 | `track(name, {props, screen})` | Queue an event. Throws `InvalidEventException` for a bad name or property. |
 | `setConsent(state)` | `granted`, `denied` or `unknown`. |
 | `flush()` | Send queued events now. Returns a `FlushResult`. |
@@ -47,6 +48,7 @@ Same methods, plus `register(RegisterInfo)`, `installId`, `userId`, `consent`, `
 | `FtEngage.init({publicKey, endpoint, platform, appVersion, appId, storage, requireConsent, timezone, locale, sessionTimeoutMs, batchSize, flushIntervalMs, maxQueue})` | Start the client. Use `platform: 'web'` and `storage: browserStorage()` in a browser. |
 | `identify(userId, {email, phone, traits, consent, userHash, userHashExpiresAt})` | Link this install to a person. `consent` records marketing choices per channel. |
 | `logout()` | Unlink the install on the server and stop tagging events. |
+| `reportIssue(kind, {code, message, screen, httpStatus, requestId, attemptedEmail, attemptedPhone, props})` | Report a problem the person just hit, such as `'sign_in_failed'`. Resolves true once delivered; kept and retried otherwise. See [issues.md](issues.md). |
 | `track(name, props, {screen})` | Queue an event. Bad names and money-like properties are dropped. |
 | `screen(name)` | Record a screen yourself. |
 | `content({title, texts, buttons, fields, errors, images, listItems, dialog})` | Describe what is on screen. Text is masked first. |
@@ -81,6 +83,7 @@ The `FtEngage` Swift package, iOS 14 and later.
 | `FtEngageUIKit.opened(url)` | Record UTM tags and ad click ids from the link that opened the app. |
 | `identify(_ userId, email:, traits:)` | Link this install to a person. |
 | `logout()` | Unlink the install on the server. |
+| `reportIssue(_ kind, code:, message:, screen:, httpStatus:, requestId:, attemptedEmail:, attemptedPhone:, props:)` | Report a problem the person just hit, such as `.signInFailed`. Throws `IssueError` for a secret-looking property. See [issues.md](issues.md). |
 | `track(_ name, _ props)` | Queue an event. |
 | `screen(_ name)`, `content(_)`, `tap(x:y:label:dead:)` | Report screens, what is on them and taps yourself, for SwiftUI. |
 | `error(_ error, fatal:)` | Report an error. |
@@ -96,6 +99,7 @@ The Kotlin library, minSdk 23.
 | `FtEngageAndroid.start(application, EngageConfig(publicKey, endpoint, appVersion, appId))` | Start the client and record activities, screen content every 1.5 seconds, taps, crashes and opening links. `EngageConfig` also has `batchSize`, `maxQueue` and `sessionTimeoutMs`. |
 | `identify(userId, email, traits)` | Link this install to a person. |
 | `logout()` | Unlink the install on the server. |
+| `reportIssue(kind, code, message, screen, httpStatus, requestId, attemptedEmail, attemptedPhone, props)` | Report a problem the person just hit, such as `IssueKind.SIGN_IN_FAILED`. Sends in the background and keeps it if offline. See [issues.md](issues.md). |
 | `track(name, props)` | Queue an event. |
 | `screen(name)`, `content(content)`, `tap(x, y, label, dead)` | Report screens, what is on them and taps yourself, for Jetpack Compose. |
 | `error(error, fatal, source)` | Report an error. |
@@ -112,10 +116,12 @@ The same calls in each language, with a secret key. See each package's README fo
 | Identify with consent | `identify({...})` | `identify(install_id, user_id, ...)` | `Identify(ctx, Identify{...})` | `identify([...])` |
 | Change one consent | `setConsent(userId, channel, status)` | `set_consent(...)` | `SetConsent(ctx, ...)` | `setConsent(...)` |
 | Erase a person | `erasePerson(userId)` | `erase_person(...)` | `ErasePerson(ctx, ...)` | `erasePerson(...)` |
+| Report the real reason a request failed | `reportIssue({...})` | `report_issue(kind, ...)` | `ReportIssue(ctx, Issue{...})` | `reportIssue([...])` |
 | Back-office session | `portalSession({...})` | `portal_session(...)` | `PortalSession(ctx, ...)` | `portalSession(...)` |
 | Read a route | `get(path, query)` | `get(path, query)` | `Get(ctx, path, query)` | `get($path, $query)` |
 | Identity hash | `userHash`, `signIdentity` | `user_hash`, `sign_identity` | `UserHash`, `SignIdentity` | `Identity::userHash`, `Identity::sign` |
 | Stable event id | `eventIdFrom` | `event_id_from` | `EventIDFrom` | `Identity::eventIdFrom` |
+| Stable issue id | `issueIdFrom` | `issue_id_from` | `IssueIDFrom` | `Identity::issueIdFrom` |
 
 ## Identity
 

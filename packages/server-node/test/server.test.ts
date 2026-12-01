@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { EngageApiError, EngageConfigError, FtEngageServer, eventIdFrom, signIdentity, userHash } from '../src/index.ts';
+import { EngageApiError, EngageConfigError, FtEngageServer, eventIdFrom, issueIdFrom, signIdentity, userHash } from '../src/index.ts';
 
 type Call = { method: string; url: string; headers: Record<string, string>; body: unknown };
 
@@ -110,4 +110,23 @@ test('it works against a real HTTP server with the built-in fetch', async () => 
   } finally {
     server.close();
   }
+});
+
+test('a server reports the real reason for a request, with a stable id so retries are safe', async () => {
+  const { client, calls } = fake([[200, { ok: true, issue: 'i1', misleading: true, contacted: [], spike: false }]]);
+  const result = await client.reportIssue({ kind: 'sign_in_failed', reason: 'upstream_timeout', requestId: 'req_7f3a91', userId: 'ada', httpStatus: 504, at: new Date('2026-12-01T09:30:01Z') });
+  assert.equal(result.misleading, true);
+  const [call] = calls;
+  assert.equal(call!.url, 'https://api.example.com/v1/issues');
+  assert.deepEqual(call!.body, {
+    issueId: issueIdFrom('request:req_7f3a91:sign_in_failed'),
+    kind: 'sign_in_failed',
+    reason: 'upstream_timeout',
+    requestId: 'req_7f3a91',
+    userId: 'ada',
+    httpStatus: 504,
+    at: '2026-12-01T09:30:01.000Z',
+  });
+  assert.match(issueIdFrom('x'), /^iss_[0-9a-f]{40}$/);
+  assert.throws(() => client.reportIssue({ kind: 'app_error' }), EngageConfigError);
 });
