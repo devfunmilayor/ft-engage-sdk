@@ -6,6 +6,7 @@ export 'src/clock.dart';
 export 'src/config.dart';
 export 'src/consent.dart';
 export 'src/exceptions.dart';
+export 'src/edge_ai.dart';
 export 'src/error_report.dart';
 export 'src/field_policy.dart';
 export 'src/frames.dart';

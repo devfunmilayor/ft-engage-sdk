@@ -396,6 +396,25 @@ class EngageClient {
     }
   }
 
+  /// Reads the Edge AI manifest (`status` 403 when the project turned Edge
+  /// AI off) or one model file. Used by [loadModels].
+  Future<({int status, String? body})> fetchModels([
+    String? name,
+    int? version,
+  ]) async {
+    final transport = _transport;
+    if (transport is! ReadTransport) return (status: 0, body: null);
+    final path = name == null ? '/v1/models' : '/v1/models/$name/$version';
+    final response = await (transport as ReadTransport).get(
+      _url(path),
+      _headers,
+    );
+    return (
+      status: response.status,
+      body: response.status == 200 ? response.body : null,
+    );
+  }
+
   Future<FlushResult> flush({
     bool force = false,
     bool fullBatchesOnly = false,

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'clock.dart';
+import 'edge_ai.dart';
 import 'error_report.dart';
 import 'field_policy.dart';
 import 'screen_digest.dart';
@@ -193,6 +194,15 @@ class InsightsRecorder {
   final Map<String, DateTime> _reported = {};
   int _reportedInSession = 0;
   bool _rageActive = false;
+  final StruggleTracker _struggle = StruggleTracker();
+  String? _lastCode;
+
+  /// The Edge AI models in use, or null until they load or when Edge AI is
+  /// off.
+  EdgeModels? ai;
+
+  /// Called when Edge AI sees the person struggling, with the help to show.
+  void Function(String code, HelpText help)? onHelp;
 
   String? get screen => _screen;
   String? get sessionId => _sid;
@@ -258,6 +268,9 @@ class InsightsRecorder {
     if (config.screens && sampled) {
       _emit('screen.viewed', {'sid': _sid, 'from': ?previous});
     }
+    _checkStruggle(here: false);
+    _struggle.enter(clean, _clock.now().millisecondsSinceEpoch);
+    _lastCode = null;
   }
 
   /// Records what is on the current screen. Sends `screen.changed` the first
@@ -270,26 +283,80 @@ class InsightsRecorder {
     _fingerprint = print;
     _contentOnScreen += 1;
     _active();
+    final at = _clock.now().millisecondsSinceEpoch;
+    final models = ai;
+    final props = digest.toProps();
+    final names = models?.names;
+    if (names != null) {
+      for (final k in const ['title', 'texts', 'dialog']) {
+        final v = props[k];
+        if (v is String) props[k] = maskNames(names, v);
+      }
+    }
+    final screens = models?.screens;
+    if (screens != null) {
+      final text = [
+        for (final k in const ['title', 'fields', 'buttons', 'texts', 'errors'])
+          if (props[k] is String) props[k]! as String,
+      ].join(' | ');
+      final kind = screens.predict(text);
+      if (_struggle.kind == null || kind.label != 'other') {
+        _struggle.kind = kind.label;
+      }
+      props['ai_kind'] = kind.label;
+      props['ai_v'] = screens.tag;
+    }
     if (config.screens) {
-      _emit('screen.changed', {'sid': _sid, ...digest.toProps()});
+      _emit('screen.changed', {'sid': _sid, ...props});
     }
     String? newError;
     for (final error in digest.errors) {
       if (!_errorsShown.add(error.key)) continue;
       newError ??= error.message;
       trail.add('saw ${error.message}');
+      final errors = models?.errors;
+      if (errors != null) _lastCode = errors.predict(error.message).label;
       _emit('ui.error_shown', {
         'sid': _sid,
         'where': error.where,
-        'message': error.message,
+        'message': names == null
+            ? error.message
+            : maskNames(names, error.message),
         'field': ?error.field,
+        if (errors != null) ...{
+          'ai_code': _lastCode,
+          'ai_v': errors.tag,
+          'ai_kind': ?_struggle.kind,
+        },
       });
+      _struggle.error(error.message, at);
     }
+    if (newError == null) _struggle.changed(at);
+    _checkStruggle(here: true);
     if (newError != null) {
       listener?.errorShown(newError);
     } else {
       listener?.contentChanged();
     }
+  }
+
+  void _checkStruggle({required bool here}) {
+    final model = ai?.struggle;
+    if (model == null || _screen == null || _sid == null) return;
+    final score = model.score(
+      _struggle.input(_clock.now().millisecondsSinceEpoch),
+    );
+    if (!_struggle.crossed(score)) return;
+    final code = _lastCode ?? 'unknown';
+    _emit('ui.struggle', {
+      'sid': _sid,
+      'score': (score * 1000).round() / 1000,
+      'ai_v': model.tag,
+      'ai_code': code,
+      'ai_kind': ?_struggle.kind,
+    });
+    final help = ai?.help[code];
+    if (here && help != null) onHelp?.call(code, help);
   }
 
   /// Reports an uncaught error with the trail of what the person did. The

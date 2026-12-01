@@ -1,0 +1,71 @@
+{
+ "model": "screen-kind",
+ "version": 1,
+ "cases": [
+  {
+   "text": "Welcome back | Email address | Password | Sign in | Forgot password?",
+   "label": "sign_in",
+   "confidence": 1.0
+  },
+  {
+   "text": "Create your account | Full name | Phone number | Create password | Sign up",
+   "label": "sign_up",
+   "confidence": 1.0
+  },
+  {
+   "text": "Verify your BVN | BVN | Verify",
+   "label": "kyc",
+   "confidence": 1.0
+  },
+  {
+   "text": "Enter OTP | 6-digit code | Resend code",
+   "label": "otp",
+   "confidence": 1.0
+  },
+  {
+   "text": "Checkout | Card number | CVV | Pay now",
+   "label": "payment",
+   "confidence": 1.0
+  },
+  {
+   "text": "Send money | Account number | Bank | Amount | Continue",
+   "label": "transfer",
+   "confidence": 1.0
+  },
+  {
+   "text": "Something went wrong | Try again",
+   "label": "error",
+   "confidence": 1.0
+  },
+  {
+   "text": "No transactions yet | Make your first transfer",
+   "label": "empty",
+   "confidence": 1.0
+  },
+  {
+   "text": "Loading | Please wait",
+   "label": "loading",
+   "confidence": 1.0
+  },
+  {
+   "text": "Good morning | Wallet balance | Add money | Send | Pay bills",
+   "label": "home",
+   "confidence": 0.999976
+  },
+  {
+   "text": "Settings | Change PIN | Biometrics | Log out",
+   "label": "settings",
+   "confidence": 1.0
+  },
+  {
+   "text": "Ẹ káàbọ̀ padà | Ọ̀rọ̀ aṣínà | Wọlé",
+   "label": "sign_in",
+   "confidence": 1.0
+  },
+  {
+   "text": "Aika kuɗi | Account number | Amount",
+   "label": "transfer",
+   "confidence": 0.999999
+  }
+ ]
+}

@@ -1,0 +1,96 @@
+{
+ "model": "error-meaning",
+ "version": 1,
+ "cases": [
+  {
+   "text": "Incorrect email or password",
+   "label": "wrong_credentials",
+   "confidence": 1.0
+  },
+  {
+   "text": "Your password no correct",
+   "label": "wrong_credentials",
+   "confidence": 1.0
+  },
+  {
+   "text": "Ọ̀rọ̀ aṣínà kò tọ́",
+   "label": "wrong_credentials",
+   "confidence": 1.0
+  },
+  {
+   "text": "Kalmar sirri ba daidai ba ne",
+   "label": "wrong_credentials",
+   "confidence": 1.0
+  },
+  {
+   "text": "Okwuntughe ezighi ezi",
+   "label": "wrong_credentials",
+   "confidence": 1.0
+  },
+  {
+   "text": "No internet connection",
+   "label": "network",
+   "confidence": 1.0
+  },
+  {
+   "text": "Network no dey",
+   "label": "network",
+   "confidence": 1.0
+  },
+  {
+   "text": "Something went wrong",
+   "label": "server",
+   "confidence": 1.0
+  },
+  {
+   "text": "Insufficient funds",
+   "label": "insufficient_funds",
+   "confidence": 1.0
+  },
+  {
+   "text": "Owó rẹ kò tó",
+   "label": "insufficient_funds",
+   "confidence": 1.0
+  },
+  {
+   "text": "Email is required",
+   "label": "validation",
+   "confidence": 1.0
+  },
+  {
+   "text": "This code has expired",
+   "label": "expired",
+   "confidence": 1.0
+  },
+  {
+   "text": "Your card was declined",
+   "label": "blocked",
+   "confidence": 1.0
+  },
+  {
+   "text": "Request timed out",
+   "label": "timeout",
+   "confidence": 1.0
+  },
+  {
+   "text": "Wrong PIN, 2 attempts left",
+   "label": "wrong_credentials",
+   "confidence": 1.0
+  },
+  {
+   "text": "Kuɗinka bai isa ba",
+   "label": "insufficient_funds",
+   "confidence": 1.0
+  },
+  {
+   "text": "Account number must be 10 digits",
+   "label": "validation",
+   "confidence": 1.0
+  },
+  {
+   "text": "Hmm",
+   "label": "unknown",
+   "confidence": 0.999999
+  }
+ ]
+}
