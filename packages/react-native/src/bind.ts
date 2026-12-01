@@ -1,5 +1,7 @@
 import { FtEngage } from '@ft-engage/sdk';
 import type { EngageConfig, KeyValueStorage } from '@ft-engage/sdk';
+import { takeFrame, useFrameCapture } from './frames.ts';
+import type { FrameCapture } from './frames.ts';
 
 export interface NativeDeps {
   os: string;
@@ -10,6 +12,7 @@ export interface NativeDeps {
     setGlobalHandler(fn: (error: unknown, isFatal?: boolean) => void): void;
   };
   alert?: { alert: (title: string, message?: string, ...rest: unknown[]) => void };
+  capture?: FrameCapture;
   asyncStorage: { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void> };
 }
 
@@ -32,8 +35,13 @@ export const bind = async (config: RnConfig, deps: NativeDeps): Promise<BoundEng
   const platform = deps.os === 'ios' ? 'ios' : deps.os === 'android' ? 'android' : 'web';
   const engage = await FtEngage.init({ ...config, platform, storage: asyncStorageAdapter(deps.asyncStorage) });
   const stops: Array<() => void> = [];
+  useFrameCapture(deps.capture ?? null);
   const sub = deps.appState.addEventListener('change', (state) => {
-    if (state === 'background' || state === 'inactive') void engage.flush(true);
+    if (state === 'active') engage.mark('fg');
+    if (state === 'background' || state === 'inactive') {
+      engage.mark('bg');
+      void engage.flush(true);
+    }
   });
   stops.push(() => sub.remove());
   if (config.errors !== false && deps.errorUtils) {
@@ -52,7 +60,10 @@ export const bind = async (config: RnConfig, deps: NativeDeps): Promise<BoundEng
     holder.alert = (title: string, message?: string, ...rest: unknown[]) => {
       try {
         const text = [title, message].filter((t): t is string => typeof t === 'string' && t.trim() !== '').join(': ');
-        if (text) engage.content({ dialog: title, errors: ERRORISH.test(text) ? [{ where: 'dialog', message: text }] : [] });
+        if (text) {
+          const change = engage.content({ dialog: title, errors: ERRORISH.test(text) ? [{ where: 'dialog', message: text }] : [] });
+          if (change.kind === 'error') void takeFrame(engage, 'error', change.message, 120);
+        }
       } catch {
         // never let reporting break the app's alert
       }
@@ -85,5 +96,8 @@ export const currentRoute = (state: NavState): string | null => {
 /** Call from React Navigation's `onReady` and `onStateChange`: `onStateChange={() => trackNavigation(engage, ref.getRootState())}`. */
 export const trackNavigation = (engage: FtEngage, state: NavState) => {
   const name = currentRoute(state);
-  if (name) engage.screen(name);
+  if (!name) return;
+  const before = engage.pending;
+  engage.screen(name);
+  if (engage.pending !== before) void takeFrame(engage, 'screen', undefined, 350);
 };

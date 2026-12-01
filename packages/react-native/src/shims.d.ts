@@ -3,6 +3,7 @@ declare module 'react-native' {
   export const AppState: { addEventListener(type: 'change', fn: (state: string) => void): { remove(): void } };
   export const Linking: { getInitialURL(): Promise<string | null>; addEventListener(type: 'url', fn: (e: { url: string }) => void): { remove(): void }; openURL(url: string): Promise<void> };
   export const Alert: { alert: (title: string, message?: string, ...rest: unknown[]) => void };
+  export const NativeModules: Record<string, any>;
   export const View: unknown;
   export const Text: unknown;
   export const Image: unknown;

@@ -1,6 +1,9 @@
 import type { FtEngage } from './client.ts';
 import { PUSH_PARAM } from './push.ts';
 import { mountInApp } from './in_app_view.ts';
+import { snapshotDom } from './dom_frame.ts';
+import { frameDefaults } from './frames.ts';
+import type { FrameReason } from './frames.ts';
 export { buildCard, mountInApp } from './in_app_view.ts';
 export type { InAppStyle } from './in_app_view.ts';
 import type { ScreenContent, ScreenError, ScreenField } from './digest.ts';
@@ -74,7 +77,18 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
   if (!w) return () => undefined;
   const stops: Array<() => void> = [];
   const name = options.screenName ?? ((l: Location) => l.pathname || '/');
-  const onRoute = () => engage.screen(name(w.location));
+  const frame = (why: FrameReason, error?: string, delayMs = 0) => {
+    const frames = engage.config.frames;
+    if (!frames || !engage.recordingFrames) return;
+    setTimeout(() => {
+      const shot = snapshotDom(w.document, frameDefaults(frames).level, frameDefaults(frames).maskBudgetMs);
+      if (shot) void engage.frameTaken(shot, why, error);
+    }, delayMs);
+  };
+  const onRoute = () => {
+    engage.screen(name(w.location));
+    frame('screen', undefined, 350);
+  };
   if (options.screens !== false) {
     onRoute();
     for (const method of ['pushState', 'replaceState'] as const) {
@@ -110,7 +124,9 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
   if (options.content !== false) {
     const timer = setInterval(() => {
       try {
-        engage.content(readPage(w.document));
+        const change = engage.content(readPage(w.document));
+        if (change.kind === 'error') frame('error', change.message);
+        else if (change.kind === 'changed') frame('change');
       } catch {
         return;
       }
@@ -118,6 +134,7 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
     stops.push(() => clearInterval(timer));
   }
   const onHide = () => {
+    engage.mark(w.document.visibilityState === 'hidden' ? 'bg' : 'fg');
     if (w.document.visibilityState === 'hidden') void engage.flush(true);
   };
   w.document.addEventListener('visibilitychange', onHide);
