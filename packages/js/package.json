@@ -1,6 +1,6 @@
 {
   "name": "@ft-engage/sdk",
-  "version": "0.14.1",
+  "version": "0.16.0",
   "description": "FT.Engage SDK core for the web and React Native: events, identity, sessions, screen content, errors and attribution.",
   "license": "Apache-2.0",
   "type": "module",

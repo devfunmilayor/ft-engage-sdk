@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
 
 - `FtEngage.reportIssue` reports a problem the person just hit and fetches any reply at once, so it shows in the app within seconds. See docs/issues.md.
+- Requires `ft_engage_core` 0.16.0.
 
 ## 0.15.0
 
