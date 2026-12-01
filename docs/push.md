@@ -3,8 +3,12 @@
 | Platform | How push permission and the token reach FT.Engage |
 |---|---|
 | Flutter | A `PushSource`. `ft_engage_firebase` is a ready-made one for Firebase Cloud Messaging, described below. |
-| Web, React, React Native | Call `engage.setPush(status, token)` with `'granted'`, `'denied'` or `'unknown'` and the token from your push library, such as `@react-native-firebase/messaging`. |
-| iOS, Android | Not yet. Register the token from your server, or use the Flutter or React Native SDK for now. |
+| Web and React | `engage.setPush(status, token)` with the token from Firebase Messaging for the web, and `handlePushClicks` in your service worker. |
+| React Native | `trackPush(engage, messaging())` with `@react-native-firebase/messaging`. |
+| iOS | `FtEngagePush.requestPermission(engage, token:)` or `FtEngagePush.sync(engage, token:)` with the Firebase Messaging token. |
+| Android | `FtEngagePush.sync(engage, context, token)` from `FirebaseMessagingService.onNewToken` and at start. |
+
+Every SDK keeps the push state on the device and sends it with every registration, so an app update or a new install id never resets a device to "unknown".
 
 Sending is configured in the console under Channels: connect your own Firebase project there, and pushes go to the tokens your apps report.
 
@@ -82,3 +86,75 @@ await tracker.start();
 ## What this does not do
 
 It does not display notifications, route taps to a screen in your app, or create Android notification channels. That is your app's job with Firebase. It also cannot be tested without a device and a Firebase project, so check a real send before you rely on it.
+
+## Web
+
+```ts
+import { getMessaging, getToken, onMessage } from 'firebase/messaging';
+
+const permission = await Notification.requestPermission();
+const token = permission === 'granted' ? await getToken(getMessaging(), { vapidKey: '...' }) : undefined;
+await engage.setPush(permission === 'granted' ? 'granted' : permission === 'denied' ? 'denied' : 'unknown', token);
+onMessage(getMessaging(), (m) => engage.pushReceived(m.data ?? {}));
+```
+
+In your service worker, open the app when a notification is tapped. `autoTrack` reports the open from the `ft_push` parameter it adds:
+
+```js
+import { handlePushClicks } from '@ft-engage/sdk/sw';
+handlePushClicks(self, { url: '/' });
+```
+
+## React Native
+
+```ts
+import messaging from '@react-native-firebase/messaging';
+import { trackPush } from '@ft-engage/react-native';
+
+await messaging().requestPermission();
+const stop = await trackPush(engage, messaging());
+```
+
+It reports the permission and token (and every new token), notifications that arrive while the app is open, and the notification that opened the app.
+
+## iOS
+
+Add Firebase Messaging, then:
+
+```swift
+let status = await FtEngagePush.requestPermission(engage, token: Messaging.messaging().fcmToken)
+
+func messaging(_ messaging: Messaging, didReceiveRegistrationToken token: String?) {
+    Task { await FtEngagePush.sync(engage, token: token) }
+}
+
+func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    await engage.pushOpened(response.notification.request.content.userInfo)
+}
+
+func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+    await engage.pushReceived(notification.request.content.userInfo)
+    return [.banner, .sound]
+}
+```
+
+## Android
+
+Add Firebase Messaging, then:
+
+```kotlin
+class Messages : FirebaseMessagingService() {
+    override fun onNewToken(token: String) = FtEngagePush.sync(engage, this, token)
+    override fun onMessageReceived(message: RemoteMessage) = engage.pushReceived(message.data)
+}
+
+// In the activity a notification opens:
+FtEngagePush.openedFrom(engage, intent)
+```
+
+Ask for `POST_NOTIFICATIONS` on Android 13 and later at a moment that makes sense, then call `FtEngagePush.sync` again.
+
+## Receipts
+
+A notification that arrives while the app is open is sent as `push.received`, and one the person taps as `push.opened`, each with the `send` it belongs to (`stepId` in the notification data). FT.Engage counts them as delivered and read on the campaign. Silent uninstall checks and other senders' notifications are ignored, and an open is reported once.
+

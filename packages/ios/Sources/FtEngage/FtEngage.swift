@@ -67,6 +67,7 @@ public actor FtEngage {
     private var pendingIssues: [[String: Any]] = []
     private var userId: String?
     private var consent: String?
+    private var openedSends = Set<String>()
     private var failures = 0
     private var retryAt = Date.distantPast
     private var sid: String?
@@ -92,8 +93,7 @@ public actor FtEngage {
         consent = storage.get("consent")
         if let data = storage.get("queue")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { queue = saved }
         if let data = storage.get("issues")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { pendingIssues = saved }
-        var registration: [String: Any] = ["installId": id, "platform": config.platform, "sdkVersion": ftEngageSdkVersion, "timezone": TimeZone.current.identifier]
-        registration["appVersion"] = config.appVersion
+        let registration = Self.registration(id, config, storage)
         if storage.get("registered") != Self.encode(registration) { pendingRegister = registration }
         if !config.requireConsent || consent == "granted", let crash = storage.get("crash")?.data(using: .utf8), var props = try? JSONSerialization.jsonObject(with: crash) as? [String: Any] {
             let at = props.removeValue(forKey: "at") as? String ?? ISO8601DateFormatter.engage.string(from: now())
@@ -164,9 +164,42 @@ public actor FtEngage {
         trail.clear()
         installId = Ids.install()
         storage.set("install", installId)
-        var registration: [String: Any] = ["installId": installId, "platform": config.platform, "sdkVersion": ftEngageSdkVersion, "timezone": TimeZone.current.identifier]
-        registration["appVersion"] = config.appVersion
-        pendingRegister = registration
+        pendingRegister = Self.registration(installId, config, storage)
+    }
+
+    private static func registration(_ id: String, _ config: EngageConfig, _ storage: EngageStorage) -> [String: Any] {
+        var body: [String: Any] = ["installId": id, "platform": config.platform, "sdkVersion": ftEngageSdkVersion, "timezone": TimeZone.current.identifier]
+        body["appVersion"] = config.appVersion
+        if let data = storage.get("push")?.data(using: .utf8), let push = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
+            body["pushStatus"] = push["status"]
+            body["pushToken"] = push["token"]
+        }
+        return body
+    }
+
+    /// Reports whether this device allows notifications and its push token (the Firebase Cloud Messaging
+    /// registration token). Kept on the device and sent with every registration, so it is never lost.
+    public func setPush(_ status: PushStatus, token: String? = nil) async {
+        var push = ["status": status.rawValue]
+        if let token, (20...4096).contains(token.count) { push["token"] = token }
+        storage.set("push", Self.encode(push))
+        pendingRegister = Self.registration(installId, config, storage)
+        await flush(force: true)
+    }
+
+    /// Call with a notification's payload when it arrives while the app is open.
+    public func pushReceived(_ payload: [AnyHashable: Any]) { reportPush("push.received", payload) }
+
+    /// Call with a notification's payload when the person taps it. Reported once per send.
+    public func pushOpened(_ payload: [AnyHashable: Any]) { reportPush("push.opened", payload) }
+
+    private func reportPush(_ name: String, _ payload: [AnyHashable: Any]) {
+        guard let send = pushSend(payload) else { return }
+        if name == "push.opened" {
+            guard !openedSends.contains(send) else { return }
+            openedSends.insert(send)
+        }
+        track(name, ["send": send])
     }
 
     private func enqueue(_ name: String, _ props: [String: Any], at: Date? = nil) {

@@ -44,7 +44,7 @@ Servers use a **secret key** (`sk_...`) and keep it out of every app. Each libra
 | Links, UTM tags and ad click ids | `trackLinkOpened` | Page that opened | Deep links | `FtEngageUIKit.opened` | Opening intent |
 | Signed identity hash | Yes | Yes | Yes | Yes | Yes |
 | Consent before collecting | Yes | Yes | Yes | Yes | Yes |
-| Push token and permission | `ft_engage_firebase` | `setPush` | `setPush` | Not yet | Not yet |
+| Push token, permission and receipts | `ft_engage_firebase` | `setPush`, `handlePushClicks` | `trackPush` | `FtEngagePush` | `FtEngagePush` |
 | In-app messages | Yes | Not yet | Not yet | Not yet | Not yet |
 | Session replay | Yes | Not yet | Not yet | Not yet | Not yet |
 
