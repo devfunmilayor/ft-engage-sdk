@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+
+- Replay records the real screen: frames on screen change, content change and errors, plus the clean frame before an error. Text inputs, secure fields, `EngageSensitive` areas, platform views, video and any text holding personal data are painted over before encoding; masking that fails or runs late drops the frame.
+- Uses `connectivity_plus` to send non-error frames on Wi-Fi only.
+- Requires `ft_engage_core` 0.17.0.
+
 ## 0.16.0
 
 - `FtEngage.reportIssue` reports a problem the person just hit and fetches any reply at once, so it shows in the app within seconds. See docs/issues.md.

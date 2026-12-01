@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.0
+
+- Requires `ft_engage_flutter` 0.17.0.
+
 ## 0.16.0
 
 - Requires `ft_engage_flutter` 0.16.0.

@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.min
 
-const val SDK_VERSION = "0.16.0"
+const val SDK_VERSION = "0.17.0"
 
 interface EngageTransport {
     fun post(url: String, headers: Map<String, String>, body: String): Int
