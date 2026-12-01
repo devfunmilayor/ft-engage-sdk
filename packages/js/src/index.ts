@@ -7,6 +7,8 @@ export type { LinkSource } from './links.ts';
 export { redactText } from './redact.ts';
 export { buildIssue } from './issues.ts';
 export { pushSend } from './push.ts';
+export { InAppEngine, parseInApp } from './in_app.ts';
+export type { InAppLayout, InAppMessage, InAppPart, InAppPosition } from './in_app.ts';
 export type { IssueDetails, IssueKind } from './issues.ts';
 export { MemoryStorage, browserStorage } from './storage.ts';
 export type { KeyValueStorage } from './storage.ts';

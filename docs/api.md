@@ -57,6 +57,7 @@ Same methods, plus `register(RegisterInfo)`, `installId`, `userId`, `consent`, `
 | `openedFrom(link)` | Record UTM tags and ad click ids from the link that opened the app. |
 | `setConsent(granted)` | With `requireConsent`, start or stop collecting. |
 | `setPush(status, token)` | Report push permission and token. Kept and sent with every registration. |
+| `inApp`, `mountInApp(engage, {style})` | The in-app engine, and the renderer from `@ft-engage/sdk/web`. See [in-app.md](in-app.md). |
 | `pushReceived(data)`, `pushOpened(data)` | Report our notifications arriving and being tapped. `handlePushClicks(self)` from `@ft-engage/sdk/sw` does the tap for you. |
 | `forget()` | Clear the device and start again with a new install id. |
 | `flush(force)`, `close()` | Send now, and stop timers. |
@@ -72,6 +73,7 @@ Same methods, plus `register(RegisterInfo)`, `installId`, `userId`, `consent`, `
 | `initEngage(config)` | Start the client with AsyncStorage, crash reporting and deep links. `config` takes everything `FtEngage.init` does except `platform` and `storage`, plus `errors: false` and `links: false`. Returns `{ engage, stop }`. |
 | `trackNavigation(engage, state)` | Call from React Navigation's `onReady` and `onStateChange` to record screens. |
 | `trackPush(engage, messaging())` | Report push permission, token and receipts from React Native Firebase. |
+| `<EngageInApp engage={engage} />` | Draw in-app messages. Error alerts (`Alert.alert`) are reported as errors people saw. |
 | `engage.*` | Every web client call above. |
 
 ## iOS
@@ -87,6 +89,7 @@ The `FtEngage` Swift package, iOS 14 and later.
 | `EngageConfig(..., requireConsent: true)`, `setConsent(_ granted)`, `canCollect` | Collect nothing until the person agrees. Denying clears everything waiting. |
 | `forget()` | Clear the device and start again with a new install id. |
 | `setPush(_ status, token:)`, `pushReceived(_)`, `pushOpened(_)`, `FtEngagePush.requestPermission`, `FtEngagePush.sync` | Push permission, token and receipts. See [push.md](push.md). |
+| `FtEngageInApp.attach(engage, style:)`, `.engageInApp(engage)` | Draw in-app messages in UIKit or SwiftUI. `inApp` is the engine. |
 | `logout()` | Unlink the install on the server. |
 | `reportIssue(_ kind, code:, message:, screen:, httpStatus:, requestId:, attemptedEmail:, attemptedPhone:, props:)` | Report a problem the person just hit, such as `.signInFailed`. Throws `IssueError` for a secret-looking property. See [issues.md](issues.md). |
 | `track(_ name, _ props)` | Queue an event. |
@@ -106,6 +109,7 @@ The Kotlin library, minSdk 23.
 | `EngageConfig(..., requireConsent = true)`, `setConsent(granted)`, `canCollect` | Collect nothing until the person agrees. Denying clears everything waiting. |
 | `forget()` | Clear the device and start again with a new install id. |
 | `setPush(status, token)`, `pushReceived(data)`, `pushOpened(data)`, `FtEngagePush.sync`, `FtEngagePush.openedFrom` | Push permission, token and receipts. See [push.md](push.md). |
+| `FtEngageInApp.attach(engage, application, style)` | Draw in-app messages over the current activity. `inApp` is the engine. |
 | `logout()` | Unlink the install on the server. |
 | `reportIssue(kind, code, message, screen, httpStatus, requestId, attemptedEmail, attemptedPhone, props)` | Report a problem the person just hit, such as `IssueKind.SIGN_IN_FAILED`. Sends in the background and keeps it if offline. See [issues.md](issues.md). |
 | `track(name, props)` | Queue an event. |

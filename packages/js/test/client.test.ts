@@ -16,6 +16,7 @@ const rig = async (extra: Partial<Parameters<typeof FtEngage.init>[0]> = {}) => 
     storage,
     flushIntervalMs: null,
     timezone: 'Africa/Lagos',
+    inApp: false,
     now: () => clock,
     fetch: async (url, init) => {
       calls.push({ path: new URL(url).pathname, headers: init.headers, body: JSON.parse(init.body ?? '{}') });

@@ -1,0 +1,198 @@
+package io.ftengage
+
+import org.json.JSONObject
+import java.net.URI
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+enum class InAppLayout { MODAL, BANNER }
+enum class InAppPosition(val wire: String) { TOP("top"), CENTER("center"), BOTTOM("bottom") }
+enum class InAppPart(val wire: String) { IMAGE("image"), TITLE("title"), BODY("body"), BUTTON("button") }
+
+/** A message to show inside the app, as the server sent it. */
+data class InAppMessage(
+    val id: String,
+    val triggerEvent: String,
+    val triggerScreen: String?,
+    val layout: InAppLayout,
+    val position: InAppPosition,
+    val parts: List<InAppPart>,
+    val title: String,
+    val body: String,
+    val buttonLabel: String?,
+    val actionUrl: String?,
+    val imageUrl: String?,
+    val delayMs: Long,
+    val maxShows: Int,
+    val minHoursBetween: Int,
+    val updatedAt: Long?,
+    val direct: Boolean,
+) {
+    companion object {
+        private fun time(raw: String): Long? = listOf("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", "yyyy-MM-dd'T'HH:mm:ss'Z'").firstNotNullOfOrNull { pattern ->
+            runCatching { SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.parse(raw)?.time }.getOrNull()
+        }
+
+        private fun https(raw: Any?): String? {
+            if (raw !is String) return null
+            val uri = runCatching { URI(raw) }.getOrNull() ?: return null
+            return if (uri.scheme == "https" && !uri.host.isNullOrEmpty()) raw else null
+        }
+
+        /** Reads one message from the feed, or null when it is not well formed. */
+        fun parse(raw: Any?): InAppMessage? {
+            val j = raw as? JSONObject ?: return null
+            val trigger = j.optJSONObject("trigger") ?: return null
+            val id = j.opt("id") as? String ?: return null
+            val event = trigger.opt("event") as? String ?: return null
+            val title = j.opt("title") as? String ?: return null
+            val body = j.opt("body") as? String ?: return null
+            val layout = if (j.optString("layout") == "banner") InAppLayout.BANNER else InAppLayout.MODAL
+            val image = https(j.opt("imageUrl"))
+            val label = (j.opt("buttonLabel") as? String)?.takeIf { it.isNotEmpty() }
+            val order = j.optJSONArray("blocks")?.let { a -> (0 until a.length()).mapNotNull { i -> InAppPart.entries.firstOrNull { it.wire == a.opt(i) } } } ?: InAppPart.entries
+            val parts = order.filter { (it != InAppPart.IMAGE || image != null) && (it != InAppPart.BUTTON || label != null) }.toMutableList()
+            for (p in listOf(InAppPart.TITLE, InAppPart.BODY)) if (p !in parts) parts += p
+            val position = InAppPosition.entries.firstOrNull { it.wire == j.opt("position") } ?: if (layout == InAppLayout.MODAL) InAppPosition.CENTER else InAppPosition.TOP
+            fun int(k: String, lo: Int, hi: Int, fallback: Int) = (j.opt(k) as? Int)?.coerceIn(lo, hi) ?: fallback
+            return InAppMessage(
+                id, event, trigger.opt("screen") as? String, layout, position, parts, title, body, label, j.opt("actionUrl") as? String, image,
+                int("delaySeconds", 0, 60, 0) * 1000L, int("maxShows", 1, 20, 1), int("minHoursBetween", 0, 720, 24),
+                (j.opt("updatedAt") as? String)?.let(::time), j.optBoolean("direct", false),
+            )
+        }
+
+        internal fun parseFeed(body: String?): List<InAppMessage>? {
+            if (body == null) return null
+            val list = runCatching { JSONObject(body).getJSONArray("messages") }.getOrNull() ?: return null
+            return (0 until list.length()).mapNotNull { parse(list.opt(it)) }
+        }
+    }
+}
+
+private val scheduler = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "ft-engage-inapp").apply { isDaemon = true } }
+
+/**
+ * Decides on the device which in-app message to show and when, the same way on every platform. Live messages are
+ * kept on the device so they still appear offline. Only one message is on screen at a time.
+ */
+class InAppEngine(
+    private val storage: EngageStorage,
+    private val now: () -> Long,
+    private val deliver: (() -> Unit) -> Unit = { it() },
+    private val schedule: (Long, () -> Unit) -> Unit = { ms, work -> scheduler.schedule(work, ms, TimeUnit.MILLISECONDS) },
+) {
+    private var list: List<InAppMessage> = InAppMessage.parseFeed(storage.get("inapp.messages")) ?: emptyList()
+    private val history = HashMap<String, Pair<Int, Long>>()
+    private var onScreen: String? = null
+    private var waiting = false
+    private var fetchedAt = 0L
+    private val listeners = LinkedHashMap<Int, (InAppMessage) -> Unit>()
+    private var nextListener = 0
+    internal var report: (String, Map<String, String>) -> Unit = { _, _ -> }
+    internal var fetcher: () -> String? = { null }
+    var refreshEveryMs = 300_000L
+
+    init {
+        storage.get("inapp.history")?.let { saved ->
+            runCatching { JSONObject(saved) }.getOrNull()?.let { j ->
+                for (k in j.keys()) j.optJSONObject(k)?.let { history[k] = it.optInt("shows") to it.optLong("last") }
+            }
+        }
+    }
+
+    val messages: List<InAppMessage> @Synchronized get() = list
+
+    /** Fetches the live messages, at most once per [refreshEveryMs] unless forced. Blocks; call off the main thread. */
+    fun refresh(force: Boolean = false) {
+        val fetch = synchronized(this) {
+            val t = now()
+            if (!force && fetchedAt != 0L && t - fetchedAt < refreshEveryMs) return
+            fetchedAt = t
+            fetcher
+        }
+        val body = runCatching { fetch() }.getOrNull() ?: return
+        val parsed = InAppMessage.parseFeed(body) ?: return
+        synchronized(this) { list = parsed }
+        storage.set("inapp.messages", body)
+        offerDirect()
+    }
+
+    /** Called with every tracked event. Offers at most one matching message. */
+    fun onEvent(name: String, screen: String?) {
+        val pick = synchronized(this) {
+            if (name.startsWith("inapp.") || onScreen != null || waiting) return
+            val t = now()
+            list.filter { it.triggerEvent == name && (it.triggerScreen == null || it.triggerScreen == screen) && allowed(it, t) }
+                .sortedByDescending { it.updatedAt ?: t }.firstOrNull()?.also { waiting = true }
+        } ?: return
+        val go = {
+            val ready = synchronized(this) { waiting = false; onScreen == null }
+            if (ready) offer(pick)
+        }
+        if (pick.delayMs > 0) schedule(pick.delayMs, go) else go()
+    }
+
+    /** Listen for messages to draw. Returns a function that stops listening. */
+    @Synchronized fun subscribe(listener: (InAppMessage) -> Unit): () -> Unit {
+        val id = nextListener++
+        listeners[id] = listener
+        return { synchronized(this) { listeners.remove(id) } }
+    }
+
+    fun shown(m: InAppMessage) {
+        val saved = synchronized(this) {
+            val seen = history[m.id]
+            history[m.id] = ((seen?.first ?: 0) + 1) to now()
+            JSONObject().also { j -> history.forEach { (k, v) -> j.put(k, JSONObject().put("shows", v.first).put("last", v.second)) } }.toString()
+        }
+        storage.set("inapp.history", saved)
+        report("inapp.shown", mapOf("message" to m.id))
+    }
+
+    fun clicked(m: InAppMessage) = close("inapp.clicked", m)
+    fun dismissed(m: InAppMessage) = close("inapp.dismissed", m)
+
+    fun forget() {
+        synchronized(this) {
+            list = emptyList()
+            history.clear()
+            onScreen = null
+        }
+        storage.set("inapp.messages", null)
+        storage.set("inapp.history", null)
+    }
+
+    private fun close(name: String, m: InAppMessage) {
+        synchronized(this) { if (onScreen == m.id) onScreen = null }
+        report(name, mapOf("message" to m.id))
+    }
+
+    private fun allowed(m: InAppMessage, t: Long): Boolean {
+        val seen = history[m.id] ?: return true
+        if (seen.first >= m.maxShows) return false
+        return t - seen.second >= m.minHoursBetween * 3_600_000L
+    }
+
+    private fun offerDirect() {
+        val pick = synchronized(this) {
+            if (onScreen != null || waiting) return
+            val t = now()
+            list.firstOrNull { it.direct && allowed(it, t) }
+        } ?: return
+        offer(pick)
+    }
+
+    private fun offer(m: InAppMessage) {
+        val targets = synchronized(this) {
+            if (listeners.isEmpty()) return
+            onScreen = m.id
+            listeners.values.toList()
+        }
+        for (listener in targets) deliver { listener(m) }
+    }
+}
+

@@ -121,5 +121,10 @@ class ScreenDigest {
   ].join('#');
 
   bool get isEmpty =>
-      title == null && texts.isEmpty && buttons.isEmpty && fields.isEmpty;
+      title == null &&
+      dialog == null &&
+      errors.isEmpty &&
+      texts.isEmpty &&
+      buttons.isEmpty &&
+      fields.isEmpty;
 }

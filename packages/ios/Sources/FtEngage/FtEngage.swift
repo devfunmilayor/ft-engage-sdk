@@ -18,6 +18,20 @@ public struct URLSessionTransport: EngageTransport {
     }
 }
 
+/// A transport that can also read, used for the in-app feed.
+public protocol EngageReader: Sendable {
+    func get(_ url: URL, headers: [String: String]) async throws -> (Int, Data)
+}
+
+extension URLSessionTransport: EngageReader {
+    public func get(_ url: URL, headers: [String: String]) async throws -> (Int, Data) {
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
+    }
+}
+
 public protocol EngageStorage: AnyObject, Sendable {
     func get(_ key: String) -> String?
     func set(_ key: String, _ value: String?)
@@ -32,7 +46,7 @@ public final class DefaultsStorage: EngageStorage, @unchecked Sendable {
 
 public enum EngageError: Error { case secretKey }
 
-public struct EngageConfig {
+public struct EngageConfig: Sendable {
     public var publicKey: String
     public var endpoint: URL
     public var appVersion: String?
@@ -43,6 +57,8 @@ public struct EngageConfig {
     public var platform = "ios"
     /// When true, nothing is collected, queued or sent until `setConsent(true)`.
     public var requireConsent = false
+    /// In-app messages built in the console. Draw them with `FtEngageInApp.attach` or your own UI.
+    public var inAppMessages = true
     public init(publicKey: String, endpoint: URL, appVersion: String? = nil, appId: String? = nil, requireConsent: Bool = false) {
         self.publicKey = publicKey
         self.endpoint = endpoint
@@ -55,6 +71,8 @@ public struct EngageConfig {
 /// FT.Engage for iOS. Follows the shared SDK protocol in docs/PROTOCOL.md.
 public actor FtEngage {
     public let config: EngageConfig
+    /// Decides which in-app message to show, or nil when `inAppMessages` is off.
+    public nonisolated let inApp: InAppEngine?
     public nonisolated let trail = Trail()
     private let storage: EngageStorage
     private let transport: EngageTransport
@@ -86,6 +104,7 @@ public actor FtEngage {
         self.storage = storage
         self.transport = transport
         self.now = now
+        inApp = config.inAppMessages ? InAppEngine(storage: storage, now: now) : nil
         let id = storage.get("install") ?? Ids.install()
         storage.set("install", id)
         installId = id
@@ -95,7 +114,8 @@ public actor FtEngage {
         if let data = storage.get("issues")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { pendingIssues = saved }
         let registration = Self.registration(id, config, storage)
         if storage.get("registered") != Self.encode(registration) { pendingRegister = registration }
-        if !config.requireConsent || consent == "granted", let crash = storage.get("crash")?.data(using: .utf8), var props = try? JSONSerialization.jsonObject(with: crash) as? [String: Any] {
+        let consented = !config.requireConsent || storage.get("consent") == "granted"
+        if consented, let crash = storage.get("crash")?.data(using: .utf8), var props = try? JSONSerialization.jsonObject(with: crash) as? [String: Any] {
             let at = props.removeValue(forKey: "at") as? String ?? ISO8601DateFormatter.engage.string(from: now())
             var event: [String: Any] = ["eventId": Ids.event(), "name": "app.error", "installId": id, "at": at, "props": props]
             event["userId"] = userId
@@ -103,6 +123,23 @@ public actor FtEngage {
             storage.set("crash", nil)
             storage.set("queue", Self.encode(queue))
         }
+        inApp?.bind(
+            report: { [weak self] name, props in Task { await self?.track(name, props) } },
+            fetch: { [weak self] in await self?.fetchInApp() }
+        )
+    }
+
+    /// The live in-app messages for this install, as the server sends them, or nil when they cannot be read.
+    public func fetchInApp() async -> String? {
+        guard canCollect, let reader = transport as? EngageReader else { return nil }
+        await flush(force: true)
+        var base = config.endpoint.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        guard let url = URL(string: base + "/v1/in-app?installId=" + installId) else { return nil }
+        var headers = ["authorization": "Bearer \(config.publicKey)"]
+        headers["x-engage-app"] = config.appId
+        guard let (status, data) = try? await reader.get(url, headers: headers), status == 200 else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     /// Saves a crash synchronously so it survives the app dying. It is sent on the next launch.
@@ -153,6 +190,7 @@ public actor FtEngage {
 
     /// Clears identity, queue, consent and registration, and starts again with a new install id.
     public func forget() {
+        inApp?.forget()
         for key in ["queue", "issues", "user", "registered", "consent", "referrer", "crash"] { storage.set(key, nil) }
         queue.removeAll()
         pendingIssues.removeAll()
@@ -207,6 +245,7 @@ public actor FtEngage {
         var event: [String: Any] = ["eventId": Ids.event(), "name": name, "installId": installId, "at": ISO8601DateFormatter.engage.string(from: at ?? now()), "props": props]
         event["userId"] = userId
         event["screen"] = screenName.map { String($0.prefix(128)) }
+        inApp?.onEvent(name, screen: screenName)
         queue.append(event)
         if queue.count > config.maxQueue { queue.removeFirst(queue.count - config.maxQueue) }
         storage.set("queue", Self.encode(queue))
@@ -264,7 +303,9 @@ public actor FtEngage {
         if pendingIssues.count > 20 { pendingIssues.removeFirst(pendingIssues.count - 20) }
         storage.set("issues", Self.encode(pendingIssues))
         await flush(force: true)
-        return !pendingIssues.contains { ($0["issueId"] as? String) == id }
+        let delivered = !pendingIssues.contains { ($0["issueId"] as? String) == id }
+        if delivered { await inApp?.refresh(force: true) }
+        return delivered
     }
 
     public func track(_ name: String, _ props: [String: Any] = [:]) {

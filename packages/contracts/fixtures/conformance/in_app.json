@@ -1,0 +1,77 @@
+{
+  "about": "How every SDK decides which in-app message to offer. Each case starts empty at `start`. Steps run in order. `event` reports an event (with an optional screen) and `expect` is the id offered, or null. `shown`, `clicked` and `dismissed` report what the person did. `advanceHours` moves the clock. `refresh` loads `feed` and `expect` is the direct message offered at once, or null. `parts` and `position` give what each message draws.",
+  "start": "2026-11-27T09:00:00Z",
+  "messages": {
+    "welcome": { "id": "welcome", "trigger": { "event": "app.opened" }, "layout": "modal", "title": "Hi", "body": "Welcome back.", "buttonLabel": "Go", "actionUrl": "myapp://home", "delaySeconds": 0, "maxShows": 2, "minHoursBetween": 24, "updatedAt": "2026-11-27T10:00:00.000Z" },
+    "wallet": { "id": "wallet", "trigger": { "event": "screen.viewed", "screen": "wallet" }, "layout": "banner", "title": "Top up", "body": "Add money in seconds.", "delaySeconds": 0, "maxShows": 1, "minHoursBetween": 0, "updatedAt": "2026-11-27T11:00:00.000Z" },
+    "newer": { "id": "newer", "trigger": { "event": "app.opened" }, "layout": "modal", "title": "New", "body": "Something new.", "delaySeconds": 0, "maxShows": 1, "minHoursBetween": 24, "updatedAt": "2026-11-27T12:00:00.000Z" },
+    "styled": { "id": "styled", "trigger": { "event": "promo.seen" }, "layout": "modal", "position": "bottom", "imageUrl": "https://cdn.example.com/a.png", "blocks": ["button", "image", "body", "title"], "title": "Sale", "body": "Today only.", "buttonLabel": "Shop", "delaySeconds": 0, "maxShows": 3, "minHoursBetween": 0 },
+    "plain": { "id": "plain", "trigger": { "event": "promo.seen" }, "layout": "banner", "imageUrl": "http://insecure.example.com/a.png", "blocks": ["image", "title"], "title": "Plain", "body": "No button.", "delaySeconds": 0, "maxShows": 3, "minHoursBetween": 0, "updatedAt": "2020-01-01T00:00:00.000Z" },
+    "reply": { "id": "reply", "direct": true, "trigger": { "event": "screen.viewed" }, "layout": "modal", "position": "center", "title": "Having trouble signing in?", "body": "We are on it.", "buttonLabel": "OK", "delaySeconds": 0, "maxShows": 1, "minHoursBetween": 24 },
+    "broken": { "broken": true }
+  },
+  "cases": [
+    {
+      "name": "a matching event offers the message and broken entries are skipped",
+      "feed": ["welcome", "wallet", "broken"],
+      "steps": [{ "refresh": true, "expect": null }, { "event": "app.opened", "expect": "welcome" }]
+    },
+    {
+      "name": "a screen narrows the trigger",
+      "feed": ["wallet"],
+      "steps": [{ "refresh": true, "expect": null }, { "event": "screen.viewed", "screen": "home", "expect": null }, { "event": "screen.viewed", "screen": "wallet", "expect": "wallet" }]
+    },
+    {
+      "name": "only one message is on screen until it is closed",
+      "feed": ["welcome", "wallet"],
+      "steps": [
+        { "refresh": true, "expect": null },
+        { "event": "app.opened", "expect": "welcome" },
+        { "shown": "welcome" },
+        { "event": "screen.viewed", "screen": "wallet", "expect": null },
+        { "dismissed": "welcome" },
+        { "event": "screen.viewed", "screen": "wallet", "expect": "wallet" }
+      ]
+    },
+    {
+      "name": "limits: the gap between showings and the most showings",
+      "feed": ["welcome"],
+      "steps": [
+        { "refresh": true, "expect": null },
+        { "event": "app.opened", "expect": "welcome" }, { "shown": "welcome" }, { "clicked": "welcome" },
+        { "event": "app.opened", "expect": null },
+        { "advanceHours": 25 },
+        { "event": "app.opened", "expect": "welcome" }, { "shown": "welcome" }, { "dismissed": "welcome" },
+        { "advanceHours": 25 },
+        { "event": "app.opened", "expect": null }
+      ]
+    },
+    {
+      "name": "the most recently updated message wins",
+      "feed": ["welcome", "newer"],
+      "steps": [{ "refresh": true, "expect": null }, { "event": "app.opened", "expect": "newer" }]
+    },
+    {
+      "name": "its own events never trigger a message",
+      "feed": ["welcome"],
+      "steps": [{ "refresh": true, "expect": null }, { "event": "inapp.shown", "expect": null }]
+    },
+    {
+      "name": "a reply to a reported issue is offered as soon as it arrives, once",
+      "feed": ["reply", "welcome"],
+      "steps": [
+        { "refresh": true, "expect": "reply" },
+        { "shown": "reply" }, { "dismissed": "reply" },
+        { "refresh": true, "expect": null },
+        { "event": "app.opened", "expect": "welcome" }
+      ]
+    }
+  ],
+  "layouts": {
+    "welcome": { "position": "center", "parts": ["title", "body", "button"] },
+    "wallet": { "position": "top", "parts": ["title", "body"] },
+    "styled": { "position": "bottom", "parts": ["button", "image", "body", "title"] },
+    "plain": { "position": "top", "parts": ["title", "body"] },
+    "reply": { "position": "center", "parts": ["title", "body", "button"] }
+  }
+}

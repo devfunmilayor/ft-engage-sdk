@@ -17,6 +17,9 @@ const val SDK_VERSION = "0.16.0"
 
 interface EngageTransport {
     fun post(url: String, headers: Map<String, String>, body: String): Int
+
+    /** Reads a resource, for the in-app feed. Returns the status and body. */
+    fun get(url: String, headers: Map<String, String>): Pair<Int, String> = 0 to ""
 }
 
 class HttpTransport : EngageTransport {
@@ -30,6 +33,19 @@ class HttpTransport : EngageTransport {
             headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
             c.outputStream.use { it.write(body.toByteArray()) }
             c.responseCode
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    override fun get(url: String, headers: Map<String, String>): Pair<Int, String> {
+        val c = URL(url).openConnection() as HttpURLConnection
+        return try {
+            c.connectTimeout = 15_000
+            c.readTimeout = 20_000
+            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+            val code = c.responseCode
+            code to if (code == 200) c.inputStream.bufferedReader().use { it.readText() } else ""
         } finally {
             c.disconnect()
         }
@@ -60,6 +76,8 @@ data class EngageConfig(
     val appPackage: String? = null,
     /** When true, nothing is collected, queued or sent until `setConsent(true)`. */
     val requireConsent: Boolean = false,
+    /** In-app messages built in the console. Draw them with `FtEngageInApp.attach` or your own UI. */
+    val inAppMessages: Boolean = true,
 )
 
 private val HASH = Regex("^[a-f0-9]{64}$")
@@ -90,6 +108,9 @@ class FtEngage(
     private val executor: Executor = Executors.newSingleThreadExecutor(),
 ) {
     val trail = Trail()
+
+    /** Decides which in-app message to show, or null when `inAppMessages` is off. */
+    val inApp: InAppEngine? = if (config.inAppMessages) InAppEngine(storage, now) else null
     var installId: String = storage.get("install") ?: Ids.install()
         private set
     private val queue = ArrayList<JSONObject>()
@@ -113,6 +134,8 @@ class FtEngage(
     private val taps = ArrayList<Triple<Double, Double, Long>>()
 
     init {
+        inApp?.report = { name, props -> track(name, props) }
+        inApp?.fetcher = { fetchInApp() }
         require(config.publicKey.startsWith("pk_test_") || config.publicKey.startsWith("pk_live_")) {
             "FT.Engage needs a public key (pk_test_ or pk_live_). Never put a secret key in an app."
         }
@@ -169,6 +192,7 @@ class FtEngage(
 
     /** Clears identity, queue, consent and registration, and starts again with a new install id. */
     @Synchronized fun forget() {
+        inApp?.forget()
         for (key in listOf("queue", "issues", "user", "registered", "consent", "referrer", "crash")) storage.set(key, null)
         queue.clear()
         pendingIssues.clear()
@@ -227,6 +251,7 @@ class FtEngage(
         userId?.let { event.put("userId", it) }
         screenName?.let { event.put("screen", it.take(128)) }
         queue += event
+        inApp?.onEvent(name, screenName)
         while (queue.size > config.maxQueue) queue.removeAt(0)
         persist()
         if (queue.size >= config.batchSize) flush()
@@ -293,7 +318,20 @@ class FtEngage(
         pendingIssues += buildIssue(installId, kind, Date(now()), code, message, screen ?: screenName, httpStatus, requestId, attemptedEmail, attemptedPhone, props)
         while (pendingIssues.size > 20) pendingIssues.removeAt(0)
         storage.set("issues", JSONArray(pendingIssues).toString())
-        flush(force = true)
+        executor.execute {
+            flushNow(force = true)
+            if (synchronized(this) { pendingIssues.isEmpty() }) inApp?.refresh(force = true)
+        }
+    }
+
+    /** The live in-app messages for this install, as the server sends them, or null when they cannot be read. Blocks. */
+    fun fetchInApp(): String? {
+        if (!canCollect) return null
+        flushNow(force = true)
+        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}")
+        config.appId?.let { headers["x-engage-app"] = it }
+        val (status, body) = runCatching { transport.get(config.endpoint.trimEnd('/') + "/v1/in-app?installId=" + installId, headers) }.getOrNull() ?: return null
+        return if (status == 200) body else null
     }
 
     val pendingIssueCount: Int @Synchronized get() = pendingIssues.size

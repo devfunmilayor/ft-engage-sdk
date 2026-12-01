@@ -87,6 +87,6 @@ public struct ScreenContent: Equatable {
         props["errors"] = Self.join(e.map(\.message))
         props["dialog"] = dialog
         let print = [title ?? "", b.joined(separator: ","), fieldText.joined(separator: ","), e.map { "\($0.placement)|\($0.field ?? "")|\($0.message)" }.joined(separator: ","), dialog ?? "", t.prefix(4).joined(separator: ",")].joined(separator: "#")
-        return Normalised(props: props, errors: e, fingerprint: print, empty: title == nil && t.isEmpty && b.isEmpty && f.isEmpty)
+        return Normalised(props: props, errors: e, fingerprint: print, empty: title == nil && dialog == nil && e.isEmpty && t.isEmpty && b.isEmpty && f.isEmpty)
     }
 }
