@@ -5,6 +5,8 @@ import { newEventId, newInstallId, newSessionId } from './ids.ts';
 import { buildIssue } from './issues.ts';
 import type { IssueDetails, IssueKind } from './issues.ts';
 import { InAppEngine } from './in_app.ts';
+import { FrameUploader, MASKING_VERSION, ReplayChunks, browserUnmetered, frameDefaults, hashDistance, newFrameId } from './frames.ts';
+import type { CapturedFrame, FrameConfig, FrameReason } from './frames.ts';
 import { readLink } from './links.ts';
 import { pushSend } from './push.ts';
 import { redactText } from './redact.ts';
@@ -35,7 +37,13 @@ export interface EngageConfig {
   sessionTimeoutMs?: number;
   /** In-app messages built in the console. On by default; draw them with `mountInApp` or your own UI. */
   inApp?: boolean;
+  /** Real-screen frames and replay, masked on the device. Off until set. */
+  frames?: FrameConfig;
+  /** Whether the device is on Wi-Fi. The browser's own reading by default. */
+  unmetered?: () => boolean;
 }
+
+export type ContentChange = { kind: 'none' } | { kind: 'changed' } | { kind: 'error'; message: string };
 
 const NAME = /^[a-z][a-z0-9_.]{0,63}$/;
 const KEY = /^[a-z][a-z0-9_]{0,39}$/;
@@ -82,6 +90,13 @@ export class FtEngage {
   readonly config: EngageConfig;
   /** Decides which in-app message to show, or null with `inApp: false`. */
   inApp: InAppEngine | null = null;
+  private replay = new ReplayChunks();
+  private uploader: FrameUploader | null = null;
+  private replayOff = false;
+  private framesThisVisit = 0;
+  private lastFrameAt = 0;
+  private lastHash: string | null = null;
+  private lastClean: string | null = null;
 
   private constructor(config: EngageConfig) {
     this.config = config;
@@ -97,6 +112,21 @@ export class FtEngage {
     }
     const engage = new FtEngage(config);
     await engage.load();
+    if (config.frames) {
+      engage.uploader = new FrameUploader({
+        storage: engage.storage,
+        now: engage.now,
+        config: frameDefaults(config.frames),
+        unmetered: config.unmetered ?? browserUnmetered,
+        post: async (body) => {
+          try {
+            return await engage.post('/v1/replay/frames', body);
+          } catch {
+            return null;
+          }
+        },
+      });
+    }
     if (config.inApp !== false) {
       const inApp = new InAppEngine({
         storage: engage.storage,
@@ -287,23 +317,79 @@ export class FtEngage {
     this.taps = [];
     this.trail.add(clean);
     this.enqueue('screen.viewed', { sid, ...(from ? { from } : {}) });
+    this.framesThisVisit = 0;
+    this.lastHash = null;
+    this.lastClean = null;
+    if (this.recordingFrames) this.replay.add({ k: 'screen', name: clean }, this.now());
   }
 
-  content(content: ScreenContent) {
-    if (!this.screenName) return;
+  /** Whether frames are being recorded: set in the config, consent given and replay allowed by the project. */
+  get recordingFrames(): boolean {
+    return Boolean(this.config.frames) && this.consent && !this.replayOff;
+  }
+
+  /** Marks the app going to the background or coming back, for replay. */
+  mark(kind: 'bg' | 'fg' | 'focus') {
+    if (this.recordingFrames) this.replay.add({ k: kind }, this.now());
+  }
+
+  /** Records a masked frame the platform layer took. Error frames, and the clean frame just before them, are sent at once. */
+  async frameTaken(shot: CapturedFrame, why: FrameReason, error?: string): Promise<void> {
+    const config = this.config.frames ? frameDefaults(this.config.frames) : null;
+    const uploader = this.uploader;
+    if (!config || !uploader || !this.recordingFrames) return;
+    const urgent = why === 'error';
+    const t = this.now().getTime();
+    if (!urgent) {
+      if (this.framesThisVisit >= config.maxPerVisit || t - this.lastFrameAt < config.minGapMs) return;
+      if (this.lastHash !== null && (shot.kind === 'dom' ? this.lastHash === shot.hash : hashDistance(this.lastHash, shot.hash) <= 2)) return;
+    }
+    const id = newFrameId();
+    const placed = this.replay.add(
+      {
+        k: 'frame',
+        id,
+        w: shot.width,
+        h: shot.height,
+        why: this.framesThisVisit === 0 && !urgent ? 'screen' : why,
+        mv: MASKING_VERSION,
+        pl: config.level,
+        ...(shot.kind === 'image' ? { ph: shot.hash } : {}),
+        ...(urgent && error ? { err: error.slice(0, 120) } : {}),
+        kind: shot.kind,
+      },
+      new Date(t),
+    );
+    if (!placed) return;
+    this.framesThisVisit += 1;
+    this.lastFrameAt = t;
+    this.lastHash = shot.hash;
+    const body = { installId: this.installId, sid: this.replay.sid, id, mime: shot.mime, data: shot.data, w: shot.width, h: shot.height, mv: MASKING_VERSION };
+    const before = this.lastClean;
+    if (!urgent) this.lastClean = id;
+    if (urgent && before) await uploader.sendNow(before);
+    await uploader.add(id, body, urgent);
+    if (urgent) await this.flush(true);
+  }
+
+  content(content: ScreenContent): ContentChange {
+    if (!this.screenName) return { kind: 'none' };
     const n = normaliseContent(content);
-    if (n.empty || n.fingerprint === this.fingerprint || this.contentOnScreen >= 30) return;
+    if (n.empty || n.fingerprint === this.fingerprint || this.contentOnScreen >= 30) return { kind: 'none' };
     this.fingerprint = n.fingerprint;
     this.contentOnScreen += 1;
     const sid = this.active();
     this.enqueue('screen.changed', { sid, ...n.props });
+    let newError: string | null = null;
     for (const e of n.errors) {
       const key = `${e.where}|${e.field ?? ''}|${e.message}`;
       if (this.shownErrors.has(key)) continue;
       this.shownErrors.add(key);
       this.trail.add(`saw ${e.message}`);
       this.enqueue('ui.error_shown', { sid, where: e.where, message: e.message, ...(e.field ? { field: e.field } : {}) });
+      newError ??= e.message;
     }
+    return newError === null ? { kind: 'changed' } : { kind: 'error', message: newError };
   }
 
   tap(tap: { x: number; y: number; label?: string | null; dead?: boolean }) {
@@ -348,6 +434,8 @@ export class FtEngage {
 
   private async clearQueue() {
     this.queue = [];
+    this.replay.restart();
+    this.uploader?.clear();
     this.pendingIssues = [];
     await this.storage.set('queue', '[]');
     await this.storage.set('issues', '[]');
@@ -381,8 +469,15 @@ export class FtEngage {
   }
 
   flush(force = false): Promise<void> {
-    if (!this.flushing) this.flushing = this.run(force).finally(() => (this.flushing = null));
-    return this.flushing;
+    const previous = this.flushing ?? Promise.resolve();
+    const tail: Promise<void> = previous
+      .then(() => this.run(force))
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.flushing === tail) this.flushing = null;
+      });
+    this.flushing = tail;
+    return tail;
   }
 
   private async step(path: string, body: unknown, ok: number[]): Promise<boolean> {
@@ -412,6 +507,23 @@ export class FtEngage {
       if (!(await this.step('/v1/identify', this.pendingIdentify, [200, 400]))) return;
       this.pendingIdentify = null;
     }
+    while (this.recordingFrames) {
+      const chunk = this.replay.take(this.installId, this.config.platform);
+      if (!chunk) break;
+      let status: number | null = null;
+      try {
+        status = await this.post('/v1/replay', chunk);
+      } catch {
+        status = null;
+      }
+      if (status === 403) {
+        this.replayOff = true;
+        this.uploader?.clear();
+        break;
+      }
+      if (status === null || status >= 500 || status === 429) return;
+    }
+    await this.uploader?.pump();
     while (this.pendingIssues.length > 0) {
       if (!(await this.step('/v1/issues', this.pendingIssues[0], [200, 201, 400, 404]))) return;
       this.pendingIssues = this.pendingIssues.slice(1);

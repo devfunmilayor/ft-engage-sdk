@@ -46,7 +46,7 @@ Servers use a **secret key** (`sk_...`) and keep it out of every app. Each libra
 | Consent before collecting | Yes | Yes | Yes | Yes | Yes |
 | Push token, permission and receipts | `ft_engage_firebase` | `setPush`, `handlePushClicks` | `trackPush` | `FtEngagePush` | `FtEngagePush` |
 | In-app messages | Yes | Yes | Yes | Yes | Yes |
-| Session replay | Yes | Not yet | Not yet | Not yet | Not yet |
+| Session replay of the real screen, masked on the device | Yes | Yes | Yes | Yes | Yes |
 
 Everything is masked on the device before it leaves: field values are never read, and emails, amounts of money and runs of four or more digits are replaced. Mark anything private as sensitive to keep it out completely: `EngageSensitive` in Flutter, `data-engage-sensitive` on the web, and `view.engageSensitive = true` on iOS and Android.
 
@@ -192,7 +192,7 @@ The same calls exist in [Python](packages/server-python/README.md), [Go](package
 | [Push notifications](docs/push.md) | Push tokens and permission |
 | [Issues](docs/issues.md) | Failed sign ins, payments and verifications, reported and answered within a minute |
 | [In-app messages](docs/in-app.md) | Cards and banners built in the console |
-| [Session replay](docs/replay.md) | Wireframe replays of what people did |
+| [Session replay](docs/replay.md) | The real screen, masked on the device, on every platform |
 | [Event naming](docs/event-naming.md) | Names and properties the platform accepts |
 | [Limiting a key](docs/keys.md) | Allowed origins, allowed apps and quotas |
 | [Privacy and data collected](docs/privacy.md) | Exactly what each SDK sends |

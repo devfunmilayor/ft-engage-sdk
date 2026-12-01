@@ -1,22 +1,41 @@
 # Session replay
 
-Replay shows what a person did in your app as a simple moving wireframe. It is off unless you turn it on, it needs the server to allow it, and it is built so that pixels and what people type are never recorded. Text on screen is carried only as masked words.
+From 0.17.0 replay shows **the real screen** people saw, on every platform, with everything personal painted over **on the device** before a frame is encoded. It is off unless you turn it on, the project must allow it in the console, and taps are not recorded.
 
-Replay is recorded by the Flutter SDK today. The other app SDKs send screens, taps and screen content in words, which the console shows as a timeline instead.
+| Platform | How a frame is taken | Turn it on |
+|---|---|---|
+| Flutter | The app's pixels, from a repaint boundary that `EngageInsights` adds | `FtEngage.init(..., replay: const ReplayConfig())` |
+| Web and React | A masked snapshot of the page (`application/vnd.ft-engage.dom+json`), rebuilt by the console in a sandbox where no script runs | `FtEngage.init({ ..., frames: {} })` with `autoTrack` |
+| React Native | The native capture module that ships with `@ft-engage/react-native` (iOS and Android) | `initEngage({ ..., frames: {}, unmetered })` |
+| iOS | The key window's pixels | `config.frames = FrameConfig()` before `FtEngage(config:)`, then `FtEngageUIKit.start` |
+| Android | `PixelCopy` of the window (drawing on Android 7 and older) | `EngageConfig(..., frames = FrameConfig())`, then `FtEngageAndroid.start` |
 
-## Turn it on
+## What is painted over
 
-```dart
-final engage = await FtEngage.init(
-  publicKey: const String.fromEnvironment('ENGAGE_KEY'),
-  endpoint: Uri.parse('https://your-api.example.com'),
-  replay: const ReplayConfig(sampleRate: 0.2),
-);
-```
+Default-deny, on the device, before anything is encoded:
 
-Replay needs the same setup as behaviour insights (see `insights.md`): wrap your app in `EngageInsights` and add `engage.navigatorObserver`. Passing `replay` turns insights on with its default settings if you did not.
+- every text input, password field, PIN or OTP box, text area and select, on every platform;
+- anything you mark sensitive: `EngageSensitive` in Flutter and React Native, `data-engage-sensitive` on the web, `view.engageSensitive = true` on iOS and Android;
+- web views, iframes, video, maps, camera previews and canvases;
+- any visible text that holds personal data: an email, a phone, account or card number, an amount of money, an ID number. Flutter, the web and Android read the text from the view tree (on Android, Jetpack Compose text through its semantics; a Compose area that cannot be read is covered whole). iOS also runs Apple's on-device Vision text recognition, so text SwiftUI or React Native draws is found too.
 
-A project must also allow replay in the console (People, Insights, Replays, Settings). Until it does, the server refuses chunks, and the SDK stops recording for that session.
+Privacy levels (`level`): `inputs` (the default, the list above), `text` (all text too), `structure` (all text and images too).
+
+A frame whose masking fails, or takes longer than its budget, is dropped and never sent. Every frame carries the masking version for audit.
+
+## When frames are taken
+
+- when a screen appears;
+- when its content meaningfully changes, at most once a second and 20 times per screen visit, skipping near duplicates;
+- the moment an error is shown, with the error's masked words, together with the clean frame taken just before it.
+
+## Data use
+
+Error frames are sent at once on any network. Every other frame waits for Wi-Fi or a wired network unless you set `everythingOnMobileData`, and one device sends at most 2 MB of frames a day (`dailyBytes`). In React Native, pass `unmetered` from `@react-native-community/netinfo` (`() => state.type === 'wifi'`); without it only error frames are sent. On the web, a desktop browser counts as unmetered and a phone browser only when it reports Wi-Fi.
+
+## Older SDKs
+
+Before 0.17.0, Flutter recorded wireframes: rectangles with a kind and a colour, and masked words. The console still plays those recordings. The rest of this page describes them.
 
 ## What is recorded
 

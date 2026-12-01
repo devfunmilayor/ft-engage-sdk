@@ -1,0 +1,110 @@
+import UIKit
+import Vision
+
+private func holdsPersonalData(_ text: String) -> Bool {
+    let plain = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    guard !plain.isEmpty else { return false }
+    return redactText(plain, max: 100_000) != plain
+}
+
+private func nativeId(_ view: UIView) -> String? {
+    for name in ["nativeID", "nativeId"] where view.responds(to: NSSelectorFromString(name)) {
+        if let value = view.value(forKey: name) as? String { return value }
+    }
+    return nil
+}
+
+private func alwaysHidden(_ view: UIView) -> Bool {
+    if nativeId(view) == "ft-engage-sensitive" || view is UITextField || view is UISearchBar { return true }
+    if let text = view as? UITextView, text.isEditable || text.isSecureTextEntry { return true }
+    let name = NSStringFromClass(type(of: view))
+    return ["WKWebView", "AVPlayer", "MKMapView", "AVCaptureVideoPreview", "RCTVideo", "Camera"].contains { name.contains($0) }
+}
+
+private func maskRects(in window: UIWindow, level: String) -> [CGRect] {
+    var rects: [CGRect] = []
+    func visit(_ view: UIView) {
+        guard !view.isHidden, view.alpha > 0.01 else { return }
+        let frame = view.convert(view.bounds, to: window)
+        guard frame.intersects(window.bounds) else { return }
+        if alwaysHidden(view) {
+            rects.append(frame)
+            return
+        }
+        if let label = view as? UILabel, level != "inputs" || holdsPersonalData(label.text ?? "") {
+            rects.append(frame)
+        } else if level == "structure", view is UIImageView || NSStringFromClass(type(of: view)).contains("ImageView") {
+            rects.append(frame)
+        }
+        view.subviews.forEach(visit)
+    }
+    window.subviews.forEach(visit)
+    return rects
+}
+
+private func averageHash(_ grey: [Int]) -> String {
+    let mean = Double(grey.reduce(0, +)) / 64
+    var bits: UInt64 = 0
+    for v in grey { bits = (bits << 1) | (Double(v) >= mean ? 1 : 0) }
+    return String(format: "%016llx", bits)
+}
+
+/// Masked screen capture for FT.Engage replay in React Native. The same rules as the iOS SDK: inputs, secure
+/// fields, views with nativeID "ft-engage-sensitive", web views and video are painted over, and on-device Vision
+/// text recognition boxes personal data. A frame whose masking fails or runs late is never returned.
+@objc(FtEngageCapture)
+class FtEngageCapture: NSObject {
+    @objc static func requiresMainQueueSetup() -> Bool { false }
+
+    @objc(capture:width:budgetMs:resolver:rejecter:)
+    func capture(_ level: String, width: NSNumber, budgetMs: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        DispatchQueue.main.async {
+            guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.windows.first { $0.isKeyWindow } }).first,
+                  window.bounds.width > 0 else { return resolve(nil) }
+            let started = Date()
+            let masks = maskRects(in: window, level: level)
+            let scale = CGFloat(truncating: width) / window.bounds.width
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = scale
+            let raw = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+            }
+            DispatchQueue.global(qos: .utility).async {
+                guard let cg = raw.cgImage else { return resolve(nil) }
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .fast
+                request.usesLanguageCorrection = false
+                do {
+                    try VNImageRequestHandler(cgImage: cg).perform([request])
+                } catch {
+                    return resolve(nil)
+                }
+                let size = raw.size
+                let found = (request.results ?? []).compactMap { o -> CGRect? in
+                    guard let text = o.topCandidates(1).first?.string, level != "inputs" || holdsPersonalData(text) else { return nil }
+                    let b = o.boundingBox
+                    return CGRect(x: b.minX * size.width, y: (1 - b.maxY) * size.height, width: b.width * size.width, height: b.height * size.height)
+                }
+                let masked = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                    raw.draw(at: .zero)
+                    UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1).setFill()
+                    for r in masks + found { UIBezierPath(roundedRect: r.insetBy(dx: -1, dy: -1), cornerRadius: 4).fill() }
+                }
+                guard Date().timeIntervalSince(started) * 1000 <= budgetMs.doubleValue,
+                      let jpeg = masked.jpegData(compressionQuality: 0.6), let mcg = masked.cgImage else { return resolve(nil) }
+                var pixels = [UInt8](repeating: 0, count: 64)
+                guard let ctx = CGContext(data: &pixels, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 8,
+                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return resolve(nil) }
+                ctx.draw(mcg, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+                resolve([
+                    "data": jpeg.base64EncodedString(),
+                    "mime": "image/jpeg",
+                    "width": Int(size.width * scale),
+                    "height": Int(size.height * scale),
+                    "hash": averageHash(pixels.map { Int($0) }),
+                    "kind": "image",
+                ])
+            }
+        }
+    }
+}
