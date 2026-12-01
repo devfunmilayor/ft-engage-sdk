@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.0
+
+- Engage Edge AI: `TextModel`, `StruggleModel`, `StruggleTracker`, `maskNames`, `loadModels` and the help agent (`explainError`, `OnDeviceModel`). Events gain `ai_kind`, `ai_code` and `ai_v`, and `ui.struggle` is sent when a visit looks stuck. Only labels and scores leave the device.
+- `InAppEngine.offerHelp` shows on-device help, at most once a day per error meaning.
+
 ## 0.17.0
 
 - Real-screen frames: `FrameConfig`, `PrivacyLevel`, `FrameReason`, `FrameUploader` (error frames at once, the rest on Wi-Fi only, a daily budget, replay off stops everything), `averageHash` and replay `frame` events with the masked error message. Taps are no longer part of replay.

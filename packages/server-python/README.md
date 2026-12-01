@@ -6,7 +6,7 @@ FT.Engage for Python servers (Python 3.9 or later, standard library only). Use i
 pip install ft-engage
 ```
 
-Or straight from GitHub: `pip install "ft-engage @ git+https://github.com/devfunmilayor/ft-engage-sdk.git@v0.17.0#subdirectory=packages/server-python"`.
+Or straight from GitHub: `pip install "ft-engage @ git+https://github.com/devfunmilayor/ft-engage-sdk.git@v0.18.0#subdirectory=packages/server-python"`.
 
 ```python
 import os

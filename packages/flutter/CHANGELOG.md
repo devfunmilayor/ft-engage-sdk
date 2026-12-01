@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0
+
+- `FtEngage.init(ai: true)` turns on Edge AI: screen kind, error meaning in English, Pidgin, Yoruba, Hausa and Igbo, names masked on the device, and help when someone is stuck, even offline.
+- `explain(message)` turns an error into plain words with a model you pass, or the project's prepared help.
+- Requires `ft_engage_core` 0.18.0.
+
 ## 0.17.0
 
 - Replay records the real screen: frames on screen change, content change and errors, plus the clean frame before an error. Text inputs, secure fields, `EngageSensitive` areas, platform views, video and any text holding personal data are painted over before encoding; masking that fails or runs late drops the frame.

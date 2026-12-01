@@ -14,7 +14,7 @@ Every request carries the public key in an `Authorization` header and a JSON bod
 
 **Behaviour insights** (only if you turn them on, see `docs/insights.md`): screen names, tap positions as fractions of the screen, whether a tap looked dead, scroll depth and a random session id, sent as ordinary events. From 0.14.0 also what is on each screen in words (title, visible text, button labels, field names and whether they are filled, errors shown) and crash reports with the app's own stack frames and the last few steps. Field contents are never read for this.
 
-**Session replay** (only if you turn it on, see `docs/replay.md`): from 0.17.0 masked frames of the real screen when it appears, changes or shows an error, with screen names and app state marks. Inputs, password fields, sensitive areas, web views, video and any text holding personal data are painted over on the device before encoding, and a frame whose masking fails is dropped. Taps are not part of replay. Error frames go at once; others wait for Wi-Fi, up to 2 MB a device a day. SDKs before 0.17.0 sent wireframes of rectangles instead.
+**Session replay** (only if you turn it on, see `docs/replay.md`): from 0.18.0 masked frames of the real screen when it appears, changes or shows an error, with screen names and app state marks. Inputs, password fields, sensitive areas, web views, video and any text holding personal data are painted over on the device before encoding, and a frame whose masking fails is dropped. Taps are not part of replay. Error frames go at once; others wait for Wi-Fi, up to 2 MB a device a day. SDKs before 0.17.0 sent wireframes of rectangles instead.
 
 ## What it does not do
 

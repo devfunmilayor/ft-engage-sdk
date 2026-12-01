@@ -10,11 +10,11 @@ Every SDK speaks one [protocol](docs/PROTOCOL.md), checked against the same [JSO
 
 | Platform | Package | Install | Guide |
 |---|---|---|---|
-| Flutter | `ft_engage_flutter` 0.17.0 | `flutter pub add ft_engage_flutter` | [Flutter](#flutter) |
-| Web and React | `@ft-engage/sdk` 0.17.0 | `npm install @ft-engage/sdk` | [packages/js](packages/js/README.md) |
-| React Native | `@ft-engage/react-native` 0.17.0 | `npm install @ft-engage/react-native @react-native-async-storage/async-storage` | [packages/react-native](packages/react-native/README.md) |
-| iOS (Swift) | `FtEngage` | Swift Package Manager, this repository, from 0.17.0 | [packages/ios](packages/ios/README.md) |
-| Android (Kotlin) | `ft-engage-sdk` | JitPack, `com.github.devfunmilayor:ft-engage-sdk:v0.17.0` | [packages/android](packages/android/README.md) |
+| Flutter | `ft_engage_flutter` 0.18.0 | `flutter pub add ft_engage_flutter` | [Flutter](#flutter) |
+| Web and React | `@ft-engage/sdk` 0.18.0 | `npm install @ft-engage/sdk` | [packages/js](packages/js/README.md) |
+| React Native | `@ft-engage/react-native` 0.18.0 | `npm install @ft-engage/react-native @react-native-async-storage/async-storage` | [packages/react-native](packages/react-native/README.md) |
+| iOS (Swift) | `FtEngage` | Swift Package Manager, this repository, from 0.18.0 | [packages/ios](packages/ios/README.md) |
+| Android (Kotlin) | `ft-engage-sdk` | JitPack, `com.github.devfunmilayor:ft-engage-sdk:v0.18.0` | [packages/android](packages/android/README.md) |
 
 Apps use a **public key** (`pk_test_...` in sandbox, `pk_live_...` in production). Every app SDK refuses to start with a secret key.
 
@@ -24,7 +24,7 @@ Apps use a **public key** (`pk_test_...` in sandbox, `pk_live_...` in production
 |---|---|---|---|
 | Node.js | `@ft-engage/node` | `npm install @ft-engage/node` | [packages/server-node](packages/server-node/README.md) |
 | Python | `ft-engage` | `pip install ft-engage` | [packages/server-python](packages/server-python/README.md) |
-| Go | `ftengage` | `go get github.com/devfunmilayor/ft-engage-sdk/packages/server-go@v0.17.0` | [packages/server-go](packages/server-go/README.md) |
+| Go | `ftengage` | `go get github.com/devfunmilayor/ft-engage-sdk/packages/server-go@v0.18.0` | [packages/server-go](packages/server-go/README.md) |
 | PHP | `ft-engage/server` | `composer require ft-engage/server` | [packages/server-php](packages/server-php/README.md) |
 
 Servers use a **secret key** (`sk_...`) and keep it out of every app. Each library uses only its language's standard library, and every server library refuses a public key.
@@ -130,7 +130,7 @@ const { engage } = await initEngage({ publicKey: 'pk_test_...', endpoint: 'https
 
 ### iOS
 
-Add `https://github.com/devfunmilayor/ft-engage-sdk.git` in Xcode (File, Add Package Dependencies), from version 0.17.0.
+Add `https://github.com/devfunmilayor/ft-engage-sdk.git` in Xcode (File, Add Package Dependencies), from version 0.18.0.
 
 ```swift
 import FtEngage
@@ -151,7 +151,7 @@ engage.track("signup.completed", ["plan": "free"])
 Add `maven("https://jitpack.io")` to your repositories in `settings.gradle.kts`, then the dependency:
 
 ```kotlin
-implementation("com.github.devfunmilayor:ft-engage-sdk:v0.17.0")
+implementation("com.github.devfunmilayor:ft-engage-sdk:v0.18.0")
 ```
 
 ```kotlin
