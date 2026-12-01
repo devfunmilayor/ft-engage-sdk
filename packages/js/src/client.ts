@@ -5,11 +5,12 @@ import { newEventId, newInstallId, newSessionId } from './ids.ts';
 import { buildIssue } from './issues.ts';
 import type { IssueDetails, IssueKind } from './issues.ts';
 import { readLink } from './links.ts';
+import { pushSend } from './push.ts';
 import { redactText } from './redact.ts';
 import { MemoryStorage } from './storage.ts';
 import type { KeyValueStorage } from './storage.ts';
 
-export const SDK_VERSION = '0.14.1';
+export const SDK_VERSION = '0.16.0';
 
 type Value = string | number | boolean | null;
 type Props = Record<string, Value>;
@@ -104,15 +105,22 @@ export class FtEngage {
     this.userId = await s.get('user');
     this.pendingIssues = JSON.parse((await s.get('issues')) ?? '[]');
     if (this.config.requireConsent) this.consent = (await s.get('consent')) === 'granted';
-    const registration = {
+    const registration = await this.registration();
+    if ((await s.get('registered')) !== JSON.stringify(registration)) this.pendingRegister = registration;
+  }
+
+  private async registration(): Promise<Record<string, unknown>> {
+    const push = JSON.parse((await this.storage.get('push')) ?? 'null') as { status?: string; token?: string } | null;
+    return {
       installId: this.installId,
       platform: this.config.platform,
       sdkVersion: SDK_VERSION,
       ...(this.config.appVersion ? { appVersion: this.config.appVersion } : {}),
       timezone: this.config.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       ...(this.config.locale ? { locale: this.config.locale } : {}),
+      ...(push?.status ? { pushStatus: push.status } : {}),
+      ...(push?.token ? { pushToken: push.token } : {}),
     };
-    if ((await s.get('registered')) !== JSON.stringify(registration)) this.pendingRegister = registration;
   }
 
   get id() {
@@ -133,9 +141,37 @@ export class FtEngage {
     if (!granted) await this.clearQueue();
   }
 
+  /**
+   * Reports whether this browser or device allows notifications and its push token (the Firebase Cloud
+   * Messaging registration token). Kept in storage and sent with every registration, so it is never lost.
+   */
   async setPush(status: 'granted' | 'denied' | 'unknown', token?: string) {
-    this.pendingRegister = { ...(this.pendingRegister ?? { installId: this.installId, platform: this.config.platform, sdkVersion: SDK_VERSION }), pushStatus: status, ...(token ? { pushToken: token } : {}) };
-    await this.flush();
+    const push = { status, ...(token && token.length >= 20 && token.length <= 4096 ? { token } : {}) };
+    await this.storage.set('push', JSON.stringify(push));
+    this.pendingRegister = await this.registration();
+    await this.flush(true);
+  }
+
+  /** Call with a notification's data when it arrives while the app is open. */
+  pushReceived(data: Record<string, unknown>) {
+    this.reportPush('push.received', data);
+  }
+
+  /** Call with a notification's data when the person taps it. Reported once per send. */
+  pushOpened(data: Record<string, unknown>) {
+    this.reportPush('push.opened', data);
+  }
+
+  private openedSends = new Set<string>();
+
+  private reportPush(name: string, data: Record<string, unknown>) {
+    const send = pushSend(data);
+    if (send === null) return;
+    if (name === 'push.opened') {
+      if (this.openedSends.has(send)) return;
+      this.openedSends.add(send);
+    }
+    this.track(name, { send });
   }
 
   async identify(userId: string, extra: { email?: string; phone?: string; traits?: Record<string, unknown>; consent?: Record<string, boolean>; userHash?: string; userHashExpiresAt?: number } = {}) {
@@ -178,7 +214,7 @@ export class FtEngage {
     this.userId = null;
     this.installId = newInstallId();
     await this.storage.set('install', this.installId);
-    this.pendingRegister = { installId: this.installId, platform: this.config.platform, sdkVersion: SDK_VERSION };
+    this.pendingRegister = await this.registration();
     this.trail.clear();
   }
 

@@ -99,6 +99,7 @@ class FtEngage(
     private val pendingIssues = ArrayList<JSONObject>()
     private var userId: String? = storage.get("user")
     private var consent: String? = storage.get("consent")
+    private val openedSends = HashSet<String>()
     private var failures = 0
     private var retryAt = 0L
     private var sid: String? = null
@@ -118,8 +119,7 @@ class FtEngage(
         storage.set("install", installId)
         storage.get("queue")?.let { saved -> JSONArray(saved).let { a -> for (i in 0 until a.length()) queue += a.getJSONObject(i) } }
         storage.get("issues")?.let { saved -> runCatching { JSONArray(saved).let { a -> for (i in 0 until a.length()) pendingIssues += a.getJSONObject(i) } } }
-        val registration = JSONObject().put("installId", installId).put("platform", "android").put("sdkVersion", SDK_VERSION).put("timezone", TimeZone.getDefault().id)
-        config.appVersion?.let { registration.put("appVersion", it) }
+        val registration = registration()
         if (storage.get("registered") != registration.toString()) pendingRegister = registration
         storage.get("crash")?.takeIf { canCollect }?.let { saved ->
             val props = JSONObject(saved)
@@ -180,8 +180,45 @@ class FtEngage(
         trail.clear()
         installId = Ids.install()
         storage.set("install", installId)
-        pendingRegister = JSONObject().put("installId", installId).put("platform", "android").put("sdkVersion", SDK_VERSION).put("timezone", TimeZone.getDefault().id)
-            .also { r -> config.appVersion?.let { r.put("appVersion", it) } }
+        pendingRegister = registration()
+    }
+
+    private fun registration(): JSONObject {
+        val body = JSONObject().put("installId", installId).put("platform", "android").put("sdkVersion", SDK_VERSION).put("timezone", TimeZone.getDefault().id)
+        config.appVersion?.let { body.put("appVersion", it) }
+        storage.get("push")?.let { saved ->
+            runCatching { JSONObject(saved) }.getOrNull()?.let { push ->
+                body.put("pushStatus", push.optString("status", "unknown"))
+                if (push.has("token")) body.put("pushToken", push.getString("token"))
+            }
+        }
+        return body
+    }
+
+    /**
+     * Reports whether this device allows notifications and its Firebase Cloud Messaging token. Kept on the
+     * device and sent with every registration, so it is never lost. Call it from `onNewToken` and at start.
+     */
+    fun setPush(status: PushStatus, token: String? = null) {
+        synchronized(this) {
+            val push = JSONObject().put("status", status.wire)
+            if (token != null && token.length in 20..4096) push.put("token", token)
+            storage.set("push", push.toString())
+            pendingRegister = registration()
+        }
+        flush(force = true)
+    }
+
+    /** Call with a notification's data when it arrives while the app is open. */
+    fun pushReceived(data: Map<String, String?>) = reportPush("push.received", data)
+
+    /** Call with a notification's data when the person taps it. Reported once per send. */
+    fun pushOpened(data: Map<String, String?>) = reportPush("push.opened", data)
+
+    @Synchronized private fun reportPush(name: String, data: Map<String, String?>) {
+        val send = pushSend(data) ?: return
+        if (name == "push.opened" && !openedSends.add(send)) return
+        track(name, mapOf("send" to send))
     }
 
     private fun enqueue(name: String, props: Map<String, Any?>, at: Long = now()) {

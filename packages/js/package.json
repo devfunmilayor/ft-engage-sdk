@@ -14,6 +14,10 @@
     "./web": {
       "types": "./dist/web.d.ts",
       "default": "./dist/web.js"
+    },
+    "./sw": {
+      "types": "./dist/sw.d.ts",
+      "default": "./dist/sw.js"
     }
   },
   "files": [

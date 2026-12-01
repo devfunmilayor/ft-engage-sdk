@@ -56,7 +56,8 @@ Same methods, plus `register(RegisterInfo)`, `installId`, `userId`, `consent`, `
 | `error(error, {fatal, source})` | Report an error with the trail of what the person did. |
 | `openedFrom(link)` | Record UTM tags and ad click ids from the link that opened the app. |
 | `setConsent(granted)` | With `requireConsent`, start or stop collecting. |
-| `setPush(status, token)` | Report push permission and token. |
+| `setPush(status, token)` | Report push permission and token. Kept and sent with every registration. |
+| `pushReceived(data)`, `pushOpened(data)` | Report our notifications arriving and being tapped. `handlePushClicks(self)` from `@ft-engage/sdk/sw` does the tap for you. |
 | `forget()` | Clear the device and start again with a new install id. |
 | `flush(force)`, `close()` | Send now, and stop timers. |
 
@@ -70,6 +71,7 @@ Same methods, plus `register(RegisterInfo)`, `installId`, `userId`, `consent`, `
 |---|---|
 | `initEngage(config)` | Start the client with AsyncStorage, crash reporting and deep links. `config` takes everything `FtEngage.init` does except `platform` and `storage`, plus `errors: false` and `links: false`. Returns `{ engage, stop }`. |
 | `trackNavigation(engage, state)` | Call from React Navigation's `onReady` and `onStateChange` to record screens. |
+| `trackPush(engage, messaging())` | Report push permission, token and receipts from React Native Firebase. |
 | `engage.*` | Every web client call above. |
 
 ## iOS
@@ -84,6 +86,7 @@ The `FtEngage` Swift package, iOS 14 and later.
 | `identify(_ userId, email:, phone:, traits:, userHash:, userHashExpiresAt:, marketingConsent:)` | Link this install to a person, with a signed hash when your project requires one and marketing consent per channel. |
 | `EngageConfig(..., requireConsent: true)`, `setConsent(_ granted)`, `canCollect` | Collect nothing until the person agrees. Denying clears everything waiting. |
 | `forget()` | Clear the device and start again with a new install id. |
+| `setPush(_ status, token:)`, `pushReceived(_)`, `pushOpened(_)`, `FtEngagePush.requestPermission`, `FtEngagePush.sync` | Push permission, token and receipts. See [push.md](push.md). |
 | `logout()` | Unlink the install on the server. |
 | `reportIssue(_ kind, code:, message:, screen:, httpStatus:, requestId:, attemptedEmail:, attemptedPhone:, props:)` | Report a problem the person just hit, such as `.signInFailed`. Throws `IssueError` for a secret-looking property. See [issues.md](issues.md). |
 | `track(_ name, _ props)` | Queue an event. |
@@ -102,6 +105,7 @@ The Kotlin library, minSdk 23.
 | `identify(userId, email, traits, phone, userHash, userHashExpiresAt, marketingConsent)` | Link this install to a person, with a signed hash when your project requires one and marketing consent per channel. |
 | `EngageConfig(..., requireConsent = true)`, `setConsent(granted)`, `canCollect` | Collect nothing until the person agrees. Denying clears everything waiting. |
 | `forget()` | Clear the device and start again with a new install id. |
+| `setPush(status, token)`, `pushReceived(data)`, `pushOpened(data)`, `FtEngagePush.sync`, `FtEngagePush.openedFrom` | Push permission, token and receipts. See [push.md](push.md). |
 | `logout()` | Unlink the install on the server. |
 | `reportIssue(kind, code, message, screen, httpStatus, requestId, attemptedEmail, attemptedPhone, props)` | Report a problem the person just hit, such as `IssueKind.SIGN_IN_FAILED`. Sends in the background and keeps it if offline. See [issues.md](issues.md). |
 | `track(name, props)` | Queue an event. |

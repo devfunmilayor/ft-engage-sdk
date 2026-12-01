@@ -4,6 +4,8 @@ import { bind } from './bind.ts';
 import type { BoundEngage, RnConfig } from './bind.ts';
 
 export { trackNavigation, currentRoute } from './bind.ts';
+export { trackPush } from './push.ts';
+export type { MessagingLike } from './push.ts';
 export type { RnConfig } from './bind.ts';
 export * from '@ft-engage/sdk';
 

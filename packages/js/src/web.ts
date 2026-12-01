@@ -1,4 +1,5 @@
 import type { FtEngage } from './client.ts';
+import { PUSH_PARAM } from './push.ts';
 import type { ScreenContent, ScreenError, ScreenField } from './digest.ts';
 
 export interface AutoTrackOptions {
@@ -117,5 +118,7 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
   w.document.addEventListener('visibilitychange', onHide);
   stops.push(() => w.document.removeEventListener('visibilitychange', onHide));
   void engage.openedFrom(w.location.href);
+  const pushed = new URL(w.location.href).searchParams.get(PUSH_PARAM);
+  if (pushed) engage.pushOpened({ stepId: pushed });
   return () => stops.forEach((stop) => stop());
 };

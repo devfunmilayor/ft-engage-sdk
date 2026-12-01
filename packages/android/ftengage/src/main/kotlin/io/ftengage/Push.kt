@@ -1,0 +1,31 @@
+package io.ftengage
+
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+
+/** Whether this device allows notifications. */
+enum class PushStatus(val wire: String) { GRANTED("granted"), DENIED("denied"), UNKNOWN("unknown") }
+
+/** The FT.Engage send a notification belongs to, or null when it is not one of ours or is a silent uninstall check. */
+fun pushSend(data: Map<String, String?>): String? {
+    if (data.containsKey("probe")) return null
+    return data["stepId"]?.takeIf { it.isNotEmpty() && it.length <= 64 }
+}
+
+object FtEngagePush {
+    /** Reads whether the app may show notifications. */
+    fun status(context: Context): PushStatus {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return PushStatus.UNKNOWN
+        return if (manager.areNotificationsEnabled()) PushStatus.GRANTED else PushStatus.DENIED
+    }
+
+    /** Reports the current permission with the token, for example from `FirebaseMessagingService.onNewToken`. */
+    fun sync(engage: FtEngage, context: Context, token: String?) = engage.setPush(status(context), token)
+
+    /** Reports a tap on one of our notifications from the intent that opened the app. */
+    fun openedFrom(engage: FtEngage, intent: Intent?) {
+        val extras = intent?.extras ?: return
+        engage.pushOpened(extras.keySet().associateWith { extras.getString(it) })
+    }
+}
