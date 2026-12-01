@@ -9,6 +9,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  connectivity_plus: ^7.0.0
   flutter_secure_storage: ^11.2.0
   ft_engage_core: ^0.16.0
   hive_ce: ^2.24.0

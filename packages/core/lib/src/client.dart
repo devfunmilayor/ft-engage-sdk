@@ -434,6 +434,21 @@ class EngageClient {
     }
   }
 
+  /// Sends one masked replay frame. Returns the status, or null when offline.
+  Future<int?> postFrame(Map<String, Object?> frame) async {
+    if (!canCollect) return 403;
+    try {
+      final response = await _transport.post(
+        _url('/v1/replay/frames'),
+        _headers,
+        jsonEncode(frame),
+      );
+      return response.status;
+    } on TransportException {
+      return null;
+    }
+  }
+
   Future<void> forget() async {
     _timer?.cancel();
     await _queue.clear();

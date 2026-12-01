@@ -1,0 +1,245 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'clock.dart';
+import 'replay.dart';
+import 'storage.dart';
+
+/// What is painted over in a real-screen frame, before it leaves the device.
+enum PrivacyLevel {
+  /// Text inputs, secure fields, anything marked sensitive, platform views
+  /// and any visible text that holds personal data. The default.
+  inputs('inputs'),
+
+  /// Everything above and all text.
+  text('text'),
+
+  /// Everything above and all images: only the structure of the screen.
+  structure('structure');
+
+  const PrivacyLevel(this.wire);
+
+  final String wire;
+}
+
+/// Why a frame was taken.
+enum FrameReason {
+  screen('screen'),
+  error('error'),
+  beforeError('before_error'),
+  change('change');
+
+  const FrameReason(this.wire);
+
+  final String wire;
+}
+
+/// The version of the masking rules. Sent with every frame for audit.
+const maskingVersion = 1;
+
+/// How real-screen frames are taken and sent.
+class FrameConfig {
+  const FrameConfig({
+    this.level = PrivacyLevel.inputs,
+    this.width = 360,
+    this.maxPerVisit = 20,
+    this.minGap = const Duration(seconds: 1),
+    this.dailyBytes = 2 * 1024 * 1024,
+    this.everythingOnMobileData = false,
+    this.maskBudget = const Duration(milliseconds: 150),
+  });
+
+  final PrivacyLevel level;
+
+  /// Frames are scaled to this width before they are encoded.
+  final int width;
+  final int maxPerVisit;
+  final Duration minGap;
+
+  /// The most frame bytes one device sends in a day.
+  final int dailyBytes;
+
+  /// Error frames always go at once. Others wait for Wi-Fi unless this is on.
+  final bool everythingOnMobileData;
+
+  /// Masking that takes longer than this drops the frame.
+  final Duration maskBudget;
+}
+
+/// A 64-bit average hash of an 8x8 grey picture, as 16 hex characters.
+String averageHash(List<int> grey) {
+  if (grey.length != 64) throw ArgumentError('needs 64 grey values');
+  final mean = grey.reduce((a, b) => a + b) / 64;
+  var out = BigInt.zero;
+  for (final v in grey) {
+    out = (out << 1) | (v >= mean ? BigInt.one : BigInt.zero);
+  }
+  return out.toRadixString(16).padLeft(16, '0');
+}
+
+/// How many bits differ between two hashes.
+int hashDistance(String a, String b) {
+  var x = BigInt.parse(a, radix: 16) ^ BigInt.parse(b, radix: 16);
+  var n = 0;
+  while (x > BigInt.zero) {
+    n += (x & BigInt.one).toInt();
+    x >>= 1;
+  }
+  return n;
+}
+
+String newFrameId([Random? random]) {
+  final r = random ?? Random.secure();
+  return 'f${List.generate(8, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
+}
+
+/// A masked frame ready to send.
+class CapturedFrame {
+  const CapturedFrame({
+    required this.bytes,
+    required this.mime,
+    required this.width,
+    required this.height,
+    required this.hash,
+  });
+
+  final List<int> bytes;
+  final String mime;
+  final int width;
+  final int height;
+  final String hash;
+}
+
+typedef FramePost = Future<int?> Function(Map<String, Object?> frame);
+
+/// Sends frames within the data rules: error frames at once, the rest only
+/// on Wi-Fi (unless the project allows mobile data), never more than the
+/// daily budget, and nothing at all while replay is off.
+class FrameUploader {
+  FrameUploader({
+    required KeyValueStore store,
+    required Clock clock,
+    required FramePost post,
+    required Future<bool> Function() unmetered,
+    this.config = const FrameConfig(),
+    this.maxWaiting = 30,
+  }) : _store = store,
+       _clock = clock,
+       _post = post,
+       _unmetered = unmetered;
+
+  static const budgetKey = 'ft_engage.frames.budget';
+
+  final FrameConfig config;
+  final int maxWaiting;
+  final KeyValueStore _store;
+  final Clock _clock;
+  final FramePost _post;
+  final Future<bool> Function() _unmetered;
+  final List<Map<String, Object?>> _waiting = [];
+  bool _disabled = false;
+
+  int get waiting => _waiting.length;
+
+  /// Queues a frame. Error frames are sent straight away.
+  Future<void> add(Map<String, Object?> frame, {required bool urgent}) async {
+    if (_disabled) return;
+    if (urgent) {
+      await _send(frame);
+      return;
+    }
+    _waiting.add(frame);
+    while (_waiting.length > maxWaiting) {
+      _waiting.removeAt(0);
+    }
+    await pump();
+  }
+
+  /// Sends what waits when the network allows it.
+  Future<void> pump() async {
+    if (_disabled || _waiting.isEmpty) return;
+    if (!config.everythingOnMobileData && !await _unmetered()) return;
+    while (_waiting.isNotEmpty) {
+      if (!await _send(_waiting.first)) return;
+      _waiting.removeAt(0);
+    }
+  }
+
+  /// Sends a frame that may be waiting for Wi-Fi straight away, such as the
+  /// screen just before an error.
+  Future<void> sendNow(Map<String, Object?> frame) async {
+    if (_disabled) return;
+    final waited = _waiting.remove(frame);
+    if (!waited && frame['sent'] == true) return;
+    await _send(frame);
+  }
+
+  void clear() => _waiting.clear();
+
+  Future<bool> _send(Map<String, Object?> frame) async {
+    final size = ((frame['data'] as String?)?.length ?? 0) * 3 ~/ 4;
+    final day = _clock.now().toUtc().toIso8601String().substring(0, 10);
+    final saved = await _store.read(budgetKey);
+    var used = 0;
+    if (saved != null && saved.startsWith('$day:')) {
+      used = int.tryParse(saved.substring(11)) ?? 0;
+    }
+    if (used + size > config.dailyBytes) return true;
+    final status = await _post({
+      for (final e in frame.entries)
+        if (e.key != 'sent') e.key: e.value,
+    });
+    if (status == 403) {
+      _disabled = true;
+      _waiting.clear();
+      return false;
+    }
+    if (status == null || status >= 500 || status == 429) return false;
+    await _store.write(budgetKey, '$day:${used + size}');
+    frame['sent'] = true;
+    return true;
+  }
+}
+
+/// Builds the body of `POST /v1/replay/frames`.
+Map<String, Object?> framePayload({
+  required String installId,
+  required String sid,
+  required String id,
+  required CapturedFrame frame,
+}) => {
+  'installId': installId,
+  'sid': sid,
+  'id': id,
+  'mime': frame.mime,
+  'data': base64Encode(frame.bytes),
+  'w': frame.width,
+  'h': frame.height,
+  'mv': maskingVersion,
+};
+
+extension ReplayFrames on ReplayBuffer {
+  /// Records that a frame was taken, so replay can place it in time.
+  bool frame({
+    required String id,
+    required int width,
+    required int height,
+    required FrameReason why,
+    required PrivacyLevel level,
+    String? hash,
+    String? error,
+    String kind = 'image',
+  }) => addEvent({
+    'k': 'frame',
+    'id': id,
+    'w': width,
+    'h': height,
+    'why': why.wire,
+    'mv': maskingVersion,
+    'pl': level.wire,
+    'ph': ?hash,
+    if (error != null && error.isNotEmpty)
+      'err': error.length > 120 ? error.substring(0, 120) : error,
+    'kind': kind,
+  });
+}

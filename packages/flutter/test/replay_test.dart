@@ -164,7 +164,7 @@ void main() {
   );
 
   testWidgets(
-    'screens, taps, scrolling and snapshots become a timeline in the order they happened',
+    'screens, scrolling and snapshots become a timeline in the order they happened, without taps',
     (tester) async {
       final (engage, transport) = await start(
         replay: const ReplayConfig(scrollInterval: Duration.zero),
@@ -209,7 +209,7 @@ void main() {
         '/next',
       ]);
       expect(named(events, 'snap'), isNotEmpty);
-      expect(named(events, 'tap'), hasLength(1));
+      expect(named(events, 'tap'), isEmpty);
       expect(named(events, 'scroll'), isNotEmpty);
       expect((named(events, 'scroll').last['so'] as int), greaterThan(100));
       final times = events.map((e) => e['t'] as int).toList();
@@ -222,7 +222,7 @@ void main() {
   );
 
   testWidgets(
-    'taps inside a sensitive area are not in the replay and a text field tap is marked as focus',
+    'taps are never in the replay, and a text field tap is marked as focus',
     (tester) async {
       final (engage, transport) = await start();
       await tester.pumpWidget(
@@ -242,7 +242,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await engage.replay!.buffer.flush();
       final events = transport.events();
-      expect(named(events, 'tap'), hasLength(1));
+      expect(named(events, 'tap'), isEmpty);
       expect(named(events, 'focus'), hasLength(1));
       engage.dispose();
     },

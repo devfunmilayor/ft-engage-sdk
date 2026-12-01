@@ -8,6 +8,7 @@ import '../ft_engage.dart';
 import 'engage_marker.dart';
 import 'error_watch.dart';
 import 'form_watcher.dart';
+import 'frame_capture.dart';
 import 'screen_reader.dart';
 import 'response_watch.dart';
 import 'tap_label.dart';
@@ -297,8 +298,18 @@ class _EngageInsightsState extends State<EngageInsights> {
     return false;
   }
 
+  final GlobalKey _frameKey = GlobalKey();
+
+  Future<CapturedFrame?> _takeFrame() async {
+    final config = widget.engage.replay?.buffer.config.frames;
+    final boundary = _frameKey.currentContext?.findRenderObject();
+    if (config == null || boundary is! RenderRepaintBoundary) return null;
+    return captureFrame(boundary, config);
+  }
+
   @override
   Widget build(BuildContext context) {
+    widget.engage.replay?.takeFrame = _takeFrame;
     if (_recorder == null) return widget.child;
     return Listener(
       behavior: HitTestBehavior.translucent,
@@ -308,7 +319,7 @@ class _EngageInsightsState extends State<EngageInsights> {
       onPointerCancel: _cancel,
       child: NotificationListener<Notification>(
         onNotification: _scrolled,
-        child: widget.child,
+        child: RepaintBoundary(key: _frameKey, child: widget.child),
       ),
     );
   }

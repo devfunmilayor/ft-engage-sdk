@@ -89,6 +89,19 @@ export interface IssuePayload {
 }
 
 export const validateIssue: (value: unknown) => ValidationResult;
+
+export interface ReplayFramePayload {
+  installId: string;
+  sid: string;
+  id: string;
+  mime: 'image/webp' | 'image/jpeg' | 'image/png' | 'application/vnd.ft-engage.dom+json';
+  data: string;
+  w: number;
+  h: number;
+  mv: number;
+}
+
+export const validateReplayFrame: (value: unknown) => ValidationResult;
 export const MAX_BATCH_SIZE: number;
 
 export type ReplayNodeKind = 't' | 'i' | 'b' | 'f' | 'x' | 'm';

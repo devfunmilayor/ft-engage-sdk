@@ -29,4 +29,5 @@ export const validateReplay = compile('replay');
 export const validateUnlink = compile('unlink');
 export const validateAttributionInstall = compile('attribution_install');
 export const validateIssue = compile('issue');
+export const validateReplayFrame = compile('replay_frame');
 export const MAX_BATCH_SIZE = 50;

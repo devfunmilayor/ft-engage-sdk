@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/replay_frame.schema.json",
+  "title": "Replay frame",
+  "description": "The masked picture of one replay frame, sent to POST /v1/replay/frames. Masked on the device before it is encoded: text inputs, secure fields, anything marked sensitive and personal data in visible text are painted over. A frame whose masking failed is never sent.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "installId",
+    "sid",
+    "id",
+    "mime",
+    "data",
+    "w",
+    "h",
+    "mv"
+  ],
+  "properties": {
+    "installId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,64}$"
+    },
+    "sid": {
+      "type": "string",
+      "pattern": "^s[0-9a-f]{8}$"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^f[0-9a-f]{16}$"
+    },
+    "mime": {
+      "enum": [
+        "image/webp",
+        "image/jpeg",
+        "image/png",
+        "application/vnd.ft-engage.dom+json"
+      ]
+    },
+    "data": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 400000,
+      "contentEncoding": "base64"
+    },
+    "w": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2000
+    },
+    "h": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5000
+    },
+    "mv": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    }
+  }
+}
