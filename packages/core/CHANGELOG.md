@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0
+
+- Real-screen frames: `FrameConfig`, `PrivacyLevel`, `FrameReason`, `FrameUploader` (error frames at once, the rest on Wi-Fi only, a daily budget, replay off stops everything), `averageHash` and replay `frame` events with the masked error message. Taps are no longer part of replay.
+- `ReplayConfig(frames: ...)` turns frames on with replay.
+
 ## 0.16.0
 
 - `reportIssue(kind, ...)` reports a problem the person just hit (a failed sign in, payment, verification or code) with the email or phone they typed and the request id. It is masked, has no place for a password, is kept across restarts if offline and is sent before events. `IssueKind` and `buildIssue` are exported.
