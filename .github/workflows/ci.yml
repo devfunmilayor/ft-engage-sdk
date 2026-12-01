@@ -68,6 +68,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
       - run: cd packages/android && ./gradlew --no-daemon :ftengage:testDebugUnitTest :ftengage:assembleRelease
 
   server:
