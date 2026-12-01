@@ -72,7 +72,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ hashFiles('packages/android/ftengage/build.gradle.kts') }}
+          key: robolectric-4.16-sdk36
+          restore-keys: robolectric-
       - run: cd packages/android && ./gradlew --no-daemon :ftengage:testDebugUnitTest :ftengage:assembleRelease
 
   server:
