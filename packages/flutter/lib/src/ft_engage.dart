@@ -7,6 +7,7 @@ import 'package:ft_engage_core/ft_engage_core.dart';
 import 'hive_storage.dart';
 import 'insights/engage_navigator_observer.dart';
 import 'insights/replay_recorder.dart';
+import 'network.dart';
 import 'push_source.dart';
 
 class FtEngage with WidgetsBindingObserver {
@@ -84,6 +85,15 @@ class FtEngage with WidgetsBindingObserver {
               installId: () => client.installId,
               platform: platform,
             ),
+            frames: replay.frames == null
+                ? null
+                : FrameUploader(
+                    store: store,
+                    clock: const SystemClock(),
+                    post: client.postFrame,
+                    unmetered: onUnmeteredNetwork,
+                    config: replay.frames!,
+                  ),
           );
     final insightsConfig =
         insights ?? (replay == null ? null : const InsightsConfig());

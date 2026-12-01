@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'clock.dart';
+import 'frames.dart';
 
 class ReplayConfig {
   const ReplayConfig({
@@ -18,11 +19,15 @@ class ReplayConfig {
     this.scrollInterval = const Duration(milliseconds: 200),
     this.captureFieldText = false,
     this.captureScreenText = true,
+    this.frames = const FrameConfig(),
   }) : assert(sampleRate >= 0 && sampleRate <= 1, 'sampleRate is 0 to 1'),
        assert(maxNodes > 0 && maxNodes <= 250, 'maxNodes is 1 to 250'),
        assert(chunkEvents > 0 && chunkEvents <= 500, 'chunkEvents is 1 to 500');
 
   final bool captureFieldText;
+
+  /// Real-screen frames, masked on the device. Null takes wireframes only.
+  final FrameConfig? frames;
 
   /// Puts the words of text on screen into replay frames, masked on the
   /// device. Field values follow [captureFieldText].
@@ -97,6 +102,15 @@ class ReplayBuffer {
         config.sampleRate >= 1 || _random.nextDouble() < config.sampleRate;
     _disabled = false;
   }
+
+  /// The current session id while recording.
+  String? get sid => _sid;
+
+  /// The install this replay belongs to.
+  String get installId => _installId();
+
+  /// Adds an event of a kind this buffer does not know about, such as a frame.
+  bool addEvent(Map<String, Object?> event) => _add(event);
 
   bool _add(Map<String, Object?> event) {
     if (!recording || _started == null) return false;

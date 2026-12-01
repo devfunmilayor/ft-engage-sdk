@@ -366,6 +366,74 @@
               ]
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "t",
+            "k",
+            "id",
+            "w",
+            "h",
+            "why",
+            "mv",
+            "pl"
+          ],
+          "properties": {
+            "t": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400000
+            },
+            "k": {
+              "const": "frame"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^f[0-9a-f]{16}$"
+            },
+            "w": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000
+            },
+            "h": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5000
+            },
+            "why": {
+              "enum": [
+                "screen",
+                "error",
+                "before_error",
+                "change"
+              ]
+            },
+            "mv": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "pl": {
+              "enum": [
+                "inputs",
+                "text",
+                "structure"
+              ]
+            },
+            "ph": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            },
+            "kind": {
+              "enum": [
+                "image",
+                "dom"
+              ]
+            }
+          }
         }
       ]
     }

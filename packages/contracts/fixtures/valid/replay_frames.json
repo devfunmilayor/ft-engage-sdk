@@ -1,0 +1,12 @@
+{
+  "installId": "inst_00000001",
+  "sid": "s0a1b2c3d",
+  "seq": 3,
+  "startedAt": "2026-12-01T09:30:00Z",
+  "platform": "android",
+  "events": [
+    { "t": 0, "k": "screen", "name": "/sign-in" },
+    { "t": 40, "k": "frame", "id": "f0123456789abcdef", "w": 360, "h": 780, "why": "screen", "mv": 1, "pl": "inputs", "ph": "00ff00ff00ff00ff", "kind": "image" },
+    { "t": 2100, "k": "frame", "id": "f1123456789abcdef", "w": 360, "h": 780, "why": "error", "mv": 1, "pl": "inputs" }
+  ]
+}

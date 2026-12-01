@@ -126,6 +126,14 @@ Future<void> main() async {
   replay.mark('focus');
   replay.mark('bg');
   replay.mark('fg');
+  replay.frame(
+    id: 'f0123456789abcdef',
+    width: 360,
+    height: 780,
+    why: FrameReason.error,
+    level: PrivacyLevel.inputs,
+    hash: '00ff00ff00ff00ff',
+  );
   await replay.flush(end: true);
   for (final (path, body) in capture.posts) {
     final kind = switch (path) {

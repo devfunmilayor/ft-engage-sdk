@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+
+- `replay` accepts `frame` events: a masked picture of the screen taken when the screen changes, when an error is shown (and the moment before), or when the content changes. Each names why it was taken (`screen`, `error`, `before_error`, `change`), the masking version and the privacy level. Taps are no longer part of replay; the `tap` event stays valid for older SDKs.
+- Added the `replay_frame` schema: the body of `POST /v1/replay/frames`, one masked frame as WebP, JPEG or PNG, or a masked DOM snapshot on the web, base64 encoded.
+
 ## 0.9.0
 
 - Added the `issue` schema: the body of `POST /v1/issues`, a problem a person ran into (a kind, an optional code, the masked message and screen, the request id, and the email or phone they tried). It has no field for a password, and property names that look like secrets are refused. Apps send `code`; servers send `reason` for the same `requestId`.

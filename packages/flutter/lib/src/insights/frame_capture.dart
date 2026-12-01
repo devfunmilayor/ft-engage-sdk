@@ -1,0 +1,135 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:ft_engage_core/ft_engage_core.dart';
+
+import 'engage_marker.dart';
+
+final _space = RegExp(r'\s+');
+
+bool _holdsPersonalData(String text) {
+  final plain = text.replaceAll(_space, ' ').trim();
+  if (plain.isEmpty) return false;
+  return redactText(plain, max: 100000) != plain;
+}
+
+bool _alwaysHidden(RenderObject object) =>
+    object is RenderEditable ||
+    object is PlatformViewRenderBox ||
+    object is RenderAndroidView ||
+    object is RenderUiKitView ||
+    object is TextureBox;
+
+/// The areas to paint over before a frame leaves the device, in the
+/// coordinates of [root]. Default-deny: text inputs, secure fields, anything
+/// marked sensitive, platform views (web views, maps) and textures (video,
+/// camera) are always covered, and visible text that holds personal data is
+/// covered at the default level.
+List<Rect> maskRects(RenderObject root, PrivacyLevel level) {
+  final rects = <Rect>[];
+  void visit(RenderObject object) {
+    if (object is RenderOffstage && object.offstage) return;
+    if (object is RenderBox && object.hasSize && object.attached) {
+      final rect = MatrixUtils.transformRect(
+        object.getTransformTo(root),
+        Offset.zero & object.size,
+      );
+      if (object is RenderEngageMarker && object.kind == MarkerKind.sensitive) {
+        rects.add(rect);
+        return;
+      }
+      if (_alwaysHidden(object)) {
+        rects.add(rect);
+        return;
+      }
+      if (object is RenderParagraph) {
+        final cover =
+            level != PrivacyLevel.inputs ||
+            _holdsPersonalData(object.text.toPlainText());
+        if (cover) rects.add(rect);
+      } else if (level == PrivacyLevel.structure && object is RenderImage) {
+        rects.add(rect);
+      }
+    }
+    object.visitChildren(visit);
+  }
+
+  visit(root);
+  return rects;
+}
+
+/// Takes a masked picture of [boundary]. Returns null, and sends nothing,
+/// when the masking fails or takes longer than the budget.
+Future<CapturedFrame?> captureFrame(
+  RenderRepaintBoundary boundary,
+  FrameConfig config,
+) async {
+  if (!boundary.attached || !boundary.hasSize || boundary.size.isEmpty) {
+    return null;
+  }
+  final watch = Stopwatch()..start();
+  final List<Rect> masks;
+  try {
+    masks = maskRects(boundary, config.level);
+  } on Object {
+    return null;
+  }
+  if (watch.elapsed > config.maskBudget) return null;
+  final ratio = config.width / boundary.size.width;
+  ui.Image? raw;
+  ui.Image? masked;
+  ui.Image? small;
+  try {
+    raw = await boundary.toImage(pixelRatio: ratio);
+    final width = raw.width;
+    final height = raw.height;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..drawImage(raw, Offset.zero, Paint());
+    final ink = Paint()..color = const Color(0xFF15171C);
+    for (final r in masks) {
+      final scaled = Rect.fromLTRB(
+        r.left * ratio,
+        r.top * ratio,
+        r.right * ratio,
+        r.bottom * ratio,
+      ).inflate(1);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(scaled, const Radius.circular(4)),
+        ink,
+      );
+    }
+    masked = await recorder.endRecording().toImage(width, height);
+    final png = await masked.toByteData(format: ui.ImageByteFormat.png);
+    if (png == null) return null;
+    final tiny = ui.PictureRecorder();
+    Canvas(tiny).drawImageRect(
+      masked,
+      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      const Rect.fromLTWH(0, 0, 8, 8),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    small = await tiny.endRecording().toImage(8, 8);
+    final rgba = await small.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (rgba == null) return null;
+    final grey = [
+      for (var i = 0; i < 64; i++)
+        (rgba.getUint8(i * 4) * 3 +
+                rgba.getUint8(i * 4 + 1) * 6 +
+                rgba.getUint8(i * 4 + 2)) ~/
+            10,
+    ];
+    return CapturedFrame(
+      bytes: png.buffer.asUint8List(),
+      mime: 'image/png',
+      width: width,
+      height: height,
+      hash: averageHash(grey),
+    );
+  } on Object {
+    return null;
+  } finally {
+    raw?.dispose();
+    masked?.dispose();
+    small?.dispose();
+  }
+}

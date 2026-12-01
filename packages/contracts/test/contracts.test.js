@@ -10,6 +10,7 @@ import {
   validateUnlink,
   validateAttributionInstall,
   validateIssue,
+  validateReplayFrame,
   MAX_BATCH_SIZE,
 } from '../index.js';
 
@@ -29,6 +30,7 @@ const validatorFor = (file) => {
   if (file.startsWith('unlink_')) return validateUnlink;
   if (file.startsWith('attributioninstall_')) return validateAttributionInstall;
   if (file.startsWith('issue_')) return validateIssue;
+  if (file.startsWith('replayframe_')) return validateReplayFrame;
   return validateBatch;
 };
 
