@@ -19,3 +19,11 @@ const { engage } = await initEngage({ publicKey: 'pk_test_...', endpoint: 'https
 ```
 
 `initEngage` keeps the event queue in AsyncStorage, flushes when the app goes to the background, reports crashes and uncaught errors with the trail of what the person did (your existing crash handler still runs), and reads the deep link that opened the app for UTM tags and ad click ids. Report what is on a screen with `engage.content({ title, texts, buttons, fields, errors })` and taps with `engage.tap({ x, y, label })`. Text is masked on the device.
+
+## Report issues
+
+```ts
+await engage.reportIssue('sign_in_failed', { code: 'wrong_credentials', screen: 'SignIn', requestId, attemptedEmail: email });
+```
+
+The same call as the web client, kept in AsyncStorage while offline. See [issues](../../docs/issues.md).

@@ -13,6 +13,7 @@ export 'src/identity.dart';
 export 'src/in_app.dart';
 export 'src/identity_payload.dart' show MarketingChannel;
 export 'src/insights.dart';
+export 'src/issue_report.dart';
 export 'src/replay.dart';
 export 'src/screen_digest.dart';
 export 'src/property_guard.dart';

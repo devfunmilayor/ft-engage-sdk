@@ -32,3 +32,9 @@ func EventIDFrom(source string) string {
 	sum := sha256.Sum256([]byte(source))
 	return "evt_" + hex.EncodeToString(sum[:])[:40]
 }
+
+// IssueIDFrom turns your own key, such as a request id, into a stable issue id so a retry is recorded once.
+func IssueIDFrom(source string) string {
+	sum := sha256.Sum256([]byte(source))
+	return "iss_" + hex.EncodeToString(sum[:])[:40]
+}

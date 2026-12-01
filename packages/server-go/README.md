@@ -24,3 +24,11 @@ identity := ftengage.SignIdentity(os.Getenv("ENGAGE_IDENTITY_SECRET"), "user_100
 - Server errors and rate limits are retried twice with backoff. Other errors are `*ftengage.APIError` with `Status` and `Code`.
 - A public key is refused with `*ftengage.ConfigError`.
 - `Get(ctx, path, query)` reads any route your key may read. Options: `WithTimeout`, `WithRetries`, `WithHTTPClient`.
+
+## Report why a request failed
+
+```go
+res, err := client.ReportIssue(ctx, ftengage.Issue{Kind: "sign_in_failed", Reason: "upstream_timeout", RequestID: requestID, UserID: "user_1001", HTTPStatus: 504})
+```
+
+Send the same request id your app reports. When `Reason` disagrees with what the app told the person, `res.Misleading` is true and the console says so. The issue id is made from the request id (`IssueIDFrom`), so a retry is recorded once. See [issues](../../docs/issues.md).

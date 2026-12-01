@@ -93,6 +93,7 @@ class FtEngage(
     private var pendingRegister: JSONObject? = null
     private var pendingIdentify: JSONObject? = null
     private var pendingLogout = false
+    private val pendingIssues = ArrayList<JSONObject>()
     private var userId: String? = storage.get("user")
     private var failures = 0
     private var retryAt = 0L
@@ -112,6 +113,7 @@ class FtEngage(
         }
         storage.set("install", installId)
         storage.get("queue")?.let { saved -> JSONArray(saved).let { a -> for (i in 0 until a.length()) queue += a.getJSONObject(i) } }
+        storage.get("issues")?.let { saved -> runCatching { JSONArray(saved).let { a -> for (i in 0 until a.length()) pendingIssues += a.getJSONObject(i) } } }
         val registration = JSONObject().put("installId", installId).put("platform", "android").put("sdkVersion", SDK_VERSION).put("timezone", TimeZone.getDefault().id)
         config.appVersion?.let { registration.put("appVersion", it) }
         if (storage.get("registered") != registration.toString()) pendingRegister = registration
@@ -168,6 +170,31 @@ class FtEngage(
         trail.clear()
         flush()
     }
+
+    /**
+     * Reports a problem the person just ran into, such as a failed sign in. FT.Engage records it with this
+     * device and, when the person is known in your project, reaches them within a minute by push, in-app
+     * message or email. Pass what the person typed as [attemptedEmail] or [attemptedPhone], never a password.
+     * Sends in the background; if it cannot be sent it is kept and sent with the next flush.
+     */
+    @Synchronized fun reportIssue(
+        kind: IssueKind,
+        code: String? = null,
+        message: String? = null,
+        screen: String? = null,
+        httpStatus: Int? = null,
+        requestId: String? = null,
+        attemptedEmail: String? = null,
+        attemptedPhone: String? = null,
+        props: Map<String, Any?> = emptyMap(),
+    ) {
+        pendingIssues += buildIssue(installId, kind, Date(now()), code, message, screen ?: screenName, httpStatus, requestId, attemptedEmail, attemptedPhone, props)
+        while (pendingIssues.size > 20) pendingIssues.removeAt(0)
+        storage.set("issues", JSONArray(pendingIssues).toString())
+        flush(force = true)
+    }
+
+    val pendingIssueCount: Int @Synchronized get() = pendingIssues.size
 
     @Synchronized fun track(name: String, props: Map<String, Any?> = emptyMap()) {
         if (!NAME.matches(name)) return
@@ -279,6 +306,14 @@ class FtEngage(
         synchronized(this) { pendingIdentify }?.let { i ->
             if (!step("/v1/identify", i.toString(), setOf(200, 400))) return
             synchronized(this) { if (pendingIdentify === i) pendingIdentify = null }
+        }
+        while (true) {
+            val issue = synchronized(this) { pendingIssues.firstOrNull() } ?: break
+            if (!step("/v1/issues", issue.toString(), setOf(200, 201, 400, 404))) return
+            synchronized(this) {
+                pendingIssues.remove(issue)
+                storage.set("issues", JSONArray(pendingIssues).toString())
+            }
         }
         while (true) {
             val batch = synchronized(this) { queue.take(50).toList() }

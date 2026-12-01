@@ -16,3 +16,7 @@ def sign_identity(secret: str, user_id: str, ttl_seconds: int = 86_400, now: Opt
 
 def event_id_from(source: str) -> str:
     return "evt_" + hashlib.sha256(source.encode()).hexdigest()[:40]
+
+
+def issue_id_from(source: str) -> str:
+    return "iss_" + hashlib.sha256(source.encode()).hexdigest()[:40]

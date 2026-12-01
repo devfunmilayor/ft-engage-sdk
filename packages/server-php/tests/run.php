@@ -136,5 +136,20 @@ try {
     proc_terminate($server);
 }
 
+$calls = [];
+$waits = [];
+$client = fake([[200, ['ok' => true, 'issue' => 'i1', 'misleading' => true]]], $calls, $waits);
+$r = $client->reportIssue(['kind' => 'sign_in_failed', 'reason' => 'upstream_timeout', 'requestId' => 'req_7f3a91', 'userId' => 'ada', 'httpStatus' => 504, 'at' => new DateTimeImmutable('2026-12-01T09:30:01Z')]);
+check($r['misleading'] === true, 'issue result');
+check($calls[0]['url'] === 'https://api.example.com/v1/issues', 'issue route');
+check($calls[0]['body'] === ['issueId' => Identity::issueIdFrom('request:req_7f3a91:sign_in_failed'), 'kind' => 'sign_in_failed', 'reason' => 'upstream_timeout', 'requestId' => 'req_7f3a91', 'userId' => 'ada', 'httpStatus' => 504, 'at' => '2026-12-01T09:30:01.000Z'], 'issue body');
+check(preg_match('/^iss_[0-9a-f]{40}$/', Identity::issueIdFrom('x')) === 1, 'issue id');
+try {
+    $client->reportIssue(['kind' => 'app_error']);
+    check(false, 'issue needs someone');
+} catch (ConfigError) {
+    check(true, 'issue needs someone');
+}
+
 echo "{$tests} checks, {$failures} failed\n";
 exit($failures === 0 ? 0 : 1);

@@ -84,6 +84,17 @@ Future<void> main() async {
   await client.reportAttribution(
     referrer: 'ftclick=3f2b8c1e-1111-4222-8333-444455556666&utm_source=meta',
   );
+  await client.reportIssue(
+    IssueKind.signInFailed,
+    code: 'wrong_credentials',
+    message: 'Incorrect email or password for ada@example.com',
+    screen: '/sign-in',
+    httpStatus: 401,
+    requestId: 'req_7f3a91',
+    attemptedEmail: 'ada@example.com',
+    props: {'method': 'email'},
+  );
+  await client.reportIssue(IssueKind.appError);
   await client.logout();
   final replay = ReplayBuffer(
     config: const ReplayConfig(),
@@ -122,6 +133,7 @@ Future<void> main() async {
       '/v1/identify' => 'identify',
       '/v1/logout' => 'unlink',
       '/v1/attribution/install' => 'attribution',
+      '/v1/issues' => 'issue',
       _ => 'batch',
     };
     print(jsonEncode({'kind': kind, 'payload': jsonDecode(body)}));

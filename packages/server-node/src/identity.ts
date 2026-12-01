@@ -9,3 +9,5 @@ export const signIdentity = (secret: string, userId: string, ttlSeconds = 86_400
 };
 
 export const eventIdFrom = (source: string): string => `evt_${createHash('sha256').update(source).digest('hex').slice(0, 40)}`;
+
+export const issueIdFrom = (source: string): string => `iss_${createHash('sha256').update(source).digest('hex').slice(0, 40)}`;

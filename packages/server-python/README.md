@@ -27,3 +27,11 @@ identity = sign_identity(os.environ["ENGAGE_IDENTITY_SECRET"], "user_1001", ttl_
 - Server errors and rate limits are retried twice with backoff. Other errors raise `EngageApiError` with `status` and `code`.
 - A public key is refused with `EngageConfigError`.
 - `get(path, query)` reads any route your key may read.
+
+## Report why a request failed
+
+```python
+engage.report_issue("sign_in_failed", reason="upstream_timeout", request_id=request_id, user_id="user_1001", http_status=504)
+```
+
+Send the same request id your app reports. When your reason disagrees with what the app told the person, the issue is marked misleading. The issue id is made from the request id (`issue_id_from`), so a retry is recorded once. See [issues](../../docs/issues.md).

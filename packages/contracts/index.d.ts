@@ -59,6 +59,36 @@ export const validateBatch: (value: unknown) => ValidationResult;
 export const validateIdentify: (value: unknown) => ValidationResult;
 export const validateUnlink: (value: unknown) => ValidationResult;
 export const validateAttributionInstall: (value: unknown) => ValidationResult;
+
+export type IssueKind =
+  | 'sign_in_failed'
+  | 'sign_up_failed'
+  | 'payment_failed'
+  | 'transfer_failed'
+  | 'kyc_failed'
+  | 'otp_failed'
+  | 'request_failed'
+  | 'app_error'
+  | 'custom';
+
+export interface IssuePayload {
+  issueId: string;
+  installId?: string;
+  userId?: string;
+  kind: IssueKind;
+  code?: string;
+  reason?: string;
+  message?: string;
+  screen?: string;
+  httpStatus?: number;
+  requestId?: string;
+  attemptedEmail?: string;
+  attemptedPhone?: string;
+  at: string;
+  props?: Record<string, string | number | boolean | null>;
+}
+
+export const validateIssue: (value: unknown) => ValidationResult;
 export const MAX_BATCH_SIZE: number;
 
 export type ReplayNodeKind = 't' | 'i' | 'b' | 'f' | 'x' | 'm';

@@ -89,6 +89,32 @@ final class Client
         return $this->request('POST', '/v1/identify', $input);
     }
 
+    /**
+     * Reports why a request really failed. Send the same requestId the app reports and FT.Engage joins the
+     * two; when your reason disagrees with what the app told the person, the issue is marked misleading.
+     * Needs a userId, an installId or a requestId.
+     *
+     * @param array{kind: string, reason?: string, requestId?: string, userId?: string, installId?: string, httpStatus?: int, message?: string, issueId?: string, at?: \DateTimeInterface|string} $input
+     */
+    public function reportIssue(array $input): array
+    {
+        if (empty($input['userId']) && empty($input['installId']) && empty($input['requestId'])) {
+            throw new ConfigError('An issue needs a userId, an installId or a requestId.');
+        }
+        $kind = (string) ($input['kind'] ?? '');
+        $id = $input['issueId'] ?? (isset($input['requestId'])
+            ? Identity::issueIdFrom('request:' . $input['requestId'] . ':' . $kind)
+            : Identity::issueIdFrom(bin2hex(random_bytes(16))));
+        $body = ['issueId' => $id, 'kind' => $kind];
+        foreach (['reason', 'requestId', 'userId', 'installId', 'httpStatus', 'message'] as $field) {
+            if (isset($input[$field])) {
+                $body[$field] = $input[$field];
+            }
+        }
+        $body['at'] = self::iso($input['at'] ?? null);
+        return $this->request('POST', '/v1/issues', $body);
+    }
+
     public function setConsent(string $userId, string $channel, string $status): void
     {
         $this->request('PUT', '/v1/people/' . rawurlencode($userId) . '/consent/' . $channel, ['status' => $status]);

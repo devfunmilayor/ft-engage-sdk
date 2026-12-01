@@ -27,3 +27,11 @@ $identity = Identity::sign(getenv('ENGAGE_IDENTITY_SECRET'), 'user_1001', 24 * 3
 - Server errors and rate limits are retried twice with backoff. Other errors throw `FtEngage\ApiError` with `status` and `errorCode`.
 - A public key is refused with `FtEngage\ConfigError`.
 - `get($path, $query)` reads any route your key may read.
+
+## Report why a request failed
+
+```php
+$engage->reportIssue(['kind' => 'sign_in_failed', 'reason' => 'upstream_timeout', 'requestId' => $requestId, 'userId' => 'user_1001', 'httpStatus' => 504]);
+```
+
+Send the same request id your app reports. When your reason disagrees with what the app told the person, the issue is marked misleading. The issue id is made from the request id (`Identity::issueIdFrom`), so a retry is recorded once. See [issues](../../docs/issues.md).

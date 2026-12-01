@@ -30,6 +30,7 @@ class InAppMessage {
     InAppPosition? position,
     this.imageUrl,
     List<InAppPart>? parts,
+    this.direct = false,
   }) : _position = position,
        _parts = parts;
 
@@ -50,6 +51,10 @@ class InAppMessage {
 
   /// An https image to show, when the message has one.
   final String? imageUrl;
+
+  /// A reply to a problem this person just reported. Shown as soon as it
+  /// arrives instead of waiting for its trigger.
+  final bool direct;
 
   /// Where the message sits: as set in the console, or the middle for a
   /// modal and the top for a banner.
@@ -112,6 +117,7 @@ class InAppMessage {
                   ...InAppPart.values.where((p) => p.name == b),
               ]
             : null,
+        direct: j['direct'] == true,
       );
     } on Object {
       return null;
@@ -196,6 +202,18 @@ class InAppEngine {
       messagesKey,
       jsonEncode({'messages': jsonDecode(body!)['messages']}),
     );
+    _offerDirect();
+  }
+
+  void _offerDirect() {
+    if (_onScreen != null || _waiting || _due.isClosed) return;
+    final now = _clock.now();
+    final pick = _messages
+        .where((m) => m.direct && _allowed(m, now))
+        .firstOrNull;
+    if (pick == null) return;
+    _onScreen = pick.id;
+    _due.add(pick);
   }
 
   /// Call for every tracked event. Offers at most one matching message.

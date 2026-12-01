@@ -69,3 +69,14 @@ test('the current React Navigation route is the deepest focused one', async () =
   const views = f.sent.filter((s) => s.path === '/v1/events').flatMap((s) => s.body.events).filter((e: { name: string }) => e.name === 'screen.viewed');
   assert.equal(views[0].screen, 'TopUpAmount');
 });
+
+test('a React Native app reports an issue through the same engine, stored in AsyncStorage while offline', async () => {
+  const f = fakes();
+  const { engage, stop } = await bind({ publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', flushIntervalMs: null, fetch: f.fetch }, f.deps);
+  const ok = await engage.reportIssue('sign_in_failed', { code: 'wrong_credentials', screen: 'SignIn', attemptedEmail: 'ada@example.com' });
+  assert.equal(ok, true);
+  const issue = f.sent.find((s) => s.path === '/v1/issues')!.body;
+  assert.deepEqual([issue.kind, issue.code, issue.screen, issue.attemptedEmail], ['sign_in_failed', 'wrong_credentials', 'SignIn', 'ada@example.com']);
+  assert.equal(f.store.get('ft_engage.issues'), '[]');
+  stop();
+});

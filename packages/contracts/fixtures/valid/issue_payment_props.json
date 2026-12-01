@@ -1,0 +1,9 @@
+{
+  "issueId": "iss_0000000003",
+  "installId": "inst_00000001",
+  "kind": "payment_failed",
+  "code": "network",
+  "attemptedPhone": "+2348012345678",
+  "props": { "method": "bank", "retry_count": 2 },
+  "at": "2026-12-01T09:32:00Z"
+}

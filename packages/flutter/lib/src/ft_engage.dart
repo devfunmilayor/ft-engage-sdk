@@ -182,6 +182,35 @@ class FtEngage with WidgetsBindingObserver {
 
   Future<void> logout() => client.logout();
 
+  /// Reports a problem the person just hit, such as a failed sign in, and
+  /// fetches any reply at once so it can be shown in the app. See
+  /// [EngageClient.reportIssue].
+  Future<bool> reportIssue(
+    IssueKind kind, {
+    String? code,
+    String? message,
+    String? screen,
+    int? httpStatus,
+    String? requestId,
+    String? attemptedEmail,
+    String? attemptedPhone,
+    Map<String, Object?> props = const {},
+  }) async {
+    final delivered = await client.reportIssue(
+      kind,
+      code: code,
+      message: message,
+      screen: screen,
+      httpStatus: httpStatus,
+      requestId: requestId,
+      attemptedEmail: attemptedEmail,
+      attemptedPhone: attemptedPhone,
+      props: props,
+    );
+    if (delivered) await inApp?.refresh(force: true);
+    return delivered;
+  }
+
   Future<AttributionResult?> reportAttribution({
     String? referrer,
     String? appleToken,

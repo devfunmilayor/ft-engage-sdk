@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `reportIssue(kind, ...)` reports a problem the person just hit (a failed sign in, payment, verification or code) with the email or phone they typed and the request id. It is masked, has no place for a password, is kept across restarts if offline and is sent before events. `IssueKind` and `buildIssue` are exported.
+- In-app messages marked `direct` (replies to a reported issue) are offered as soon as they arrive.
+
 ## 0.15.0
 
 - In-app messages carry where they sit (`position`: top, center or bottom), an optional https image (`imageUrl`) and the order of their parts (`parts`: image, title, body, button), as set in the console's drag-and-drop editor. Unknown values fall back to the old layout.

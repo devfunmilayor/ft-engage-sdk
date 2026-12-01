@@ -1,4 +1,5 @@
 import { EngageApiError, EngageConfigError } from './errors.ts';
+import { issueIdFrom } from './identity.ts';
 
 export const SDK_VERSION = '0.14.2';
 
@@ -50,6 +51,38 @@ export interface IdentifyInput {
   phone?: string;
   traits?: Props;
   consent?: Partial<Record<Channel, ConsentStatus>>;
+}
+
+export type IssueKind =
+  | 'sign_in_failed'
+  | 'sign_up_failed'
+  | 'payment_failed'
+  | 'transfer_failed'
+  | 'kyc_failed'
+  | 'otp_failed'
+  | 'request_failed'
+  | 'app_error'
+  | 'custom';
+
+export interface IssueInput {
+  kind: IssueKind;
+  reason?: string;
+  requestId?: string;
+  userId?: string;
+  installId?: string;
+  httpStatus?: number;
+  message?: string;
+  issueId?: string;
+  at?: Date;
+}
+
+export interface IssueResult {
+  ok: boolean;
+  issue: string;
+  misleading?: boolean;
+  contacted?: Array<{ channel: 'push' | 'in_app' | 'email'; outcome: 'sent' | 'queued' | 'skipped' | 'failed'; detail: string }>;
+  spike?: boolean;
+  duplicate?: boolean;
 }
 
 export interface PortalSessionInput {
@@ -115,6 +148,20 @@ export class FtEngageServer {
 
   identify(input: IdentifyInput): Promise<Record<string, unknown>> {
     return this.request('POST', '/v1/identify', input) as Promise<Record<string, unknown>>;
+  }
+
+  /**
+   * Reports why a request really failed. Send the same `requestId` the app reports, and FT.Engage joins
+   * the two: when your `reason` disagrees with what the app told the person, the issue is marked misleading.
+   * Needs a `userId`, an `installId` or a `requestId`.
+   */
+  reportIssue(input: IssueInput): Promise<IssueResult> {
+    if (!input.userId && !input.installId && !input.requestId) {
+      throw new EngageConfigError('An issue needs a userId, an installId or a requestId.');
+    }
+    const { at, issueId, ...rest } = input;
+    const id = issueId ?? (input.requestId ? issueIdFrom(`request:${input.requestId}:${input.kind}`) : issueIdFrom(`${Date.now()}:${Math.random()}`));
+    return this.request('POST', '/v1/issues', { issueId: id, ...rest, at: (at ?? new Date()).toISOString() }) as Promise<IssueResult>;
   }
 
   async setConsent(userId: string, channel: Channel, status: ConsentStatus): Promise<void> {

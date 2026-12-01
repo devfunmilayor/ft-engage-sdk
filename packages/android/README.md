@@ -38,3 +38,11 @@ engage.track("transfer.sent", mapOf("method" to "bank"))
 Set `view.engageSensitive = true` on any view to keep it out of screen reading. Text is masked on the device: emails, amounts of money and runs of four or more digits.
 
 Build and test: `./gradlew :ftengage:testDebugUnitTest`.
+
+## Report issues
+
+```kotlin
+engage.reportIssue(IssueKind.SIGN_IN_FAILED, code = "wrong_credentials", httpStatus = 401, requestId = requestId, attemptedEmail = emailField.text.toString())
+```
+
+Records a problem the person just hit with the current screen, and when they are known in your project reaches them within a minute. Never pass a password. Errors shown on sign in, payment and verification screens become issues on their own. See [issues](../../docs/issues.md).

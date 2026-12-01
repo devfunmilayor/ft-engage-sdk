@@ -179,4 +179,31 @@ void main() {
       expect(heard, ['app.opened']);
     },
   );
+
+  test(
+    'a reply to a reported issue is offered as soon as it arrives, once',
+    () async {
+      body = jsonEncode({
+        'messages': [
+          {
+            ...message('issue-1', event: 'screen.viewed', maxShows: 1),
+            'direct': true,
+          },
+          message('m1'),
+        ],
+      });
+      final seen = <InAppMessage>[];
+      final sub = engine.due.listen(seen.add);
+      await engine.refresh(force: true);
+      await Future<void>.delayed(Duration.zero);
+      expect(seen.map((m) => m.id), ['issue-1']);
+      expect(seen.single.direct, isTrue);
+      await engine.shown(seen.single);
+      await engine.dismissed(seen.single);
+      await engine.refresh(force: true);
+      await Future<void>.delayed(Duration.zero);
+      expect(seen, hasLength(1));
+      await sub.cancel();
+    },
+  );
 }

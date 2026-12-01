@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/issue.schema.json",
+  "title": "Issue",
+  "description": "A problem a person ran into, such as a sign in that failed. Sent by an app with a public key or by a server with a secret key. Never carries a password or a field value.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "issueId",
+    "kind",
+    "at"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "installId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "installId"
+      ]
+    },
+    {
+      "properties": {
+        "userId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "userId"
+      ]
+    },
+    {
+      "properties": {
+        "requestId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "requestId"
+      ]
+    }
+  ],
+  "properties": {
+    "issueId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,64}$"
+    },
+    "installId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,64}$"
+    },
+    "userId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:@+-]{1,128}$"
+    },
+    "kind": {
+      "enum": [
+        "sign_in_failed",
+        "sign_up_failed",
+        "payment_failed",
+        "transfer_failed",
+        "kyc_failed",
+        "otp_failed",
+        "request_failed",
+        "app_error",
+        "custom"
+      ]
+    },
+    "code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+    },
+    "reason": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "screen": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "httpStatus": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 599
+    },
+    "requestId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "attemptedEmail": {
+      "type": "string",
+      "maxLength": 320,
+      "pattern": "^[^@\\s]{1,64}@[^@\\s]{1,255}$"
+    },
+    "attemptedPhone": {
+      "type": "string",
+      "pattern": "^\\+[1-9][0-9]{6,14}$"
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "props": {
+      "type": "object",
+      "maxProperties": 20,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]{0,39}$",
+        "not": {
+          "pattern": "(^|_)(amount|amounts|fee|fees|rate|rates|price|prices|balance|balances|revenue|volume|usd|total|cost|salary|pin|pins|password|passwords|passcode|passcodes|pwd|secret|secrets|token|tokens|otp|cvv|cvc|csc|card|cards|ssn|bvn|nin|iban|account|accounts|routing|security|credential|credentials|mnemonic|seed|passport)($|_)"
+        }
+      },
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean",
+          "null"
+        ],
+        "maxLength": 200
+      }
+    }
+  }
+}
