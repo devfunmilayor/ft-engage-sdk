@@ -176,3 +176,30 @@ test('the plain SHA-256 used where WebCrypto is missing matches the platform one
     assert.equal(sha256Plain(new TextEncoder().encode(text)), createHash('sha256').update(text).digest('hex'));
   }
 });
+
+import { HELP_INSTRUCTIONS, cleanAnswer, explainError } from '../src/edge_ai.ts';
+
+test('the help agent asks the device model with masked text and falls back to the prepared help', async () => {
+  const names = new TextModel(json('person-name.json'));
+  const errors = new TextModel(json('error-meaning.json'));
+  const models = { errors, screens: null, names, struggle: null, help: { wrong_credentials: { title: 'Forgot your PIN?', body: 'Tap Forgot PIN to reset it.' } } as any };
+  const asked: string[] = [];
+  const model = {
+    answer: async (instructions: string, prompt: string) => {
+      asked.push(instructions, prompt);
+      return '  Your PIN was not accepted.   Tap Forgot PIN to set a new one. ';
+    },
+  };
+  const written = await explainError('Hi Chiamaka, your PIN no correct', models, model);
+  assert.deepEqual(written, { code: 'wrong_credentials', title: 'Forgot your PIN?', answer: 'Your PIN was not accepted. Tap Forgot PIN to set a new one.', source: 'device_model' });
+  assert.equal(asked[0], HELP_INSTRUCTIONS);
+  assert.ok(!asked[1]!.includes('Chiamaka'));
+  assert.ok(asked[1]!.includes('Guidance: Forgot your PIN?. Tap Forgot PIN to reset it.'));
+  const leaky = await explainError('Your PIN no correct', models, { answer: async () => 'Your PIN 1234 is wrong' });
+  assert.equal(leaky.source, 'prepared', 'an answer with numbers in it is never shown');
+  const slow = await explainError('Your PIN no correct', models, { answer: () => new Promise((r) => setTimeout(() => r('late'), 200)) }, 20);
+  assert.equal(slow.answer, 'Tap Forgot PIN to reset it.');
+  const none = await explainError('Something went wrong', null, null);
+  assert.deepEqual([none.code, none.source], ['unknown', 'prepared']);
+  assert.equal(cleanAnswer('a'.repeat(400))!.length <= 320, true);
+});

@@ -78,3 +78,19 @@ Only labels and scores are added. No text is ever sent because of Edge AI.
 body } } }`, or 403 when the project turned Edge AI off, in which case the SDK deletes every model it kept.
 `GET /v1/models/{name}/{version}` returns the model file. The SDK checks each file's SHA-256 against the manifest,
 never uses a file that fails, keeps files on the device and works offline from them. About 23 KB gzipped per model.
+
+## Help agent
+
+`explain(message)` turns an error into plain words on the device. The message is masked (`redactText`, then names),
+its meaning is read with `error-meaning`, and the help for that meaning is looked up. When the device has a language
+model, it is given `instructions` and the prompt `Error: {masked}\nMeaning: {code words}\nGuidance: {title}. {body}`,
+exactly as in `fixtures/edge_ai/help_agent.json`. Its answer has its whitespace collapsed, is refused if it holds a
+run of four or more digits, and is cut to 320 characters. A missing, refused, failed or late answer (8 seconds)
+falls back to the prepared help. Nothing is sent anywhere.
+
+| Platform | Device model |
+|---|---|
+| Web | Chrome's built-in Prompt API, when the model is already downloaded |
+| iOS | Apple Foundation Models (Apple Intelligence, iOS 26 and later) |
+| Android | Gemini Nano through ML Kit's Prompt API, when the app adds `com.google.mlkit:genai-prompt` |
+| Flutter, React Native | Any `OnDeviceModel` the app passes; otherwise the prepared help |

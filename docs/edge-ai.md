@@ -30,3 +30,11 @@ Measured on text the models never saw in training: error meaning 99%, screen kin
 names 81% of words (names are only masked when two appear together or after a greeting, so an occasional miss
 leaves a single word). Every platform gives exactly the same labels; the shared test cases are in
 `packages/contracts/fixtures/edge_ai`.
+
+## Explain an error in plain words
+
+`explain(message)` returns a title and a short answer for an error the person sees, for your own help button or
+chat. Where the device has its own language model (Chrome's built-in model, Apple Intelligence on iOS 26, Gemini
+Nano on Android when your app adds `com.google.mlkit:genai-prompt`), it writes the answer in the language of the
+error, guided only by your help text. Otherwise the prepared help is returned. The text never leaves the device,
+and an answer containing numbers is never shown.

@@ -192,6 +192,14 @@ class FtEngage(
         return ai
     }
 
+    /**
+     * Explains an error the person sees, in plain words. Uses Gemini Nano where the device and your app have it, or the
+     * model you pass, and the project's prepared help otherwise. Nothing leaves the device. Blocks; call off the main
+     * thread.
+     */
+    fun explain(message: String, model: OnDeviceModel? = GeminiNano.available()): Explanation =
+        explainError(redactText(message, 200) ?: message, ai, model)
+
     private fun checkStruggle(here: Boolean) {
         val model = ai?.struggle ?: return
         val session = sid ?: return

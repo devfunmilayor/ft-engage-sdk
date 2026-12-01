@@ -5,8 +5,8 @@ import { newEventId, newInstallId, newSessionId } from './ids.ts';
 import { buildIssue } from './issues.ts';
 import type { IssueDetails, IssueKind } from './issues.ts';
 import { InAppEngine } from './in_app.ts';
-import { StruggleTracker, loadModels, maskNames } from './edge_ai.ts';
-import type { EdgeModels } from './edge_ai.ts';
+import { StruggleTracker, browserModel, explainError, loadModels, maskNames } from './edge_ai.ts';
+import type { EdgeModels, Explanation, OnDeviceModel } from './edge_ai.ts';
 import { FrameUploader, MASKING_VERSION, ReplayChunks, browserUnmetered, frameDefaults, hashDistance, newFrameId } from './frames.ts';
 import type { CapturedFrame, FrameConfig, FrameReason } from './frames.ts';
 import { readLink } from './links.ts';
@@ -48,6 +48,8 @@ export interface EngageConfig {
    * person is struggling, and mask names. Only labels and scores are sent, never text. Off until set.
    */
   ai?: boolean;
+  /** The language model `explain` uses. The browser's built-in one by default; null to always use the prepared help. */
+  helpModel?: OnDeviceModel | null;
 }
 
 export type ContentChange = { kind: 'none' } | { kind: 'changed' } | { kind: 'error'; message: string };
@@ -495,6 +497,15 @@ export class FtEngage {
       remove: (k) => this.storage.remove(k),
     }).catch(() => null);
     return this.ai;
+  }
+
+  /**
+   * Explains an error the person sees, in plain words. Uses the device's own language model when there is one
+   * (Chrome's built-in model on the web) and the project's prepared help otherwise. Nothing leaves the device.
+   */
+  explain(message: string): Promise<Explanation> {
+    const model = this.config.helpModel === undefined ? browserModel() : this.config.helpModel;
+    return explainError(redactText(message, 200) ?? message, this.ai, model);
   }
 
   private checkStruggle(here: boolean) {

@@ -490,3 +490,96 @@ class FunctionModelSource implements ModelSource {
   @override
   Future<void> delete(String key) => _delete(key);
 }
+
+/// What the on-device help agent is told. The same words on every platform.
+const helpInstructions =
+    'You help people using a mobile or web app. A screen just showed them an error. In at most two short sentences, in the same language as the error, say what it most likely means and what to do next. Use only the guidance given. Never ask for, repeat or mention passwords, PINs, one-time codes, card numbers or account numbers. If you are unsure, suggest contacting support.';
+
+const codeWords = {
+  'wrong_credentials': 'the details typed were not accepted',
+  'network': 'the device is offline or the network is weak',
+  'timeout': 'the request took too long',
+  'server': 'the app had a problem on its side',
+  'insufficient_funds': 'there is not enough money for this',
+  'validation': 'a field needs fixing',
+  'blocked': 'it was blocked, declined or locked',
+  'expired': 'a code, link or session expired',
+  'unknown': 'not clear',
+};
+
+String helpPrompt(String message, String code, HelpText help) =>
+    'Error: $message\nMeaning: ${codeWords[code] ?? codeWords['unknown']}\nGuidance: ${help.title}. ${help.body}';
+
+final _spaces = RegExp(r'\s+');
+final _numbers = RegExp(r'\d[\d\s-]{3,}\d|\d{4,}');
+final _tailWord = RegExp(r'\s+\S*$');
+
+/// Keeps a model's answer short and plain, or null when it cannot be shown.
+String? cleanAnswer(String? text) {
+  final t = (text ?? '').replaceAll(_spaces, ' ').trim();
+  if (t.isEmpty || _numbers.hasMatch(t)) return null;
+  if (t.length <= 320) return t;
+  return '${t.substring(0, 317).replaceFirst(_tailWord, '')}...';
+}
+
+/// A language model that runs on the device.
+abstract interface class OnDeviceModel {
+  Future<String?> answer(String instructions, String prompt);
+}
+
+class Explanation {
+  const Explanation({
+    required this.code,
+    required this.title,
+    required this.answer,
+    required this.source,
+  });
+
+  final String code;
+  final String title;
+  final String answer;
+
+  /// `device_model` when the device's own language model wrote the answer,
+  /// `prepared` for the project's help text.
+  final String source;
+}
+
+/// Explains an error in plain words: the device's language model when it has
+/// one, the prepared help otherwise.
+Future<Explanation> explainError(
+  String message,
+  EdgeModels? models,
+  OnDeviceModel? model, {
+  Duration timeout = const Duration(seconds: 8),
+}) async {
+  final names = models?.names;
+  final masked = names == null ? message : maskNames(names, message);
+  final code = models?.errors?.predict(message).label ?? 'unknown';
+  final help =
+      models?.help[code] ?? defaultHelp[code] ?? defaultHelp['unknown']!;
+  final prepared = Explanation(
+    code: code,
+    title: help.title,
+    answer: help.body,
+    source: 'prepared',
+  );
+  if (model == null) return prepared;
+  try {
+    final written = cleanAnswer(
+      await model
+          .answer(helpInstructions, helpPrompt(masked, code, help))
+          .then<String?>((v) => v)
+          .timeout(timeout, onTimeout: () => null),
+    );
+    return written == null
+        ? prepared
+        : Explanation(
+            code: code,
+            title: help.title,
+            answer: written,
+            source: 'device_model',
+          );
+  } on Object {
+    return prepared;
+  }
+}

@@ -76,6 +76,7 @@ _Source _serving({bool breakNames = false}) {
 }
 
 void main() {
+  helpAgentTests();
   test('features match the shared vectors exactly', () {
     final fixture = _json('features.json');
     final size = fixture['buckets']! as int;
@@ -226,6 +227,91 @@ void main() {
       expect(struggle.single['ai_code'], 'wrong_credentials');
       expect(struggle.single['score'] as double, greaterThanOrEqualTo(0.7));
       expect(helped, ['Trouble signing in?']);
+    },
+  );
+}
+
+class _Model implements OnDeviceModel {
+  _Model(this.reply);
+
+  final Future<String?> Function() reply;
+  final List<String> asked = [];
+
+  @override
+  Future<String?> answer(String instructions, String prompt) {
+    asked.addAll([instructions, prompt]);
+    return reply();
+  }
+}
+
+void helpAgentTests() {
+  test(
+    'the help agent builds the shared prompt and keeps only clean answers',
+    () {
+      final fixture = _json('help_agent.json');
+      expect(helpInstructions, fixture['instructions']);
+      expect(codeWords, fixture['codeWords']);
+      for (final raw in fixture['prompts']! as List) {
+        final c = raw as Map<String, Object?>;
+        final h = c['help']! as Map<String, Object?>;
+        expect(
+          helpPrompt(c['message']! as String, c['code']! as String, (
+            title: h['title']! as String,
+            body: h['body']! as String,
+          )),
+          c['prompt'],
+        );
+      }
+      for (final raw in fixture['answers']! as List) {
+        final c = raw as Map<String, Object?>;
+        expect(cleanAnswer(c['text'] as String?), c['clean']);
+      }
+    },
+  );
+
+  test(
+    'the help agent asks with masked text and falls back to the prepared help',
+    () async {
+      final models = EdgeModels(
+        errors: TextModel(_json('error-meaning.json')),
+        names: TextModel(_json('person-name.json')),
+        help: {
+          ...defaultHelp,
+          'wrong_credentials': (
+            title: 'Forgot your PIN?',
+            body: 'Tap Forgot PIN to reset it.',
+          ),
+        },
+      );
+      final model = _Model(
+        () async => ' Your PIN was not accepted.  Tap Forgot PIN. ',
+      );
+      final written = await explainError(
+        'Hi Chiamaka, your PIN no correct',
+        models,
+        model,
+      );
+      expect(written.source, 'device_model');
+      expect(written.answer, 'Your PIN was not accepted. Tap Forgot PIN.');
+      expect(written.code, 'wrong_credentials');
+      expect(model.asked[1], isNot(contains('Chiamaka')));
+      final leaky = await explainError(
+        'Your PIN no correct',
+        models,
+        _Model(() async => 'Your PIN 1234 is wrong'),
+      );
+      expect(leaky.source, 'prepared');
+      final slow = await explainError(
+        'Your PIN no correct',
+        models,
+        _Model(
+          () => Future.delayed(const Duration(milliseconds: 200), () => 'late'),
+        ),
+        timeout: const Duration(milliseconds: 20),
+      );
+      expect(slow.answer, 'Tap Forgot PIN to reset it.');
+      final none = await explainError('Something went wrong', null, null);
+      expect([none.code, none.source], ['unknown', 'prepared']);
     },
   );
 }

@@ -324,3 +324,71 @@ public func loadModels(
     }
     return models
 }
+
+/// What the on-device help agent is told. The same words on every platform.
+public let helpInstructions = "You help people using a mobile or web app. A screen just showed them an error. In at most two short sentences, in the same language as the error, say what it most likely means and what to do next. Use only the guidance given. Never ask for, repeat or mention passwords, PINs, one-time codes, card numbers or account numbers. If you are unsure, suggest contacting support."
+
+public let codeWords: [String: String] = [
+    "wrong_credentials": "the details typed were not accepted",
+    "network": "the device is offline or the network is weak",
+    "timeout": "the request took too long",
+    "server": "the app had a problem on its side",
+    "insufficient_funds": "there is not enough money for this",
+    "validation": "a field needs fixing",
+    "blocked": "it was blocked, declined or locked",
+    "expired": "a code, link or session expired",
+    "unknown": "not clear",
+]
+
+public func helpPrompt(_ message: String, _ code: String, _ help: HelpText) -> String {
+    "Error: \(message)\nMeaning: \(codeWords[code] ?? codeWords["unknown"]!)\nGuidance: \(help.title). \(help.body)"
+}
+
+private let numbersPattern = try! NSRegularExpression(pattern: "\\d[\\d\\s-]{3,}\\d|\\d{4,}")
+private let tailWordPattern = try! NSRegularExpression(pattern: "\\s+\\S*$")
+
+/// Keeps a model's answer short and plain, or nil when it cannot be shown.
+public func cleanAnswer(_ text: String?) -> String? {
+    let t = (text ?? "").components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+    let ns = t as NSString
+    if t.isEmpty || numbersPattern.firstMatch(in: t, range: NSRange(location: 0, length: ns.length)) != nil { return nil }
+    if ns.length <= 320 { return t }
+    let head = ns.substring(to: 317)
+    let cut = tailWordPattern.stringByReplacingMatches(in: head, range: NSRange(location: 0, length: (head as NSString).length), withTemplate: "")
+    return cut + "..."
+}
+
+/// A language model that runs on the device.
+public protocol OnDeviceModel: Sendable {
+    func answer(instructions: String, prompt: String) async throws -> String?
+}
+
+public struct Explanation: Sendable, Equatable {
+    public let code: String
+    public let title: String
+    public let answer: String
+    /// `device_model` when the device's own language model wrote the answer, `prepared` for the project's help text.
+    public let source: String
+}
+
+/// Explains an error in plain words: the device's language model when it has one, the prepared help otherwise.
+public func explainError(_ message: String, models: EdgeModels?, model: OnDeviceModel?, timeout: TimeInterval = 8) async -> Explanation {
+    let masked = models?.names.map { maskNames($0, message) } ?? message
+    let code = models?.errors?.predict(message).label ?? "unknown"
+    let help = models?.help[code] ?? defaultHelp[code] ?? defaultHelp["unknown"]!
+    let prepared = Explanation(code: code, title: help.title, answer: help.body, source: "prepared")
+    guard let model else { return prepared }
+    let prompt = helpPrompt(masked, code, help)
+    let written: String? = await withTaskGroup(of: String?.self) { group in
+        group.addTask { (try? await model.answer(instructions: helpInstructions, prompt: prompt)) ?? nil }
+        group.addTask {
+            try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            return nil
+        }
+        let first = await group.next() ?? nil
+        group.cancelAll()
+        return first
+    }
+    guard let clean = cleanAnswer(written) else { return prepared }
+    return Explanation(code: code, title: help.title, answer: clean, source: "device_model")
+}

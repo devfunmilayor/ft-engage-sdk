@@ -314,3 +314,54 @@ fun loadModels(manifest: () -> Pair<Int, String>, model: (String, Int) -> String
     }
     return models.copy(help = help)
 }
+
+/** What the on-device help agent is told. The same words on every platform. */
+const val HELP_INSTRUCTIONS = "You help people using a mobile or web app. A screen just showed them an error. In at most two short sentences, in the same language as the error, say what it most likely means and what to do next. Use only the guidance given. Never ask for, repeat or mention passwords, PINs, one-time codes, card numbers or account numbers. If you are unsure, suggest contacting support."
+
+val CODE_WORDS: Map<String, String> = mapOf(
+    "wrong_credentials" to "the details typed were not accepted",
+    "network" to "the device is offline or the network is weak",
+    "timeout" to "the request took too long",
+    "server" to "the app had a problem on its side",
+    "insufficient_funds" to "there is not enough money for this",
+    "validation" to "a field needs fixing",
+    "blocked" to "it was blocked, declined or locked",
+    "expired" to "a code, link or session expired",
+    "unknown" to "not clear",
+)
+
+fun helpPrompt(message: String, code: String, help: HelpText): String =
+    "Error: $message\nMeaning: ${CODE_WORDS[code] ?: CODE_WORDS.getValue("unknown")}\nGuidance: ${help.title}. ${help.body}"
+
+private val SPACES = Regex("\\s+")
+private val NUMBERS = Regex("\\d[\\d\\s-]{3,}\\d|\\d{4,}")
+private val TAIL_WORD = Regex("\\s+\\S*$")
+
+/** Keeps a model's answer short and plain, or null when it cannot be shown. */
+fun cleanAnswer(text: String?): String? {
+    val t = (text ?: "").replace(SPACES, " ").trim()
+    if (t.isEmpty() || NUMBERS.containsMatchIn(t)) return null
+    return if (t.length <= 320) t else t.substring(0, 317).replace(TAIL_WORD, "") + "..."
+}
+
+/** A language model that runs on the device. Called off the main thread. */
+fun interface OnDeviceModel {
+    fun answer(instructions: String, prompt: String): String?
+}
+
+/** `source` is `device_model` when the device's own language model wrote the answer, `prepared` for the project's help text. */
+data class Explanation(val code: String, val title: String, val answer: String, val source: String)
+
+private val helpThreads = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r, "ft-engage-help").apply { isDaemon = true } }
+
+/** Explains an error in plain words: the device's language model when it has one, the prepared help otherwise. Blocks. */
+fun explainError(message: String, models: EdgeModels?, model: OnDeviceModel?, timeoutMs: Long = 8_000): Explanation {
+    val masked = models?.names?.let { maskNames(it, message) } ?: message
+    val code = models?.errors?.predict(message)?.label ?: "unknown"
+    val help = models?.help?.get(code) ?: DEFAULT_HELP[code] ?: DEFAULT_HELP.getValue("unknown")
+    val prepared = Explanation(code, help.title, help.body, "prepared")
+    if (model == null) return prepared
+    val pending = helpThreads.submit<String?> { model.answer(HELP_INSTRUCTIONS, helpPrompt(masked, code, help)) }
+    val written = runCatching { pending.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrElse { pending.cancel(true); null }
+    return cleanAnswer(written)?.let { Explanation(code, help.title, it, "device_model") } ?: prepared
+}

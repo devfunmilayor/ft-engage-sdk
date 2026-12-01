@@ -183,6 +183,12 @@ public actor FtEngage {
         return ai
     }
 
+    /// Explains an error the person sees, in plain words. Uses Apple's on-device model where the device has Apple
+    /// Intelligence, or the model you pass, and the project's prepared help otherwise. Nothing leaves the device.
+    public func explain(_ message: String, model: OnDeviceModel? = AppleModel.available) async -> Explanation {
+        await explainError(redactText(message, max: 200) ?? message, models: ai, model: model)
+    }
+
     private func checkStruggle(here: Bool) {
         guard let model = ai?.struggle, screenName != nil, let sid else { return }
         let score = model.score(struggle.input(at: now().timeIntervalSince1970))

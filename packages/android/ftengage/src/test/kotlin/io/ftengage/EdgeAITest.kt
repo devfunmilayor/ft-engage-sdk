@@ -129,3 +129,40 @@ class EdgeAITest {
         assertEquals(listOf("Trouble signing in?"), shown)
     }
 }
+
+class HelpAgentTest {
+    @Test fun sharedPromptAndAnswerRules() {
+        val fixture = json("help_agent.json")
+        assertEquals(fixture.getString("instructions"), HELP_INSTRUCTIONS)
+        val words = fixture.getJSONObject("codeWords")
+        assertEquals(words.keys().asSequence().associateWith { words.getString(it) }, CODE_WORDS)
+        val prompts = fixture.getJSONArray("prompts")
+        for (i in 0 until prompts.length()) {
+            val c = prompts.getJSONObject(i)
+            val h = c.getJSONObject("help")
+            assertEquals(c.getString("prompt"), helpPrompt(c.getString("message"), c.getString("code"), HelpText(h.getString("title"), h.getString("body"))))
+        }
+        val answers = fixture.getJSONArray("answers")
+        for (i in 0 until answers.length()) {
+            val c = answers.getJSONObject(i)
+            assertEquals(c.getString("text"), if (c.isNull("clean")) null else c.getString("clean"), cleanAnswer(c.getString("text")))
+        }
+    }
+
+    @Test fun asksWithMaskedTextAndFallsBack() {
+        val models = EdgeModels(
+            errors = TextModel(json("error-meaning.json")),
+            names = TextModel(json("person-name.json")),
+            help = DEFAULT_HELP + ("wrong_credentials" to HelpText("Forgot your PIN?", "Tap Forgot PIN to reset it.")),
+        )
+        val asked = mutableListOf<String>()
+        val written = explainError("Hi Chiamaka, your PIN no correct", models, OnDeviceModel { i, p -> asked += i; asked += p; " Your PIN was not accepted.  Tap Forgot PIN. " })
+        assertEquals(Explanation("wrong_credentials", "Forgot your PIN?", "Your PIN was not accepted. Tap Forgot PIN.", "device_model"), written)
+        assertFalse(asked[1].contains("Chiamaka"))
+        assertEquals("prepared", explainError("Your PIN no correct", models, OnDeviceModel { _, _ -> "Your PIN 1234 is wrong" }).source)
+        val slow = explainError("Your PIN no correct", models, OnDeviceModel { _, _ -> Thread.sleep(2_000); "late" }, timeoutMs = 50)
+        assertEquals("Tap Forgot PIN to reset it.", slow.answer)
+        assertEquals(listOf("unknown", "prepared"), explainError("Something went wrong", null, null).let { listOf(it.code, it.source) })
+        assertNull("no ML Kit library in tests, so no device model", GeminiNano.available())
+    }
+}

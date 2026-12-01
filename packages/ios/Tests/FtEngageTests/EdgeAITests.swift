@@ -125,3 +125,63 @@ final class Shown: @unchecked Sendable {
     func add(_ t: String) { lock.withLock { items.append(t) } }
     var titles: [String] { lock.withLock { items } }
 }
+
+struct ScriptedModel: OnDeviceModel {
+    let reply: @Sendable () async throws -> String?
+    let asked: Asked
+    func answer(instructions: String, prompt: String) async throws -> String? {
+        asked.add(instructions)
+        asked.add(prompt)
+        return try await reply()
+    }
+}
+
+final class Asked: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [String] = []
+    func add(_ s: String) { lock.withLock { items.append(s) } }
+    var all: [String] { lock.withLock { items } }
+}
+
+final class HelpAgentTests: XCTestCase {
+    func testSharedPromptAndAnswerRules() {
+        let fixture = json("help_agent.json")
+        XCTAssertEqual(helpInstructions, fixture["instructions"] as? String)
+        XCTAssertEqual(codeWords, fixture["codeWords"] as? [String: String])
+        for case let c as [String: Any] in fixture["prompts"] as! [Any] {
+            let h = c["help"] as! [String: String]
+            XCTAssertEqual(helpPrompt(c["message"] as! String, c["code"] as! String, HelpText(title: h["title"]!, body: h["body"]!)), c["prompt"] as? String)
+        }
+        for case let c as [String: Any] in fixture["answers"] as! [Any] {
+            XCTAssertEqual(cleanAnswer(c["text"] as? String), c["clean"] as? String, c["text"] as! String)
+        }
+    }
+
+    func testAsksWithMaskedTextAndFallsBack() async throws {
+        var models = EdgeModels()
+        models.errors = try TextModel(json: json("error-meaning.json"))
+        models.names = try TextModel(json: json("person-name.json"))
+        models.help["wrong_credentials"] = HelpText(title: "Forgot your PIN?", body: "Tap Forgot PIN to reset it.")
+        let asked = Asked()
+        let written = await explainError("Hi Chiamaka, your PIN no correct", models: models, model: ScriptedModel(reply: { " Your PIN was not accepted.  Tap Forgot PIN. " }, asked: asked))
+        XCTAssertEqual(written, Explanation(code: "wrong_credentials", title: "Forgot your PIN?", answer: "Your PIN was not accepted. Tap Forgot PIN.", source: "device_model"))
+        XCTAssertFalse(asked.all[1].contains("Chiamaka"))
+        let leaky = await explainError("Your PIN no correct", models: models, model: ScriptedModel(reply: { "Your PIN 1234 is wrong" }, asked: Asked()))
+        XCTAssertEqual(leaky.source, "prepared")
+        let slow = await explainError("Your PIN no correct", models: models, model: ScriptedModel(reply: { try await Task.sleep(nanoseconds: 2_000_000_000); return "late" }, asked: Asked()), timeout: 0.05)
+        XCTAssertEqual(slow.answer, "Tap Forgot PIN to reset it.")
+        let none = await explainError("Something went wrong", models: nil, model: nil)
+        XCTAssertEqual([none.code, none.source], ["unknown", "prepared"])
+    }
+}
+
+final class AppleModelLiveTests: XCTestCase {
+    func testAppleModelAnswersWhenTheDeviceHasIt() async throws {
+        guard let model = AppleModel.available else { throw XCTSkip("no on-device model here") }
+        var models = EdgeModels()
+        models.errors = try TextModel(json: json("error-meaning.json"))
+        let written = await explainError("Your password no correct", models: models, model: model, timeout: 60)
+        print("APPLE MODEL:", written.source, written.answer)
+        XCTAssertEqual(written.code, "wrong_credentials")
+    }
+}

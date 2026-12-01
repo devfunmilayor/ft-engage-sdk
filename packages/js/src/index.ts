@@ -14,5 +14,5 @@ export type { InAppLayout, InAppMessage, InAppPart, InAppPosition } from './in_a
 export type { IssueDetails, IssueKind } from './issues.ts';
 export { MemoryStorage, browserStorage } from './storage.ts';
 export type { KeyValueStorage } from './storage.ts';
-export { DEFAULT_HELP, FLOW_KINDS, StruggleModel, StruggleTracker, TextModel, buckets, features, loadModels, maskNames, normalise } from './edge_ai.ts';
-export type { EdgeModels, HelpText, ModelSource, Prediction, StruggleInput } from './edge_ai.ts';
+export { CODE_WORDS, DEFAULT_HELP, FLOW_KINDS, HELP_INSTRUCTIONS, browserModel, cleanAnswer, explainError, helpPrompt, StruggleModel, StruggleTracker, TextModel, buckets, features, loadModels, maskNames, normalise } from './edge_ai.ts';
+export type { EdgeModels, Explanation, HelpText, OnDeviceModel, ModelSource, Prediction, StruggleInput } from './edge_ai.ts';

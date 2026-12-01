@@ -371,3 +371,85 @@ export const loadModels = async (source: ModelSource): Promise<EdgeModels | null
     help: { ...DEFAULT_HELP, ...(manifest!.help ?? {}) },
   };
 };
+
+/** What the on-device help agent is told. The same words on every platform. */
+export const HELP_INSTRUCTIONS =
+  'You help people using a mobile or web app. A screen just showed them an error. In at most two short sentences, in the same language as the error, say what it most likely means and what to do next. Use only the guidance given. Never ask for, repeat or mention passwords, PINs, one-time codes, card numbers or account numbers. If you are unsure, suggest contacting support.';
+
+export const CODE_WORDS: Record<string, string> = {
+  wrong_credentials: 'the details typed were not accepted',
+  network: 'the device is offline or the network is weak',
+  timeout: 'the request took too long',
+  server: 'the app had a problem on its side',
+  insufficient_funds: 'there is not enough money for this',
+  validation: 'a field needs fixing',
+  blocked: 'it was blocked, declined or locked',
+  expired: 'a code, link or session expired',
+  unknown: 'not clear',
+};
+
+export const helpPrompt = (message: string, code: string, help: HelpText): string =>
+  `Error: ${message}\nMeaning: ${CODE_WORDS[code] ?? CODE_WORDS.unknown}\nGuidance: ${help.title}. ${help.body}`;
+
+/** Keeps a model's answer short and plain, or null when it cannot be shown. */
+export const cleanAnswer = (text: string | null | undefined): string | null => {
+  const t = (text ?? '').replace(/\s+/g, ' ').trim();
+  if (t === '' || /\d[\d\s-]{3,}\d|\d{4,}/.test(t)) return null;
+  return t.length <= 320 ? t : `${t.slice(0, 317).replace(/\s+\S*$/, '')}...`;
+};
+
+/** A language model that runs on the device. */
+export interface OnDeviceModel {
+  answer(instructions: string, prompt: string): Promise<string | null>;
+}
+
+interface BrowserLanguageModel {
+  availability(): Promise<string>;
+  create(options: { initialPrompts: Array<{ role: string; content: string }> }): Promise<{ prompt(text: string): Promise<string>; destroy?(): void }>;
+}
+
+/** The browser's built-in model (Chrome's Prompt API) when it is already downloaded, or null. */
+export const browserModel = (): OnDeviceModel | null => {
+  const lm = (globalThis as { LanguageModel?: BrowserLanguageModel }).LanguageModel;
+  if (!lm) return null;
+  return {
+    async answer(instructions, prompt) {
+      if ((await lm.availability()) !== 'available') return null;
+      const session = await lm.create({ initialPrompts: [{ role: 'system', content: instructions }] });
+      try {
+        return await session.prompt(prompt);
+      } finally {
+        session.destroy?.();
+      }
+    },
+  };
+};
+
+export interface Explanation {
+  code: string;
+  title: string;
+  answer: string;
+  /** `device_model` when the device's own language model wrote the answer, `prepared` for the project's help text. */
+  source: 'device_model' | 'prepared';
+}
+
+/** Explains an error in plain words: the device's language model when it has one, the prepared help otherwise. */
+export const explainError = async (
+  message: string,
+  models: EdgeModels | null,
+  model: OnDeviceModel | null,
+  timeoutMs = 8000,
+): Promise<Explanation> => {
+  const masked = models?.names ? maskNames(models.names, message) : message;
+  const code = models?.errors?.predict(message).label ?? 'unknown';
+  const help = models?.help[code] ?? DEFAULT_HELP[code] ?? DEFAULT_HELP.unknown!;
+  const prepared: Explanation = { code, title: help.title, answer: help.body, source: 'prepared' };
+  if (!model) return prepared;
+  try {
+    const timer = new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs));
+    const written = cleanAnswer(await Promise.race([model.answer(HELP_INSTRUCTIONS, helpPrompt(masked, code, help)), timer]));
+    return written ? { code, title: help.title, answer: written, source: 'device_model' } : prepared;
+  } catch {
+    return prepared;
+  }
+};

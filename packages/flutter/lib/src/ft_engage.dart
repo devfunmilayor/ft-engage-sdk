@@ -189,6 +189,17 @@ class FtEngage with WidgetsBindingObserver {
 
   void screen(String name) => insights?.screenViewed(name);
 
+  /// Explains an error the person sees, in plain words. Pass [model] to use
+  /// a language model on the device (for example one your app already
+  /// runs); otherwise the project's prepared help is used. Nothing leaves the
+  /// device.
+  Future<Explanation> explain(String message, {OnDeviceModel? model}) =>
+      explainError(
+        redactText(message, max: 200) ?? message,
+        insights?.ai,
+        model,
+      );
+
   Future<void> identify(
     String userId, {
     String? userHash,
