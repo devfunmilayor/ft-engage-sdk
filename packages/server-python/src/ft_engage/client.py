@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, Iterable, Optional, Tuple
 from .errors import EngageApiError, EngageConfigError
 from .identity import issue_id_from
 
-SDK_VERSION = "0.19.0"
+SDK_VERSION = "0.20.0"
 BATCH = 50
 
 Transport = Callable[[str, str, Dict[str, str], Optional[bytes], float], Tuple[int, bytes]]

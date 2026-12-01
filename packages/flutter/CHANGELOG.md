@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.0
+
+- `FtEngage.recordConsent` for NDPA consent receipts.
+- Requires `ft_engage_core` 0.20.0.
+
 ## 0.19.0
 
 - `FtEngage.init(integrity: true, integrityToken: ...)` and `checkIntegrity()`: rooted and jailbroken phones, emulators and simulators, hooking libraries and debug builds, read from Dart, with the Play Integrity or App Attest token your plugin gives.
