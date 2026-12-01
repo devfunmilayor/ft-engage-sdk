@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
 
 - `reportIssue(kind, ...)` reports a problem the person just hit (a failed sign in, payment, verification or code) with the email or phone they typed and the request id. It is masked, has no place for a password, is kept across restarts if offline and is sent before events. `IssueKind` and `buildIssue` are exported.
 - In-app messages marked `direct` (replies to a reported issue) are offered as soon as they arrive.
+- A dialog or an error now counts as screen content, so an error shown alone in a dialog is reported.
+- The in-app engine and `redactText` pass the shared conformance cases every SDK now runs.
 
 ## 0.15.0
 

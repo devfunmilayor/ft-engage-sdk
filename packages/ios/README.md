@@ -5,7 +5,7 @@ FT.Engage for native iOS apps (Swift Package Manager, iOS 14+). It follows the s
 Add the package in Xcode (File > Add Package Dependencies) or in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/devfunmilayor/ft-engage-sdk.git", from: "0.14.1")
+.package(url: "https://github.com/devfunmilayor/ft-engage-sdk.git", from: "0.16.0")
 ```
 
 Then:
