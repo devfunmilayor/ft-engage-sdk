@@ -13,15 +13,17 @@ const holdsPersonalData = (text: string) => {
 
 const bars = (text: string) => text.replace(/\S/g, '█');
 
+const FALLBACK_HEIGHT: Record<string, number> = { INPUT: 44, SELECT: 44, TEXTAREA: 88, IFRAME: 180, VIDEO: 200, AUDIO: 54, CANVAS: 160 };
+
 const box = (doc: Document, from: Element): HTMLElement => {
   const r = from.getBoundingClientRect?.();
   const style = (globalThis.getComputedStyle?.(from) ?? null) as CSSStyleDeclaration | null;
+  const width = r && r.width > 0 ? `${Math.round(r.width)}px` : '100%';
+  const height = r && r.height > 0 ? `${Math.round(r.height)}px` : `${FALLBACK_HEIGHT[from.tagName] ?? 48}px`;
+  const display = style?.display === 'inline' ? 'inline-block' : style?.display || 'block';
   const div = doc.createElement('div');
   div.setAttribute('data-engage-mask', '');
-  div.setAttribute(
-    'style',
-    `display:${style?.display === 'inline' ? 'inline-block' : style?.display || 'block'};width:${Math.round(r?.width ?? 0)}px;height:${Math.round(r?.height ?? 0)}px;background:#15171c;border-radius:6px;`,
-  );
+  div.setAttribute('style', `display:${display};width:${width};height:${height};box-sizing:border-box;background:#15171c;border-radius:8px;`);
   return div;
 };
 
@@ -91,8 +93,8 @@ export const snapshotDom = (doc: Document, level: PrivacyLevel, budgetMs = 250):
     const view = doc.defaultView;
     const snapshot = {
       v: 1,
-      w: Math.round(view?.innerWidth ?? 0),
-      h: Math.round(view?.innerHeight ?? 0),
+      w: Math.round(view?.innerWidth || doc.documentElement?.clientWidth || 390),
+      h: Math.round(view?.innerHeight || doc.documentElement?.clientHeight || 760),
       sx: Math.round(view?.scrollX ?? 0),
       sy: Math.round(view?.scrollY ?? 0),
       base: view?.location?.origin ?? '',
