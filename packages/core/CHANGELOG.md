@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0
+
+- App integrity: `EngageClient.checkIntegrity` reports device checks with a one-time server challenge and an optional attestation, `riskOf` and `bandOf` score them the same way as every platform, and `app.integrity` is tracked when the risk band changes.
+
 ## 0.18.0
 
 - Engage Edge AI: `TextModel`, `StruggleModel`, `StruggleTracker`, `maskNames`, `loadModels` and the help agent (`explainError`, `OnDeviceModel`). Events gain `ai_kind`, `ai_code` and `ai_v`, and `ui.struggle` is sent when a visit looks stuck. Only labels and scores leave the device.

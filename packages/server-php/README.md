@@ -6,7 +6,7 @@ FT.Engage for PHP servers (PHP 8.1 or later, no extensions beyond JSON). Use it 
 composer require ft-engage/server
 ```
 
-Or straight from GitHub: add `{"type": "vcs", "url": "https://github.com/devfunmilayor/ft-engage-sdk"}` to `repositories` in your `composer.json`, then require `ft-engage/server` `^0.18.0`.
+Or straight from GitHub: add `{"type": "vcs", "url": "https://github.com/devfunmilayor/ft-engage-sdk"}` to `repositories` in your `composer.json`, then require `ft-engage/server` `^0.19.0`.
 
 ```php
 use FtEngage\Client;

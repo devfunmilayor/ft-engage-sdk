@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.0
+
+- `FtEngage.init(integrity: true, integrityToken: ...)` and `checkIntegrity()`: rooted and jailbroken phones, emulators and simulators, hooking libraries and debug builds, read from Dart, with the Play Integrity or App Attest token your plugin gives.
+- Requires `ft_engage_core` 0.19.0.
+
 ## 0.18.0
 
 - `FtEngage.init(ai: true)` turns on Edge AI: screen kind, error meaning in English, Pidgin, Yoruba, Hausa and Igbo, names masked on the device, and help when someone is stuck, even offline.
