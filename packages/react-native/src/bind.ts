@@ -9,10 +9,13 @@ export interface NativeDeps {
     getGlobalHandler(): (error: unknown, isFatal?: boolean) => void;
     setGlobalHandler(fn: (error: unknown, isFatal?: boolean) => void): void;
   };
+  alert?: { alert: (title: string, message?: string, ...rest: unknown[]) => void };
   asyncStorage: { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void> };
 }
 
-export type RnConfig = Omit<EngageConfig, 'platform' | 'storage'> & { errors?: boolean; links?: boolean };
+export type RnConfig = Omit<EngageConfig, 'platform' | 'storage'> & { errors?: boolean; links?: boolean; alerts?: boolean };
+
+const ERRORISH = /error|fail|wrong|invalid|incorrect|unable|could ?n[o']t|can ?n[o']t|try again|declined|insufficient|expired|denied|blocked|locked|went wrong|not found|timed? ?out|no internet|offline/i;
 
 export const asyncStorageAdapter = (s: NativeDeps['asyncStorage'], prefix = 'ft_engage.'): KeyValueStorage => ({
   get: (k) => s.getItem(prefix + k),
@@ -42,6 +45,20 @@ export const bind = async (config: RnConfig, deps: NativeDeps): Promise<BoundEng
       previous(error, isFatal);
     });
     stops.push(() => eu.setGlobalHandler(previous));
+  }
+  if (config.alerts !== false && deps.alert) {
+    const holder = deps.alert;
+    const original = holder.alert;
+    holder.alert = (title: string, message?: string, ...rest: unknown[]) => {
+      try {
+        const text = [title, message].filter((t): t is string => typeof t === 'string' && t.trim() !== '').join(': ');
+        if (text) engage.content({ dialog: title, errors: ERRORISH.test(text) ? [{ where: 'dialog', message: text }] : [] });
+      } catch {
+        // never let reporting break the app's alert
+      }
+      original.call(holder, title, message, ...rest);
+    };
+    stops.push(() => (holder.alert = original));
   }
   if (config.links !== false) {
     const first = await deps.linking.getInitialURL().catch(() => null);

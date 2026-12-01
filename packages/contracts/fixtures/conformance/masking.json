@@ -1,0 +1,15 @@
+{
+  "about": "redactText on every SDK: emails become •••@•••, amounts of money keep their currency, runs of four or more digits become dots, whitespace collapses, blank text is null, and the result is cut to max characters.",
+  "cases": [
+    { "in": "Send ₦5,000 to ada@example.com, account 0123456789, step 2", "out": "Send ₦••• to •••@•••, account ••••••••••, step 2" },
+    { "in": "Incorrect email or password", "out": "Incorrect email or password" },
+    { "in": "   ", "out": null },
+    { "in": "Paid USD 12.50 today", "out": "Paid USD ••• today" },
+    { "in": "Call 0803 123 4567 now", "out": "Call •••• ••• •••• now" },
+    { "in": "PIN 123 is too short", "out": "PIN 123 is too short" },
+    { "in": "Card 4111-1111-1111-1111 declined", "out": "Card ••••-••••-••••-•••• declined" },
+    { "in": "  many   spaces\n\there  ", "out": "many spaces here" },
+    { "in": "abcdefghij", "max": 5, "out": "abcde" },
+    { "in": "Your BVN 22212345678 does not match", "out": "Your BVN ••••••••••• does not match" }
+  ]
+}

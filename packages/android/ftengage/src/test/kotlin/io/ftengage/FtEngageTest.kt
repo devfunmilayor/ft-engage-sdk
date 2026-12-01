@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.Executor
 
-class FakeTransport : EngageTransport {
+open class FakeTransport : EngageTransport {
     var status = 200
     val sent = mutableListOf<Triple<String, Map<String, String>, JSONObject>>()
     override fun post(url: String, headers: Map<String, String>, body: String): Int {

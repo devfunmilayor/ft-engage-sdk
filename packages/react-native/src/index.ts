@@ -1,10 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppState, Linking, Platform } from 'react-native';
+import { Alert, AppState, Linking, Platform } from 'react-native';
 import { bind } from './bind.ts';
 import type { BoundEngage, RnConfig } from './bind.ts';
 
 export { trackNavigation, currentRoute } from './bind.ts';
 export { trackPush } from './push.ts';
+export { EngageInApp } from './in_app_view.ts';
+export { inAppController } from './in_app_controller.ts';
+export type { InAppStyle } from './in_app_view.ts';
 export type { MessagingLike } from './push.ts';
 export type { RnConfig } from './bind.ts';
 export * from '@ft-engage/sdk';
@@ -17,6 +20,7 @@ export const initEngage = (config: RnConfig): Promise<BoundEngage> =>
     os: Platform.OS,
     appState: AppState,
     linking: Linking,
+    alert: Alert,
     asyncStorage: AsyncStorage,
     ...(typeof ErrorUtils !== 'undefined' && ErrorUtils ? { errorUtils: ErrorUtils } : {}),
   });

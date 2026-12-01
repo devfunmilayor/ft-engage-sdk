@@ -1,0 +1,205 @@
+import type { KeyValueStorage } from './storage.ts';
+
+export type InAppLayout = 'modal' | 'banner';
+export type InAppPosition = 'top' | 'center' | 'bottom';
+export type InAppPart = 'image' | 'title' | 'body' | 'button';
+
+/** A message to show inside the app, as the server sent it. */
+export interface InAppMessage {
+  id: string;
+  triggerEvent: string;
+  triggerScreen: string | null;
+  layout: InAppLayout;
+  position: InAppPosition;
+  parts: InAppPart[];
+  title: string;
+  body: string;
+  buttonLabel: string | null;
+  actionUrl: string | null;
+  imageUrl: string | null;
+  delayMs: number;
+  maxShows: number;
+  minHoursBetween: number;
+  updatedAt: number | null;
+  direct: boolean;
+}
+
+const PARTS: InAppPart[] = ['image', 'title', 'body', 'button'];
+const clamp = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v === 'number' && Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
+const https = (v: unknown): string | null => {
+  if (typeof v !== 'string') return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' && u.hostname ? v : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Reads one message from the feed, or null when it is not well formed. */
+export const parseInApp = (raw: unknown): InAppMessage | null => {
+  if (!raw || typeof raw !== 'object') return null;
+  const j = raw as Record<string, any>;
+  const trigger = j.trigger as Record<string, unknown> | undefined;
+  if (typeof j.id !== 'string' || typeof trigger?.event !== 'string' || typeof j.title !== 'string' || typeof j.body !== 'string') return null;
+  const layout: InAppLayout = j.layout === 'banner' ? 'banner' : 'modal';
+  const imageUrl = https(j.imageUrl);
+  const buttonLabel = typeof j.buttonLabel === 'string' && j.buttonLabel !== '' ? j.buttonLabel : null;
+  const order: InAppPart[] = Array.isArray(j.blocks) ? j.blocks.filter((b: unknown): b is InAppPart => PARTS.includes(b as InAppPart)) : PARTS;
+  const parts = order.filter((p) => (p !== 'image' || imageUrl) && (p !== 'button' || buttonLabel));
+  for (const p of ['title', 'body'] as const) if (!parts.includes(p)) parts.push(p);
+  const position: InAppPosition = ['top', 'center', 'bottom'].includes(j.position) ? j.position : layout === 'modal' ? 'center' : 'top';
+  const updated = typeof j.updatedAt === 'string' ? Date.parse(j.updatedAt) : NaN;
+  return {
+    id: j.id,
+    triggerEvent: trigger.event,
+    triggerScreen: typeof trigger.screen === 'string' ? trigger.screen : null,
+    layout,
+    position,
+    parts,
+    title: j.title,
+    body: j.body,
+    buttonLabel,
+    actionUrl: typeof j.actionUrl === 'string' ? j.actionUrl : null,
+    imageUrl,
+    delayMs: clamp(j.delaySeconds, 0, 60, 0) * 1000,
+    maxShows: clamp(j.maxShows, 1, 20, 1),
+    minHoursBetween: clamp(j.minHoursBetween, 0, 720, 24),
+    updatedAt: Number.isNaN(updated) ? null : updated,
+    direct: j.direct === true,
+  };
+};
+
+const parseFeed = (body: string | null): InAppMessage[] | null => {
+  if (body === null) return null;
+  try {
+    const list = (JSON.parse(body) as { messages?: unknown[] }).messages;
+    return Array.isArray(list) ? list.map(parseInApp).filter((m): m is InAppMessage => m !== null) : null;
+  } catch {
+    return null;
+  }
+};
+
+export interface InAppOptions {
+  storage: KeyValueStorage;
+  now: () => Date;
+  track: (name: string, props: Record<string, string>) => void;
+  fetch: () => Promise<string | null>;
+  refreshEveryMs?: number;
+}
+
+/**
+ * Decides on the device which in-app message to show and when, the same way on every platform. Live
+ * messages are kept on the device so they still appear offline. Only one message is on screen at a time.
+ */
+export class InAppEngine {
+  private list: InAppMessage[] = [];
+  private raw = '[]';
+  private history: Record<string, { shows: number; last: number }> = {};
+  private onScreen: string | null = null;
+  private waiting = false;
+  private fetchedAt = 0;
+  private readonly listeners = new Set<(m: InAppMessage) => void>();
+  private readonly options: InAppOptions;
+
+  constructor(options: InAppOptions) {
+    this.options = options;
+  }
+
+  get messages(): readonly InAppMessage[] {
+    return this.list;
+  }
+
+  async load() {
+    this.raw = (await this.options.storage.get('inapp.messages')) ?? '{"messages":[]}';
+    this.list = parseFeed(this.raw) ?? [];
+    try {
+      this.history = JSON.parse((await this.options.storage.get('inapp.history')) ?? '{}');
+    } catch {
+      this.history = {};
+    }
+  }
+
+  /** Fetches the live messages, at most once per refresh period unless forced. */
+  async refresh(force = false) {
+    const now = this.options.now().getTime();
+    if (!force && this.fetchedAt && now - this.fetchedAt < (this.options.refreshEveryMs ?? 300_000)) return;
+    this.fetchedAt = now;
+    const body = await this.options.fetch().catch(() => null);
+    const parsed = parseFeed(body);
+    if (parsed === null) return;
+    this.list = parsed;
+    await this.options.storage.set('inapp.messages', body!);
+    this.offerDirect();
+  }
+
+  /** Called with every tracked event. Offers at most one matching message. */
+  onEvent(name: string, screen: string | null) {
+    if (name.startsWith('inapp.') || this.onScreen !== null || this.waiting) return;
+    const now = this.options.now().getTime();
+    const pick = this.list
+      .filter((m) => m.triggerEvent === name && (m.triggerScreen === null || m.triggerScreen === screen) && this.allowed(m, now))
+      .sort((a, b) => (b.updatedAt ?? now) - (a.updatedAt ?? now))[0];
+    if (!pick) return;
+    this.waiting = true;
+    setTimeout(() => {
+      this.waiting = false;
+      if (this.onScreen !== null) return;
+      this.offer(pick);
+    }, pick.delayMs);
+  }
+
+  /** Listen for messages to draw. Returns a function that stops listening. */
+  subscribe(listener: (m: InAppMessage) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  async shown(m: InAppMessage) {
+    const seen = this.history[m.id];
+    this.history[m.id] = { shows: (seen?.shows ?? 0) + 1, last: this.options.now().getTime() };
+    await this.options.storage.set('inapp.history', JSON.stringify(this.history));
+    this.options.track('inapp.shown', { message: m.id });
+  }
+
+  clicked(m: InAppMessage) {
+    this.close('inapp.clicked', m);
+  }
+
+  dismissed(m: InAppMessage) {
+    this.close('inapp.dismissed', m);
+  }
+
+  async forget() {
+    this.list = [];
+    this.history = {};
+    this.onScreen = null;
+    await this.options.storage.remove('inapp.messages');
+    await this.options.storage.remove('inapp.history');
+  }
+
+  private close(name: string, m: InAppMessage) {
+    if (this.onScreen === m.id) this.onScreen = null;
+    this.options.track(name, { message: m.id });
+  }
+
+  private allowed(m: InAppMessage, now: number): boolean {
+    const seen = this.history[m.id];
+    if (!seen) return true;
+    if (seen.shows >= m.maxShows) return false;
+    return now - seen.last >= m.minHoursBetween * 3_600_000;
+  }
+
+  private offerDirect() {
+    if (this.onScreen !== null || this.waiting) return;
+    const now = this.options.now().getTime();
+    const pick = this.list.find((m) => m.direct && this.allowed(m, now));
+    if (pick) this.offer(pick);
+  }
+
+  private offer(m: InAppMessage) {
+    if (this.listeners.size === 0) return;
+    this.onScreen = m.id;
+    for (const listener of this.listeners) listener(m);
+  }
+}

@@ -76,6 +76,6 @@ export const normaliseContent = (c: ScreenContent) => {
   add('errors', join(errors.map((e) => e.message)));
   add('dialog', dialog);
   const fingerprint = [title ?? '', buttons.join(','), fieldText.join(','), errors.map((e) => `${e.where}|${e.field ?? ''}|${e.message}`).join(','), dialog ?? '', texts.slice(0, 4).join(',')].join('#');
-  const empty = !title && texts.length === 0 && buttons.length === 0 && fields.length === 0;
+  const empty = !title && !dialog && errors.length === 0 && texts.length === 0 && buttons.length === 0 && fields.length === 0;
   return { props, errors, fingerprint, empty };
 };

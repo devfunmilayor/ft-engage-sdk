@@ -80,3 +80,22 @@ test('a React Native app reports an issue through the same engine, stored in Asy
   assert.equal(f.store.get('ft_engage.issues'), '[]');
   stop();
 });
+
+test('an error alert on a sign-in screen is reported as an error the person saw, and the alert still shows', async () => {
+  const f = fakes();
+  const shown: unknown[][] = [];
+  const alert = { alert: (...args: unknown[]) => void shown.push(args) };
+  const { engage, stop } = await bind({ publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', flushIntervalMs: null, inApp: false, fetch: f.fetch }, { ...f.deps, alert });
+  engage.screen('SignIn');
+  alert.alert('Sign in failed', 'Incorrect email or password', [{ text: 'OK' }]);
+  alert.alert('Saved', 'Your details were updated');
+  await engage.flush(true);
+  const events = f.sent.filter((s) => s.path === '/v1/events').flatMap((s) => s.body.events);
+  const errors = events.filter((e: any) => e.name === 'ui.error_shown');
+  assert.equal(errors.length, 1);
+  assert.deepEqual([errors[0].props.where, errors[0].props.message, errors[0].screen], ['dialog', 'Sign in failed: Incorrect email or password', 'SignIn']);
+  assert.equal(shown.length, 2, 'the app still shows its alerts');
+  stop();
+  alert.alert('After', 'stop');
+  assert.equal(shown.length, 3);
+});

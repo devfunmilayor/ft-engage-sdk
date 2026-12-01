@@ -1,5 +1,8 @@
 import type { FtEngage } from './client.ts';
 import { PUSH_PARAM } from './push.ts';
+import { mountInApp } from './in_app_view.ts';
+export { buildCard, mountInApp } from './in_app_view.ts';
+export type { InAppStyle } from './in_app_view.ts';
 import type { ScreenContent, ScreenError, ScreenField } from './digest.ts';
 
 export interface AutoTrackOptions {
@@ -9,6 +12,8 @@ export interface AutoTrackOptions {
   content?: boolean;
   contentIntervalMs?: number;
   screenName?: (location: Location) => string;
+  /** Draw in-app messages on the page. On by default. */
+  inApp?: boolean;
 }
 
 const SENSITIVE = '[data-engage-sensitive]';
@@ -117,6 +122,7 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
   };
   w.document.addEventListener('visibilitychange', onHide);
   stops.push(() => w.document.removeEventListener('visibilitychange', onHide));
+  if (options.inApp !== false) stops.push(mountInApp(engage, { document: w.document }));
   void engage.openedFrom(w.location.href);
   const pushed = new URL(w.location.href).searchParams.get(PUSH_PARAM);
   if (pushed) engage.pushOpened({ stepId: pushed });

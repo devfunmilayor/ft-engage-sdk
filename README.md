@@ -36,16 +36,16 @@ Servers use a **secret key** (`sk_...`) and keep it out of every app. Each libra
 | Screens | Named routes | Route changes | React Navigation | View controllers | Activities |
 | Taps, rage taps and dead taps | Yes | Clicks, with their text | `engage.tap` | Yes | Yes |
 | What is on screen, in words | Yes | Yes | `engage.content` | Every 1.5 s | Every 1.5 s |
-| Errors people see | Yes | Alerts and dialogs | `engage.content` | Alerts and red text | Field errors and red text |
+| Errors people see | Yes | Alerts and dialogs | Alerts, and `engage.content` | Alerts and red text | Field errors and red text |
 | Crashes, with the trail before them | Yes | Uncaught errors | Yes | On next launch | On next launch |
 | Report issues (`reportIssue`), reached within a minute | Yes | Yes | Yes | Yes | Yes |
-| Errors on sign in, payment and verification screens become issues | Yes | Yes | From `engage.content` | Yes | Yes |
+| Errors on sign in, payment and verification screens become issues | Yes | Yes | Yes | Yes | Yes |
 | Sessions and lifecycle | Yes | Yes | Yes | Yes | Yes |
 | Links, UTM tags and ad click ids | `trackLinkOpened` | Page that opened | Deep links | `FtEngageUIKit.opened` | Opening intent |
 | Signed identity hash | Yes | Yes | Yes | Yes | Yes |
 | Consent before collecting | Yes | Yes | Yes | Yes | Yes |
 | Push token, permission and receipts | `ft_engage_firebase` | `setPush`, `handlePushClicks` | `trackPush` | `FtEngagePush` | `FtEngagePush` |
-| In-app messages | Yes | Not yet | Not yet | Not yet | Not yet |
+| In-app messages | Yes | Yes | Yes | Yes | Yes |
 | Session replay | Yes | Not yet | Not yet | Not yet | Not yet |
 
 Everything is masked on the device before it leaves: field values are never read, and emails, amounts of money and runs of four or more digits are replaced. Mark anything private as sensitive to keep it out completely: `EngageSensitive` in Flutter, `data-engage-sensitive` on the web, and `view.engageSensitive = true` on iOS and Android.

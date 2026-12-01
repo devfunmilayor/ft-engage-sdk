@@ -4,6 +4,7 @@ import { Trail, errorReport } from './errors.ts';
 import { newEventId, newInstallId, newSessionId } from './ids.ts';
 import { buildIssue } from './issues.ts';
 import type { IssueDetails, IssueKind } from './issues.ts';
+import { InAppEngine } from './in_app.ts';
 import { readLink } from './links.ts';
 import { pushSend } from './push.ts';
 import { redactText } from './redact.ts';
@@ -14,7 +15,7 @@ export const SDK_VERSION = '0.16.0';
 
 type Value = string | number | boolean | null;
 type Props = Record<string, Value>;
-type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number }>;
+type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; text?: () => Promise<string> }>;
 
 export interface EngageConfig {
   publicKey: string;
@@ -32,6 +33,8 @@ export interface EngageConfig {
   timezone?: string;
   locale?: string;
   sessionTimeoutMs?: number;
+  /** In-app messages built in the console. On by default; draw them with `mountInApp` or your own UI. */
+  inApp?: boolean;
 }
 
 const NAME = /^[a-z][a-z0-9_.]{0,63}$/;
@@ -77,6 +80,8 @@ export class FtEngage {
   private readonly now: () => Date;
 
   readonly config: EngageConfig;
+  /** Decides which in-app message to show, or null with `inApp: false`. */
+  inApp: InAppEngine | null = null;
 
   private constructor(config: EngageConfig) {
     this.config = config;
@@ -92,6 +97,17 @@ export class FtEngage {
     }
     const engage = new FtEngage(config);
     await engage.load();
+    if (config.inApp !== false) {
+      const inApp = new InAppEngine({
+        storage: engage.storage,
+        now: engage.now,
+        track: (name, props) => engage.track(name, props),
+        fetch: () => engage.fetchInApp(),
+      });
+      await inApp.load();
+      engage.inApp = inApp;
+      void inApp.refresh();
+    }
     const interval = config.flushIntervalMs === undefined ? 10_000 : config.flushIntervalMs;
     if (interval !== null) engage.timer = setInterval(() => void engage.flush(), interval);
     return engage;
@@ -205,11 +221,14 @@ export class FtEngage {
     this.pendingIssues = [...this.pendingIssues, issue].slice(-20);
     await this.storage.set('issues', JSON.stringify(this.pendingIssues));
     await this.flush(true);
-    return !this.pendingIssues.includes(issue);
+    const delivered = !this.pendingIssues.includes(issue);
+    if (delivered) await this.inApp?.refresh(true);
+    return delivered;
   }
 
   async forget() {
     await this.clearQueue();
+    await this.inApp?.forget();
     for (const k of ['install', 'user', 'registered', 'consent', 'referrer']) await this.storage.remove(k);
     this.userId = null;
     this.installId = newInstallId();
@@ -244,6 +263,7 @@ export class FtEngage {
       at: at.toISOString(),
       props,
     });
+    this.inApp?.onEvent(name, screen ?? null);
     const max = this.config.maxQueue ?? 1000;
     if (this.queue.length > max) this.queue.splice(0, this.queue.length - max);
     void this.storage.set('queue', JSON.stringify(this.queue));
@@ -331,6 +351,21 @@ export class FtEngage {
     this.pendingIssues = [];
     await this.storage.set('queue', '[]');
     await this.storage.set('issues', '[]');
+  }
+
+  /** The live in-app messages for this install, as the server sends them, or null when it cannot be read. */
+  async fetchInApp(): Promise<string | null> {
+    if (!this.consent) return null;
+    await this.flush(true);
+    const url = `${this.config.endpoint.replace(/\/+$/, '')}/v1/in-app?installId=${encodeURIComponent(this.installId)}`;
+    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}` };
+    if (this.config.appId) headers['x-engage-app'] = this.config.appId;
+    try {
+      const res = await this.send(url, { method: 'GET', headers });
+      return res.status === 200 && res.text ? await res.text() : null;
+    } catch {
+      return null;
+    }
   }
 
   private async post(path: string, body: unknown) {

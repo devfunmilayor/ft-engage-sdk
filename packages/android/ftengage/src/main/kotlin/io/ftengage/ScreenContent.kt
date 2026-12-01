@@ -53,6 +53,6 @@ data class ScreenContent(
         join(e.map { it.message })?.let { props["errors"] = it }
         cleanDialog?.let { props["dialog"] = it }
         val print = listOf(cleanTitle ?: "", b.joinToString(","), fieldText.joinToString(","), e.joinToString(",") { "${it.where}|${it.field ?: ""}|${it.message}" }, cleanDialog ?: "", t.take(4).joinToString(",")).joinToString("#")
-        return Normalised(props, e, print, cleanTitle == null && t.isEmpty() && b.isEmpty() && f.isEmpty())
+        return Normalised(props, e, print, cleanTitle == null && cleanDialog == null && e.isEmpty() && t.isEmpty() && b.isEmpty() && f.isEmpty())
     }
 }
