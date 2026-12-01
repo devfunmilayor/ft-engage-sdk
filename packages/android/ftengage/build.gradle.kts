@@ -15,6 +15,7 @@ configure<com.android.build.gradle.LibraryExtension> {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
     }
     publishing {
         singleVariant("release") {
@@ -45,4 +46,5 @@ configure<org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension> {
 dependencies {
     "testImplementation"("junit:junit:4.13.2")
     "testImplementation"("org.json:json:20180813")
+    "testImplementation"("org.robolectric:robolectric:4.16")
 }
