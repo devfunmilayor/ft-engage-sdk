@@ -1,5 +1,5 @@
 import type { FtEngage } from './client.ts';
-import { PUSH_PARAM } from './push.ts';
+import { BUTTON_PARAM, PUSH_PARAM } from './push.ts';
 import { mountInApp } from './in_app_view.ts';
 import { snapshotDom } from './dom_frame.ts';
 import { frameDefaults } from './frames.ts';
@@ -143,7 +143,8 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
   stops.push(() => w.document.removeEventListener('visibilitychange', onHide));
   if (options.inApp !== false) stops.push(mountInApp(engage, { document: w.document }));
   void engage.openedFrom(w.location.href);
-  const pushed = new URL(w.location.href).searchParams.get(PUSH_PARAM);
-  if (pushed) engage.pushOpened({ stepId: pushed });
+  const params = new URL(w.location.href).searchParams;
+  const pushed = params.get(PUSH_PARAM);
+  if (pushed) engage.pushOpened({ stepId: pushed }, params.get(BUTTON_PARAM));
   return () => stops.forEach((stop) => stop());
 };

@@ -21,6 +21,7 @@ export 'src/issue_report.dart';
 export 'src/replay.dart';
 export 'src/screen_digest.dart';
 export 'src/property_guard.dart';
+export 'src/push_buttons.dart';
 export 'src/session.dart';
 export 'src/storage.dart';
 export 'src/text_redactor.dart';

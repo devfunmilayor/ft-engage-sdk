@@ -117,4 +117,31 @@ void main() {
     expect(PushTracker.linkOf({'deepLink': 'x' * 501}), isNull);
     await linked.stop();
   });
+
+  test(
+    'a tap on a button the app drew opens that button and is reported with it',
+    () async {
+      final links = <String>[];
+      final tracked = <Map<String, Object?>>[];
+      final drawn = PushTracker(
+        messages: messages,
+        track: (name, {props = const {}}) async => tracked.add(props),
+        onLink: links.add,
+      );
+      final data = {
+        'stepId': 's7',
+        'deepLink': 'kudi://home',
+        'buttons': '[{"id":"pay","label":"Pay now","link":"kudi://pay"}]',
+      };
+      expect(PushTracker.buttonsOf(data).single.label, 'Pay now');
+      await drawn.opened(data, button: 'pay');
+      await drawn.opened(data, button: 'pay');
+      await drawn.opened({...data, 'stepId': 's8'}, button: 'nope');
+      expect(links, ['kudi://pay', 'kudi://home']);
+      expect(tracked, [
+        {'send': 's7', 'button': 'pay'},
+        {'send': 's8'},
+      ]);
+    },
+  );
 }

@@ -181,3 +181,17 @@ When the person taps the notification, each SDK gives you the deep link to open:
 | Android | `val link = FtEngagePush.openedFrom(engage, intent)` |
 
 The link is whatever the campaign sets; check it against the routes your app knows before you follow it.
+
+## Buttons
+
+A push campaign can have up to two buttons, each with a label and an optional link. A tapped button opens its own link, or the campaign's deep link when it has none, and `push.opened` carries the `button` id, so the console counts taps per button.
+
+| Platform | How buttons show |
+|---|---|
+| Web | The browser shows them. `handlePushClicks` opens the button's page and `autoTrack` reports which one. |
+| iOS, including Flutter and React Native apps | Add the `FtEngageNotifications` extension shown above. It registers the buttons as a notification category. In your `UNUserNotificationCenter` delegate, call `await FtEngagePush.opened(engage, response: response)`, which reports the button and returns its link. |
+| Android | Set `EngageConfig(pushButtons = true)` and call `FtEngagePush.show(context, message.data, R.drawable.ic_notification)` from `onMessageReceived`. Pushes with buttons then come as data, and the SDK draws them with their image and buttons. `FtEngagePush.openedFrom(engage, intent)` reports the tapped button. |
+| Flutter and React Native on Android | Buttons show when your app draws notifications itself, for example with flutter_local_notifications or Notifee. Pass `pushButtons: true` to `FtEngage.init` or the config, draw the buttons from `PushTracker.buttonsOf(data)` or `pushButtons(data)`, and report a tap with `tracker.opened(data, button: id)` or `engage.pushOpened(data, id)`. Without this, Android shows the notification without buttons. |
+
+The `buttons` field in the notification data is a JSON array of `{ "id", "label", "link" }`. The rules for reading it are in `packages/contracts/fixtures/conformance/push_buttons.json`, and every SDK is tested against them.
+

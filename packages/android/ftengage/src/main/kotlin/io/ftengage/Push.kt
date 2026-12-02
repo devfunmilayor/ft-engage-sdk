@@ -23,9 +23,20 @@ object FtEngagePush {
     /** Reports the current permission with the token, for example from `FirebaseMessagingService.onNewToken`. */
     fun sync(engage: FtEngage, context: Context, token: String?) = engage.setPush(status(context), token)
 
-    /** Reports a tap on one of our notifications from the intent that opened the app, and returns its deep link, if any. */
+    /**
+     * Reports a tap on one of our notifications from the intent that opened the app, including the button tapped,
+     * and returns where to go: the button's link or the campaign's deep link, if any.
+     */
     fun openedFrom(engage: FtEngage, intent: Intent?): String? {
         val extras = intent?.extras ?: return null
-        return engage.pushOpened(extras.keySet().associateWith { extras.getString(it) })
+        val data = extras.keySet().filter { it != BUTTON_EXTRA }.associateWith { extras.getString(it) }
+        return engage.pushOpened(data, extras.getString(BUTTON_EXTRA))
     }
+
+    /**
+     * Draws a push of ours that came as data, with its image and buttons, from `onMessageReceived`. Pushes with
+     * buttons come as data when `EngageConfig(pushButtons = true)`. Returns false when the message is not ours.
+     */
+    fun show(context: Context, data: Map<String, String?>, smallIcon: Int, channelId: String = "ftengage", channelName: String = "Notifications"): Boolean =
+        PushDrawing.show(context, data, smallIcon, channelId, channelName)
 }

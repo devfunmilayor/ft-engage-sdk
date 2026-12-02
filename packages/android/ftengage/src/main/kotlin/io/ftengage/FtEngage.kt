@@ -110,6 +110,8 @@ data class EngageConfig(
     val signatureSha256: String? = null,
     /** Your Google Cloud project number, for Play Integrity when your app adds `com.google.android.play:integrity`. */
     val playCloudProjectNumber: Long? = null,
+    /** Your `onMessageReceived` calls `FtEngagePush.show`, so pushes with buttons may come as data for it to draw. */
+    val pushButtons: Boolean = false,
 )
 
 private val HASH = Regex("^[a-f0-9]{64}$")
@@ -370,6 +372,7 @@ class FtEngage(
     private fun registration(): JSONObject {
         val body = JSONObject().put("installId", installId).put("platform", "android").put("sdkVersion", SDK_VERSION).put("timezone", TimeZone.getDefault().id)
         config.appVersion?.let { body.put("appVersion", it) }
+        if (config.pushButtons) body.put("pushButtons", true)
         storage.get("push")?.let { saved ->
             runCatching { JSONObject(saved) }.getOrNull()?.let { push ->
                 body.put("pushStatus", push.optString("status", "unknown"))
@@ -396,16 +399,20 @@ class FtEngage(
     /** Call with a notification's data when it arrives while the app is open. */
     fun pushReceived(data: Map<String, String?>) = reportPush("push.received", data)
 
-    /** Call with a notification's data when the person taps it. Reported once per send. Returns the campaign's deep link, if any. */
-    fun pushOpened(data: Map<String, String?>): String? {
-        reportPush("push.opened", data)
-        return pushLink(data)
+    /**
+     * Call with a notification's data when the person taps it, and the id of the button tapped, if any. Reported once
+     * per send. Returns where to go: the button's link or the campaign's deep link, if any.
+     */
+    fun pushOpened(data: Map<String, String?>, button: String? = null): String? {
+        reportPush("push.opened", data, button)
+        return pushTarget(data, button)
     }
 
-    @Synchronized private fun reportPush(name: String, data: Map<String, String?>) {
+    @Synchronized private fun reportPush(name: String, data: Map<String, String?>, button: String? = null) {
         val send = pushSend(data) ?: return
         if (name == "push.opened" && !openedSends.add(send)) return
-        track(name, mapOf("send" to send))
+        val tapped = button?.takeIf { b -> pushButtons(data).any { it.id == b } }
+        track(name, if (tapped != null) mapOf("send" to send, "button" to tapped) else mapOf("send" to send))
     }
 
     private fun enqueue(name: String, props: Map<String, Any?>, at: Long = now()) {

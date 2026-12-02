@@ -2,7 +2,7 @@ import Foundation
 #if canImport(UserNotifications) && os(iOS)
 import UserNotifications
 
-/// Shows the image of an FT.Engage push on iOS. Add a Notification Service Extension to the app, link this
+/// Shows the image and buttons of an FT.Engage push on iOS. Add a Notification Service Extension to the app, link this
 /// library to it, and make its principal class inherit `FtEngageNotificationService`.
 open class FtEngageNotificationService: UNNotificationServiceExtension {
     private var handler: ((UNNotificationContent) -> Void)?
@@ -20,10 +20,21 @@ open class FtEngageNotificationService: UNNotificationServiceExtension {
         handler = contentHandler
         let mutable = request.content.mutableCopy() as? UNMutableNotificationContent
         content = mutable
-        guard let mutable, let url = Self.imageURL(request.content.userInfo) else {
+        guard let mutable else {
             contentHandler(request.content)
             return
         }
+        let buttons = FtEngageNotificationButtons.parse(request.content.userInfo)
+        guard !buttons.isEmpty else { return attachImage(mutable, contentHandler) }
+        FtEngageNotificationButtons.register(buttons) { [weak self] id in
+            mutable.categoryIdentifier = id
+            guard let self else { return contentHandler(mutable) }
+            self.attachImage(mutable, contentHandler)
+        }
+    }
+
+    private func attachImage(_ mutable: UNMutableNotificationContent, _ contentHandler: @escaping (UNNotificationContent) -> Void) {
+        guard let url = Self.imageURL(mutable.userInfo) else { return contentHandler(mutable) }
         URLSession.shared.downloadTask(with: url) { file, response, _ in
             defer { contentHandler(mutable) }
             guard let file, (response as? HTTPURLResponse)?.statusCode == 200 else { return }

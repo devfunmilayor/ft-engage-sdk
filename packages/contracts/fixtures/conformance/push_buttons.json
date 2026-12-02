@@ -1,0 +1,111 @@
+{
+  "description": "Notification buttons. `buttons` in a push's data is a JSON array of up to 3 buttons with an id, a label and an optional link. Bad entries are left out. A tapped button opens its own link, or the push's deepLink when it has none.",
+  "cases": [
+    {
+      "name": "two buttons",
+      "data": {
+        "stepId": "s1",
+        "deepLink": "app://home",
+        "buttons": "[{\"id\":\"pay\",\"label\":\"Pay now\",\"link\":\"app://pay\"},{\"id\":\"later\",\"label\":\"Later\"}]"
+      },
+      "buttons": [
+        {
+          "id": "pay",
+          "label": "Pay now",
+          "link": "app://pay"
+        },
+        {
+          "id": "later",
+          "label": "Later",
+          "link": null
+        }
+      ],
+      "tapped": {
+        "pay": "app://pay",
+        "later": "app://home",
+        "missing": "app://home"
+      }
+    },
+    {
+      "name": "not one of ours",
+      "data": {
+        "buttons": "[{\"id\":\"pay\",\"label\":\"Pay\"}]"
+      },
+      "buttons": [],
+      "tapped": {
+        "pay": null
+      }
+    },
+    {
+      "name": "bad entries are skipped",
+      "data": {
+        "stepId": "s1",
+        "buttons": "[{\"id\":\"Bad Id\",\"label\":\"x\"},{\"id\":\"ok\",\"label\":\"\"},{\"id\":\"go\",\"label\":\"Go\",\"link\":\"has space\"},{\"id\":\"fine\",\"label\":\"Fine\",\"link\":\"/cards\"},7]"
+      },
+      "buttons": [
+        {
+          "id": "go",
+          "label": "Go",
+          "link": null
+        },
+        {
+          "id": "fine",
+          "label": "Fine",
+          "link": "/cards"
+        }
+      ],
+      "tapped": {
+        "fine": "/cards",
+        "go": null
+      }
+    },
+    {
+      "name": "more than three keeps the first three",
+      "data": {
+        "stepId": "s1",
+        "buttons": "[{\"id\":\"a\",\"label\":\"A\"},{\"id\":\"b\",\"label\":\"B\"},{\"id\":\"c\",\"label\":\"C\"},{\"id\":\"d\",\"label\":\"D\"}]"
+      },
+      "buttons": [
+        {
+          "id": "a",
+          "label": "A",
+          "link": null
+        },
+        {
+          "id": "b",
+          "label": "B",
+          "link": null
+        },
+        {
+          "id": "c",
+          "label": "C",
+          "link": null
+        }
+      ],
+      "tapped": {
+        "d": null
+      }
+    },
+    {
+      "name": "not json",
+      "data": {
+        "stepId": "s1",
+        "buttons": "[oops"
+      },
+      "buttons": [],
+      "tapped": {}
+    },
+    {
+      "name": "silent check",
+      "data": {
+        "stepId": "s1",
+        "probe": "s1",
+        "buttons": "[{\"id\":\"a\",\"label\":\"A\"}]"
+      },
+      "buttons": [],
+      "tapped": {
+        "a": null
+      }
+    }
+  ]
+}

@@ -12,6 +12,8 @@ import 'network.dart';
 import 'push_source.dart';
 
 class FtEngage with WidgetsBindingObserver {
+  bool _pushButtons = false;
+
   FtEngage._(
     this.client,
     this._pushSource,
@@ -64,6 +66,7 @@ class FtEngage with WidgetsBindingObserver {
     bool ai = false,
     bool integrity = false,
     IntegrityTokenProvider? integrityToken,
+    bool pushButtons = false,
   }) async {
     WidgetsFlutterBinding.ensureInitialized();
     final store = storage ?? await HiveStorage.open();
@@ -133,6 +136,7 @@ class FtEngage with WidgetsBindingObserver {
               track: client.track,
             ),
     );
+    instance._pushButtons = pushButtons;
     await instance.insights?.recover();
     if (observeLifecycle) instance._startObserving();
     if (pushSource is PushChanges) {
@@ -353,6 +357,7 @@ class FtEngage with WidgetsBindingObserver {
         locale: PlatformDispatcher.instance.locale.toLanguageTag(),
         pushStatus: push.status,
         pushToken: push.token,
+        pushButtons: _pushButtons,
       ),
     );
   }

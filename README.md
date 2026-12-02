@@ -46,8 +46,9 @@ Servers use a **secret key** (`sk_...`) and keep it out of every app. Each libra
 | Consent before collecting | Yes | Yes | Yes | Yes | Yes |
 | Push token, permission and receipts | `ft_engage_firebase` | `setPush`, `handlePushClicks` | `trackPush` | `FtEngagePush` | `FtEngagePush` |
 | In-app messages | Yes | Yes | Yes | Yes | Yes |
-| App Inbox | Yes, with `EngageInbox` | Yes | Yes, with `useInbox` | Yes | Yes |
+| App Inbox | Yes, with `EngageInbox` | Yes, with `createInboxStore` | Yes, with `useInbox` | Yes | Yes |
 | Push images and deep links | Yes | Yes | Yes | Yes, with `FtEngageNotifications` | Yes |
+| Push buttons | iOS with `FtEngageNotifications`; Android when your app draws them | Yes | iOS with `FtEngageNotifications`; Android when your app draws them | Yes, with `FtEngageNotifications` | Yes, with `FtEngagePush.show` |
 | Session replay of the real screen, masked on the device | Yes | Yes | Yes | Yes | Yes |
 | Edge AI: screen kind, error meaning, names masked, struggle help on the device | `ai: true` | `ai: true` | `ai: true` | `config.ai = true` | `ai = true` |
 | App integrity: root, jailbreak, emulator, debugger, hooking and repackaging, with a risk score | Root, jailbreak, emulator, hooks (`integrity: true`) | Automation and headless browsers | Native checks, App Attest, Play Integrity | Jailbreak, debugger, hooks, App Attest | Root, emulator, Frida and Xposed, signature, installer, Play Integrity |
