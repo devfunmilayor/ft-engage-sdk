@@ -8,3 +8,21 @@ These rules are the same on every platform, because the server checks them. Each
 - Property values are a string (up to 256 characters), number, boolean or null. No nested objects or lists.
 - Keys that name money or secrets are refused on the device and on the server: amount, fee, rate, price, balance, revenue, volume, usd, total, cost, salary, pin, password, passcode, secret, token, otp, cvv, card, ssn, bvn, nin, iban, account, routing, credential, mnemonic, seed and passport, alone or as a word inside the key (`order_total`, `card_number`). Keys are checked word by word, so words that only contain those letters, such as `feedback` or `accounting_view`, are fine. FT.Engage tracks people and behaviour, not money or secrets.
 - Do not put personal data such as names, emails or phone numbers in event names or properties.
+
+## KYC steps
+
+KYC rescue in the console uses the events your app sends at each verification step. Use one event per step, in the order people go through them, for example:
+
+| Step | Event |
+|---|---|
+| Opened verification | `kyc.started` |
+| Sent their BVN or NIN | `kyc.bvn_submitted` |
+| Took the selfie | `kyc.selfie_taken` |
+| Verified | `kyc.verified` |
+
+Send the step only once it has happened, and never put the BVN, NIN or any result in a property; `bvn` and `nin` keys are refused anyway. When verification fails, report it with `reportIssue` and the kind `kyc_failed`, as in [Issues](issues.md), or show the error on screen and let automatic issues pick it up. The console then tells the person why it stopped, in plain words.
+
+```ts
+engage.track('kyc.bvn_submitted');
+await engage.reportIssue('kyc_failed', { code: 'wrong_credentials', message: 'The name on your BVN does not match' });
+```
