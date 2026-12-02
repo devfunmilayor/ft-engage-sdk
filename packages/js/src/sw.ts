@@ -1,4 +1,4 @@
-import { PUSH_PARAM, pushSend } from './push.ts';
+import { PUSH_PARAM, pushLink, pushSend } from './push.ts';
 
 interface ClickEvent {
   notification: { data?: unknown; close(): void };
@@ -28,7 +28,9 @@ export const handlePushClicks = (scope: WorkerScope, options: { url?: string } =
     const send = pushSend(data);
     if (send === null) return;
     event.notification.close();
-    const target = new URL(typeof data?.url === 'string' ? data.url : (options.url ?? '/'), scope.location.origin);
+    const link = pushLink(data);
+    const web = link && (link.startsWith('/') || link.startsWith(scope.location.origin)) ? link : null;
+    const target = new URL(web ?? (typeof data?.url === 'string' ? data.url : (options.url ?? '/')), scope.location.origin);
     target.searchParams.set(PUSH_PARAM, send);
     event.waitUntil(scope.clients.openWindow(target.toString()));
   });

@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.min
 
-const val SDK_VERSION = "0.20.0"
+const val SDK_VERSION = "0.21.0"
 
 interface EngageTransport {
     fun post(url: String, headers: Map<String, String>, body: String): Int
@@ -396,8 +396,11 @@ class FtEngage(
     /** Call with a notification's data when it arrives while the app is open. */
     fun pushReceived(data: Map<String, String?>) = reportPush("push.received", data)
 
-    /** Call with a notification's data when the person taps it. Reported once per send. */
-    fun pushOpened(data: Map<String, String?>) = reportPush("push.opened", data)
+    /** Call with a notification's data when the person taps it. Reported once per send. Returns the campaign's deep link, if any. */
+    fun pushOpened(data: Map<String, String?>): String? {
+        reportPush("push.opened", data)
+        return pushLink(data)
+    }
 
     @Synchronized private fun reportPush(name: String, data: Map<String, String?>) {
         val send = pushSend(data) ?: return
@@ -493,6 +496,28 @@ class FtEngage(
         config.appId?.let { headers["x-engage-app"] = it }
         val (status, body) = runCatching { transport.get(config.endpoint.trimEnd('/') + "/v1/in-app?installId=" + installId, headers) }.getOrNull() ?: return null
         return if (status == 200) body else null
+    }
+
+    /** The App Inbox for this person, or null when it cannot be read. Call it off the main thread. */
+    fun inbox(): Inbox? {
+        if (!canCollect) return null
+        flushNow(force = true)
+        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}")
+        config.appId?.let { headers["x-engage-app"] = it }
+        val (status, body) = runCatching { transport.get(config.endpoint.trimEnd('/') + "/v1/inbox?installId=" + installId, headers) }.getOrNull() ?: return null
+        return if (status == 200) Inbox.parse(body) else null
+    }
+
+    /** Marks inbox messages read; the campaign counts them as read. Call it off the main thread. */
+    fun markInboxRead(ids: List<String>): Boolean = inboxAction("/v1/inbox/read", ids)
+
+    /** Removes inbox messages for this person, on every device. Call it off the main thread. */
+    fun removeFromInbox(ids: List<String>): Boolean = inboxAction("/v1/inbox/delete", ids)
+
+    private fun inboxAction(path: String, ids: List<String>): Boolean {
+        if (!canCollect || ids.isEmpty()) return false
+        val body = JSONObject().put("installId", installId).put("ids", JSONArray(ids.take(100))).toString()
+        return runCatching { post(path, body) }.getOrNull() == 200
     }
 
     val pendingIssueCount: Int @Synchronized get() = pendingIssues.size

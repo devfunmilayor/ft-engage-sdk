@@ -202,6 +202,15 @@ class FtEngage with WidgetsBindingObserver {
   /// as `{'analytics': true, 'marketing_email': false}`, as consent receipts.
   /// Returns each receipt with a link the person can open, or null when
   /// offline; the choices are then kept and sent with the next flush.
+  /// The App Inbox for this person, or `null` when it cannot be read.
+  Future<Inbox?> inbox() => client.inbox();
+
+  /// Marks inbox messages read; the campaign counts them as read.
+  Future<bool> markInboxRead(List<String> ids) => client.markInboxRead(ids);
+
+  /// Removes inbox messages for this person, on every device.
+  Future<bool> removeFromInbox(List<String> ids) => client.removeFromInbox(ids);
+
   Future<List<Map<String, Object?>>?> recordConsent(
     Map<String, bool> purposes, {
     String? language,

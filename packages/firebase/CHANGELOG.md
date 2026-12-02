@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.0
+
+- `PushTracker(onLink: ...)` hands the campaign's deep link to the app when a notification is tapped. `PushTracker.linkOf(data)` reads it.
+- Requires `ft_engage_flutter` 0.21.0.
+
 ## 0.20.0
 
 - Requires `ft_engage_flutter` 0.20.0.

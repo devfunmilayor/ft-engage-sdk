@@ -12,12 +12,14 @@ import type { CapturedFrame, FrameConfig, FrameReason } from './frames.ts';
 import { bandOf, browserChecks, riskOf } from './integrity.ts';
 import type { IntegrityCheck, IntegrityResult, TokenProvider } from './integrity.ts';
 import { readLink } from './links.ts';
-import { pushSend } from './push.ts';
+import { pushLink, pushSend } from './push.ts';
+import { parseInbox } from './inbox.ts';
+import type { Inbox } from './inbox.ts';
 import { redactText } from './redact.ts';
 import { MemoryStorage } from './storage.ts';
 import type { KeyValueStorage } from './storage.ts';
 
-export const SDK_VERSION = '0.20.0';
+export const SDK_VERSION = '0.21.0';
 
 type Value = string | number | boolean | null;
 type Props = Record<string, Value>;
@@ -236,9 +238,10 @@ export class FtEngage {
     this.reportPush('push.received', data);
   }
 
-  /** Call with a notification's data when the person taps it. Reported once per send. */
-  pushOpened(data: Record<string, unknown>) {
+  /** Call with a notification's data when the person taps it. Reported once per send. Returns the campaign's deep link, if any. */
+  pushOpened(data: Record<string, unknown>): string | null {
     this.reportPush('push.opened', data);
+    return pushLink(data);
   }
 
   private openedSends = new Set<string>();
@@ -619,6 +622,33 @@ export class FtEngage {
     } catch {
       return null;
     }
+  }
+
+  /** The App Inbox for this person: messages from inbox campaigns, newest first, or null when it cannot be read. */
+  async inbox(): Promise<Inbox | null> {
+    if (!this.consent) return null;
+    await this.flush(true);
+    const url = `${this.config.endpoint.replace(/\/+$/, '')}/v1/inbox?installId=${encodeURIComponent(this.installId)}`;
+    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}` };
+    if (this.config.appId) headers['x-engage-app'] = this.config.appId;
+    try {
+      const res = await this.send(url, { method: 'GET', headers });
+      return res.status === 200 && res.text ? parseInbox(JSON.parse(await res.text())) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Marks inbox messages read; the campaign counts them as read. */
+  async markInboxRead(ids: string[]): Promise<boolean> {
+    if (!this.consent || ids.length === 0) return false;
+    return (await this.post('/v1/inbox/read', { installId: this.installId, ids: ids.slice(0, 100) }).catch(() => 0)) === 200;
+  }
+
+  /** Removes inbox messages for this person, on every device. */
+  async removeFromInbox(ids: string[]): Promise<boolean> {
+    if (!this.consent || ids.length === 0) return false;
+    return (await this.post('/v1/inbox/delete', { installId: this.installId, ids: ids.slice(0, 100) }).catch(() => 0)) === 200;
   }
 
   private async post(path: string, body: unknown) {

@@ -103,6 +103,7 @@ export interface ReplayFramePayload {
 
 export const validateReplayFrame: (value: unknown) => ValidationResult;
 export const validateIntegrity: (value: unknown) => ValidationResult;
+export const validateInboxAction: (value: unknown) => ValidationResult;
 export const validateConsentRecord: (value: unknown) => ValidationResult;
 export const MAX_BATCH_SIZE: number;
 

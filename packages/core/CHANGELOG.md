@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.0
+
+- App Inbox: `EngageClient.inbox()`, `markInboxRead(ids)` and `removeFromInbox(ids)`, with `Inbox` and `InboxMessage`.
+
 ## 0.20.0
 
 - `EngageClient.recordConsent` records each choice a person makes as a consent receipt under the Nigeria Data Protection Act, with a link they can open; offline, the choices are kept and sent with the next flush.

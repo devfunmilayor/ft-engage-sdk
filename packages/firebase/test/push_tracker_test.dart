@@ -96,4 +96,25 @@ void main() {
     await pumpEventQueue();
     expect(sent, isEmpty);
   });
+
+  test('a tapped push with a deep link hands it to the app, once', () async {
+    final links = <String>[];
+    final linked = PushTracker(
+      messages: messages,
+      track: (name, {props = const {}}) async {},
+      onLink: links.add,
+    );
+    messages.launch = {'stepId': send, 'deepLink': 'kudi://cards'};
+    await linked.start();
+    messages.taps.add({'stepId': send, 'deepLink': 'kudi://cards'});
+    messages.taps.add({
+      'stepId': '${send.substring(0, 35)}d',
+      'deepLink': 'kudi://transfers',
+    });
+    messages.arrivals.add({'stepId': 'other', 'deepLink': 'kudi://ignored'});
+    await pumpEventQueue();
+    expect(links, ['kudi://cards', 'kudi://transfers']);
+    expect(PushTracker.linkOf({'deepLink': 'x' * 501}), isNull);
+    await linked.stop();
+  });
 }

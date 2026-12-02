@@ -20,9 +20,13 @@ const statusOf = (permission: number): 'granted' | 'denied' | 'unknown' =>
 /**
  * Connects React Native Firebase messaging to FT.Engage: reports permission and token (and every new
  * token), notifications received while the app is open, and the notification that opened the app.
- * Returns a function that stops listening.
+ * `onLink` gets the campaign's deep link when a tapped notification has one. Returns a function that stops listening.
  */
-export const trackPush = async (engage: FtEngage, messaging: MessagingLike): Promise<() => void> => {
+export const trackPush = async (engage: FtEngage, messaging: MessagingLike, options: { onLink?: (link: string) => void } = {}): Promise<() => void> => {
+  const opened = (data: Record<string, unknown>) => {
+    const link = engage.pushOpened(data);
+    if (link && options.onLink) options.onLink(link);
+  };
   const sync = async (token?: string) => {
     const status = statusOf(await messaging.hasPermission());
     await engage.setPush(status, status === 'granted' ? (token ?? (await messaging.getToken())) : undefined);
@@ -31,9 +35,9 @@ export const trackPush = async (engage: FtEngage, messaging: MessagingLike): Pro
   const stops = [
     messaging.onTokenRefresh((token) => void sync(token)),
     messaging.onMessage((m) => engage.pushReceived(m.data ?? {})),
-    messaging.onNotificationOpenedApp((m) => engage.pushOpened(m.data ?? {})),
+    messaging.onNotificationOpenedApp((m) => opened(m.data ?? {})),
   ];
   const first = await messaging.getInitialNotification();
-  if (first?.data) engage.pushOpened(first.data);
+  if (first?.data) opened(first.data);
   return () => stops.forEach((stop) => stop());
 };

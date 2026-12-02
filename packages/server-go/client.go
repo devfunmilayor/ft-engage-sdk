@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const SDKVersion = "0.20.0"
+const SDKVersion = "0.21.0"
 
 const batchSize = 50
 

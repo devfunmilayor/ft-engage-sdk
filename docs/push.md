@@ -158,3 +158,26 @@ Ask for `POST_NOTIFICATIONS` on Android 13 and later at a moment that makes sens
 
 A notification that arrives while the app is open is sent as `push.received`, and one the person taps as `push.opened`, each with the `send` it belongs to (`stepId` in the notification data). FT.Engage counts them as delivered and read on the campaign. Silent uninstall checks and other senders' notifications are ignored, and an open is reported once.
 
+
+## Images and deep links
+
+A push campaign can carry an image (an https address) and a deep link, a URL or an in-app path such as `kudi://cards/new` or `/cards/new`. Android shows the image itself. On iOS, add a Notification Service Extension and use the image library:
+
+```swift
+// In the extension target, add the FtEngageNotifications library, then:
+import FtEngageNotifications
+
+class NotificationService: FtEngageNotificationService {}
+```
+
+When the person taps the notification, each SDK gives you the deep link to open:
+
+| Platform | Read the link |
+|---|---|
+| Flutter | `PushTracker(track: ..., onLink: (link) => router.go(link))` |
+| Web | `engage.pushOpened(data)` returns it; `handlePushClicks` opens web paths on your site |
+| React Native | `trackPush(engage, messaging(), { onLink: (link) => Linking.openURL(link) })` |
+| iOS | `let link = await engage.pushOpened(userInfo)` |
+| Android | `val link = FtEngagePush.openedFrom(engage, intent)` |
+
+The link is whatever the campaign sets; check it against the routes your app knows before you follow it.

@@ -13,6 +13,7 @@ import {
   validateReplayFrame,
   validateIntegrity,
   validateConsentRecord,
+  validateInboxAction,
   MAX_BATCH_SIZE,
 } from '../index.js';
 
@@ -35,6 +36,7 @@ const validatorFor = (file) => {
   if (file.startsWith('replayframe_')) return validateReplayFrame;
   if (file.startsWith('integrity_')) return validateIntegrity;
   if (file.startsWith('consentrecord_')) return validateConsentRecord;
+  if (file.startsWith('inboxaction_')) return validateInboxAction;
   return validateBatch;
 };
 

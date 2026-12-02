@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.0
+
+- `EngageInbox`, a ready-made App Inbox list: unread marks, images, tap to open the deep link, swipe to remove, pull to refresh.
+- `FtEngage.inbox()`, `markInboxRead(ids)` and `removeFromInbox(ids)`.
+- Requires `ft_engage_core` 0.21.0.
+
 ## 0.20.0
 
 - `FtEngage.recordConsent` for NDPA consent receipts.

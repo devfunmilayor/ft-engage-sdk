@@ -47,11 +47,15 @@ class FirebasePushMessages implements PushMessages {
 /// uses to estimate uninstalls, are ignored. An open is reported once even
 /// if the platform announces it twice.
 class PushTracker {
-  PushTracker({required PushTrack track, PushMessages? messages})
+  PushTracker({required PushTrack track, PushMessages? messages, this.onLink})
     : _track = track,
       _messages = messages ?? FirebasePushMessages();
 
   final PushTrack _track;
+
+  /// Called with the campaign's deep link when the person taps a
+  /// notification that has one, so the app can open that screen.
+  final void Function(String link)? onLink;
   final PushMessages _messages;
   final Set<String> _opened = {};
   final List<StreamSubscription<Map<String, Object?>>> _subscriptions = [];
@@ -81,11 +85,21 @@ class PushTracker {
     final send = sendOf(data);
     if (send == null) return;
     if (name == 'push.opened' && !_opened.add(send)) return;
+    final link = name == 'push.opened' ? linkOf(data) : null;
+    if (link != null) onLink?.call(link);
     try {
       await _track(name, props: {'send': send});
     } on Object {
       return;
     }
+  }
+
+  /// The deep link set on the campaign, or `null`.
+  static String? linkOf(Map<String, Object?> data) {
+    final link = data['deepLink'];
+    return link is String && link.isNotEmpty && link.length <= 500
+        ? link
+        : null;
   }
 
   /// The FT.Engage send a notification belongs to, or `null` when it is not
