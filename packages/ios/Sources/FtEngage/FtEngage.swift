@@ -1,6 +1,6 @@
 import Foundation
 
-public let ftEngageSdkVersion = "0.20.0"
+public let ftEngageSdkVersion = "0.21.0"
 
 public protocol EngageTransport: Sendable {
     func post(_ url: URL, headers: [String: String], body: Data) async throws -> Int
@@ -292,6 +292,32 @@ public actor FtEngage {
         return String(data: data, encoding: .utf8)
     }
 
+    /// The App Inbox for this person, or nil when it cannot be read.
+    public func inbox() async -> Inbox? {
+        guard canCollect, let reader = transport as? EngageReader else { return nil }
+        await flush(force: true)
+        var base = config.endpoint.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        guard let url = URL(string: base + "/v1/inbox?installId=" + installId) else { return nil }
+        var headers = ["authorization": "Bearer \(config.publicKey)"]
+        headers["x-engage-app"] = config.appId
+        guard let (status, data) = try? await reader.get(url, headers: headers), status == 200 else { return nil }
+        return Inbox.parse(data)
+    }
+
+    /// Marks inbox messages read; the campaign counts them as read.
+    @discardableResult
+    public func markInboxRead(_ ids: [String]) async -> Bool { await inboxAction("/v1/inbox/read", ids) }
+
+    /// Removes inbox messages for this person, on every device.
+    @discardableResult
+    public func removeFromInbox(_ ids: [String]) async -> Bool { await inboxAction("/v1/inbox/delete", ids) }
+
+    private func inboxAction(_ path: String, _ ids: [String]) async -> Bool {
+        guard canCollect, !ids.isEmpty else { return false }
+        return (try? await post(path, ["installId": installId, "ids": Array(ids.prefix(100))])) == 200
+    }
+
     /// Saves a crash synchronously so it survives the app dying. It is sent on the next launch.
     public nonisolated func recordCrash(type: String, message: String, stack: [String]) {
         guard !config.requireConsent || storage.get("consent") == "granted" else { return }
@@ -383,8 +409,12 @@ public actor FtEngage {
     /// Call with a notification's payload when it arrives while the app is open.
     public func pushReceived(_ payload: [AnyHashable: Any]) { reportPush("push.received", payload) }
 
-    /// Call with a notification's payload when the person taps it. Reported once per send.
-    public func pushOpened(_ payload: [AnyHashable: Any]) { reportPush("push.opened", payload) }
+    /// Call with a notification's payload when the person taps it. Reported once per send. Returns the campaign's deep link, if any.
+    @discardableResult
+    public func pushOpened(_ payload: [AnyHashable: Any]) -> String? {
+        reportPush("push.opened", payload)
+        return pushLink(payload)
+    }
 
     private func reportPush(_ name: String, _ payload: [AnyHashable: Any]) {
         guard let send = pushSend(payload) else { return }

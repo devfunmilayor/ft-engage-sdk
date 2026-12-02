@@ -9,6 +9,7 @@ import 'consent.dart';
 import 'identity.dart';
 import 'identity_payload.dart';
 import 'in_app.dart';
+import 'inbox.dart';
 import 'integrity.dart';
 import 'issue_report.dart';
 import 'property_guard.dart';
@@ -397,6 +398,48 @@ class EngageClient {
       return response.status == 200 ? response.body : null;
     } on TransportException {
       return null;
+    }
+  }
+
+  /// The App Inbox for this person, or `null` when it cannot be read.
+  Future<Inbox?> inbox() async {
+    final transport = _transport;
+    if (transport is! ReadTransport || !canCollect) return null;
+    await flush(force: true);
+    try {
+      final url = _url(
+        '/v1/inbox',
+      ).replace(queryParameters: {'installId': _installId});
+      final response = await (transport as ReadTransport).get(url, _headers);
+      return response.status == 200
+          ? Inbox.fromJson(jsonDecode(response.body))
+          : null;
+    } on TransportException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Marks inbox messages read; the campaign counts them as read.
+  Future<bool> markInboxRead(List<String> ids) =>
+      _inboxAction('/v1/inbox/read', ids);
+
+  /// Removes inbox messages for this person, on every device.
+  Future<bool> removeFromInbox(List<String> ids) =>
+      _inboxAction('/v1/inbox/delete', ids);
+
+  Future<bool> _inboxAction(String path, List<String> ids) async {
+    if (!canCollect || ids.isEmpty) return false;
+    try {
+      final response = await _transport.post(
+        _url(path),
+        _headers,
+        jsonEncode({'installId': _installId, 'ids': ids.take(100).toList()}),
+      );
+      return response.status == 200;
+    } on TransportException {
+      return false;
     }
   }
 

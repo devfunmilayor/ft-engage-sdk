@@ -1,0 +1,43 @@
+import Foundation
+
+/// One message in the App Inbox.
+public struct InboxMessage: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let title: String
+    public let body: String
+    public let imageUrl: URL?
+    public let deepLink: String?
+    public let createdAt: Date?
+    public var read: Bool
+}
+
+/// The App Inbox: messages from inbox campaigns, newest first.
+public struct Inbox: Sendable, Equatable {
+    public var messages: [InboxMessage]
+    public var unread: Int { messages.filter { !$0.read }.count }
+
+    /// Reads the server's answer, keeping only well-formed messages.
+    public static func parse(_ data: Data) -> Inbox? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let rows = json["messages"] as? [[String: Any]] ?? []
+        func text(_ v: Any?) -> String? { (v as? String).flatMap { $0.isEmpty ? nil : $0 } }
+        return Inbox(messages: rows.compactMap { r in
+            guard let id = text(r["id"]), let title = text(r["title"]) else { return nil }
+            return InboxMessage(
+                id: id,
+                title: title,
+                body: r["body"] as? String ?? "",
+                imageUrl: text(r["imageUrl"]).flatMap(URL.init(string:)),
+                deepLink: text(r["deepLink"]),
+                createdAt: text(r["createdAt"]).flatMap { ISO8601DateFormatter.engage.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) },
+                read: r["read"] as? Bool ?? false
+            )
+        })
+    }
+}
+
+/// The deep link set on the campaign a notification came from, or nil.
+public func pushLink(_ payload: [AnyHashable: Any]) -> String? {
+    guard let link = payload["deepLink"] as? String, !link.isEmpty, link.count <= 500 else { return nil }
+    return link
+}

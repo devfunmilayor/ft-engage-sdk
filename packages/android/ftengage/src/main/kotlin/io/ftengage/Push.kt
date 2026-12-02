@@ -23,9 +23,9 @@ object FtEngagePush {
     /** Reports the current permission with the token, for example from `FirebaseMessagingService.onNewToken`. */
     fun sync(engage: FtEngage, context: Context, token: String?) = engage.setPush(status(context), token)
 
-    /** Reports a tap on one of our notifications from the intent that opened the app. */
-    fun openedFrom(engage: FtEngage, intent: Intent?) {
-        val extras = intent?.extras ?: return
-        engage.pushOpened(extras.keySet().associateWith { extras.getString(it) })
+    /** Reports a tap on one of our notifications from the intent that opened the app, and returns its deep link, if any. */
+    fun openedFrom(engage: FtEngage, intent: Intent?): String? {
+        val extras = intent?.extras ?: return null
+        return engage.pushOpened(extras.keySet().associateWith { extras.getString(it) })
     }
 }

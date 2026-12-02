@@ -32,4 +32,5 @@ export const validateIssue = compile('issue');
 export const validateReplayFrame = compile('replay_frame');
 export const validateIntegrity = compile('integrity');
 export const validateConsentRecord = compile('consent_record');
+export const validateInboxAction = compile('inbox_action');
 export const MAX_BATCH_SIZE = 50;

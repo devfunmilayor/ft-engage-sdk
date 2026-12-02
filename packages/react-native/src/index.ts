@@ -5,6 +5,7 @@ import type { BoundEngage, RnConfig } from './bind.ts';
 
 export { trackNavigation, currentRoute } from './bind.ts';
 export { trackPush } from './push.ts';
+export { useInbox } from './inbox.ts';
 export { EngageInApp } from './in_app_view.ts';
 export { inAppController } from './in_app_controller.ts';
 export { EngageSensitive } from './sensitive.ts';

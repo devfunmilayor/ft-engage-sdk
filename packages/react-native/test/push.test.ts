@@ -34,3 +34,24 @@ test('React Native push reports permission, token, receipts and the opening noti
   stop();
   assert.equal(stopped, 3);
 });
+
+test('a tapped notification with a deep link hands it to the app', async () => {
+  const engage = await FtEngage.init({ publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', platform: 'android', storage: new MemoryStorage(), flushIntervalMs: null, fetch: async () => ({ status: 200 }) });
+  const listeners: Record<string, (v: any) => void> = {};
+  const links: string[] = [];
+  await trackPush(
+    engage,
+    {
+      hasPermission: async () => 1,
+      getToken: async () => 'fcm_rn_token_for_device_0002',
+      onTokenRefresh: () => () => undefined,
+      onMessage: () => () => undefined,
+      onNotificationOpenedApp: (fn) => ((listeners.opened = fn), () => undefined),
+      getInitialNotification: async () => ({ data: { stepId: 'step_a', deepLink: 'kudi://cards' } }),
+    },
+    { onLink: (l) => links.push(l) },
+  );
+  listeners.opened!({ data: { stepId: 'step_b', deepLink: 'kudi://transfers' } });
+  listeners.opened!({ data: { stepId: 'step_c' } });
+  assert.deepEqual(links, ['kudi://cards', 'kudi://transfers']);
+});

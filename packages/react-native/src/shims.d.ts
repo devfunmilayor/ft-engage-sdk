@@ -12,7 +12,8 @@ declare module 'react-native' {
 }
 declare module 'react' {
   export function createElement(type: unknown, props?: Record<string, unknown> | null, ...children: unknown[]): unknown;
-  export function useState<T>(initial: T): [T, (next: T) => void];
+  export function useState<T>(initial: T): [T, (next: T | ((previous: T) => T)) => void];
+  export function useCallback<T>(callback: T, deps: unknown[]): T;
   export function useEffect(effect: () => void | (() => void), deps?: unknown[]): void;
   export function useMemo<T>(factory: () => T, deps: unknown[]): T;
 }

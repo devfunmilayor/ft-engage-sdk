@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.0
+
+- `inbox_action` schema for marking App Inbox messages read or removing them, with fixtures.
+
 ## 0.10.0
 
 - `replay` accepts `frame` events: a masked picture of the screen taken when the screen changes, when an error is shown (and the moment before), or when the content changes. Each names why it was taken (`screen`, `error`, `before_error`, `change`), the masking version and the privacy level. An error frame carries the masked error message as `err`. Taps are no longer part of replay; the `tap` event stays valid for older SDKs.
