@@ -3,7 +3,7 @@
 FT.Engage for Go servers (Go 1.21 or later, standard library only). Use it with a **secret key**, on your server only.
 
 ```bash
-go get github.com/devfunmilayor/ft-engage-sdk/packages/server-go@v0.21.0
+go get github.com/devfunmilayor/ft-engage-sdk/packages/server-go@v0.22.0
 ```
 
 ```go

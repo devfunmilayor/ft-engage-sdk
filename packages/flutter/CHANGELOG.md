@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.0
+
+- `FtEngage.init(pushButtons: true)` for apps that draw notifications and their buttons themselves.
+
 ## 0.21.0
 
 - `EngageInbox`, a ready-made App Inbox list: unread marks, images, tap to open the deep link, swipe to remove, pull to refresh.

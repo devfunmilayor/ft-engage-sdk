@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0
+
+- `PushButton.listOf(data)` reads a notification's buttons and `PushButton.targetOf(data, button)` where a tap goes, by the shared conformance rules.
+- `RegisterInfo(pushButtons: true)` tells the platform the app draws notifications itself.
+
 ## 0.21.0
 
 - App Inbox: `EngageClient.inbox()`, `markInboxRead(ids)` and `removeFromInbox(ids)`, with `Inbox` and `InboxMessage`.

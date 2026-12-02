@@ -19,7 +19,7 @@ import { redactText } from './redact.ts';
 import { MemoryStorage } from './storage.ts';
 import type { KeyValueStorage } from './storage.ts';
 
-export const SDK_VERSION = '0.21.0';
+export const SDK_VERSION = '0.22.0';
 
 type Value = string | number | boolean | null;
 type Props = Record<string, Value>;
