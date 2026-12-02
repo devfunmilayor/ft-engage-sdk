@@ -27,6 +27,7 @@ class RegisterInfo {
     this.locale,
     this.pushStatus = 'unknown',
     this.pushToken,
+    this.pushButtons = false,
   });
 
   final String platform;
@@ -35,6 +36,10 @@ class RegisterInfo {
   final String? locale;
   final String pushStatus;
   final String? pushToken;
+
+  /// The app draws notifications itself and shows their buttons, so Android
+  /// pushes with buttons may arrive as data for it to draw.
+  final bool pushButtons;
 }
 
 class FlushResult {
@@ -350,6 +355,7 @@ class EngageClient {
       'locale': ?info.locale,
       'pushStatus': info.pushStatus,
       'pushToken': ?(granted ? info.pushToken : null),
+      'pushButtons': ?(info.pushButtons ? true : null),
     };
     await _store.write(_registerKey, jsonEncode(_pendingRegister));
     await flush(force: true);

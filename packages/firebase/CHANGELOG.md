@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0
+
+- `PushTracker.buttonsOf(data)` and `tracker.opened(data, button: id)` for notifications your app draws, for example with flutter_local_notifications; a tapped button's link goes to `onLink` and the button is reported.
+- Requires `ft_engage_flutter` 0.22.0.
+
 ## 0.21.0
 
 - `PushTracker(onLink: ...)` hands the campaign's deep link to the app when a notification is tapped. `PushTracker.linkOf(data)` reads it.

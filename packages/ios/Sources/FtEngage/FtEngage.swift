@@ -1,6 +1,6 @@
 import Foundation
 
-public let ftEngageSdkVersion = "0.21.0"
+public let ftEngageSdkVersion = "0.22.0"
 
 public protocol EngageTransport: Sendable {
     func post(_ url: URL, headers: [String: String], body: Data) async throws -> Int
@@ -409,20 +409,25 @@ public actor FtEngage {
     /// Call with a notification's payload when it arrives while the app is open.
     public func pushReceived(_ payload: [AnyHashable: Any]) { reportPush("push.received", payload) }
 
-    /// Call with a notification's payload when the person taps it. Reported once per send. Returns the campaign's deep link, if any.
+    /// Call with a notification's payload when the person taps it, and the id of the button tapped, if any. Reported once
+    /// per send. Returns where to go: the button's link or the campaign's deep link, if any.
     @discardableResult
-    public func pushOpened(_ payload: [AnyHashable: Any]) -> String? {
-        reportPush("push.opened", payload)
-        return pushLink(payload)
+    public func pushOpened(_ payload: [AnyHashable: Any], button: String? = nil) -> String? {
+        reportPush("push.opened", payload, button: button)
+        return pushTarget(payload, button: button)
     }
 
-    private func reportPush(_ name: String, _ payload: [AnyHashable: Any]) {
+    private func reportPush(_ name: String, _ payload: [AnyHashable: Any], button: String? = nil) {
         guard let send = pushSend(payload) else { return }
         if name == "push.opened" {
             guard !openedSends.contains(send) else { return }
             openedSends.insert(send)
         }
-        track(name, ["send": send])
+        if let button, pushButtons(payload).contains(where: { $0.id == button }) {
+            track(name, ["send": send, "button": button])
+        } else {
+            track(name, ["send": send])
+        }
     }
 
     private func enqueue(_ name: String, _ props: [String: Any], at: Date? = nil) {

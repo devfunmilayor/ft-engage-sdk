@@ -1,7 +1,8 @@
-import { PUSH_PARAM, pushLink, pushSend } from './push.ts';
+import { BUTTON_PARAM, PUSH_PARAM, pushSend, pushTarget } from './push.ts';
 
 interface ClickEvent {
   notification: { data?: unknown; close(): void };
+  action?: string;
   waitUntil(work: Promise<unknown>): void;
 }
 
@@ -20,7 +21,8 @@ const dataOf = (raw: unknown): Record<string, unknown> | null => {
 
 /**
  * In your service worker: opens the app when one of our notifications is tapped, adding `ft_push` to the
- * address so `autoTrack` reports the open. Pass `url` to choose the page (the site root by default).
+ * address so `autoTrack` reports the open. A tapped button opens its own link. Pass `url` to choose the page
+ * (the site root by default).
  */
 export const handlePushClicks = (scope: WorkerScope, options: { url?: string } = {}) => {
   scope.addEventListener('notificationclick', (event) => {
@@ -28,10 +30,12 @@ export const handlePushClicks = (scope: WorkerScope, options: { url?: string } =
     const send = pushSend(data);
     if (send === null) return;
     event.notification.close();
-    const link = pushLink(data);
+    const button = event.action || null;
+    const link = pushTarget(data, button);
     const web = link && (link.startsWith('/') || link.startsWith(scope.location.origin)) ? link : null;
     const target = new URL(web ?? (typeof data?.url === 'string' ? data.url : (options.url ?? '/')), scope.location.origin);
     target.searchParams.set(PUSH_PARAM, send);
+    if (button) target.searchParams.set(BUTTON_PARAM, button);
     event.waitUntil(scope.clients.openWindow(target.toString()));
   });
 };

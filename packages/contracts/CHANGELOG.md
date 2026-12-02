@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0
+
+- `register` gains `pushButtons`, for apps that draw notifications and their buttons themselves.
+- `conformance/push_buttons.json`: how every SDK reads notification buttons and where a tap goes.
+
 ## 0.21.0
 
 - `inbox_action` schema for marking App Inbox messages read or removing them, with fixtures.

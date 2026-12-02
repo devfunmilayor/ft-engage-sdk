@@ -4,17 +4,71 @@
   "title": "Register",
   "type": "object",
   "additionalProperties": false,
-  "required": ["installId", "platform"],
+  "required": [
+    "installId",
+    "platform"
+  ],
   "properties": {
-    "installId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$" },
-    "platform": { "enum": ["ios", "android", "web"] },
-    "appVersion": { "type": "string", "maxLength": 32 },
-    "sdkVersion": { "type": "string", "maxLength": 32 },
-    "timezone": { "type": "string", "maxLength": 64 },
-    "locale": { "type": "string", "maxLength": 16 },
-    "pushStatus": { "enum": ["granted", "denied", "unknown"] },
-    "pushToken": { "type": "string", "minLength": 20, "maxLength": 4096 }
+    "installId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,64}$"
+    },
+    "platform": {
+      "enum": [
+        "ios",
+        "android",
+        "web"
+      ]
+    },
+    "appVersion": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "sdkVersion": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "timezone": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "locale": {
+      "type": "string",
+      "maxLength": 16
+    },
+    "pushStatus": {
+      "enum": [
+        "granted",
+        "denied",
+        "unknown"
+      ]
+    },
+    "pushToken": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 4096
+    },
+    "pushButtons": {
+      "type": "boolean",
+      "description": "The app shows notification buttons itself, so the platform may send Android pushes as data for the SDK to draw."
+    }
   },
-  "if": { "required": ["pushToken"], "properties": { "pushToken": true } },
-  "then": { "required": ["pushStatus"], "properties": { "pushStatus": { "const": "granted" } } }
+  "if": {
+    "required": [
+      "pushToken"
+    ],
+    "properties": {
+      "pushToken": true
+    }
+  },
+  "then": {
+    "required": [
+      "pushStatus"
+    ],
+    "properties": {
+      "pushStatus": {
+        "const": "granted"
+      }
+    }
+  }
 }

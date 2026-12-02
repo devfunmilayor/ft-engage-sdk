@@ -12,14 +12,14 @@ import type { CapturedFrame, FrameConfig, FrameReason } from './frames.ts';
 import { bandOf, browserChecks, riskOf } from './integrity.ts';
 import type { IntegrityCheck, IntegrityResult, TokenProvider } from './integrity.ts';
 import { readLink } from './links.ts';
-import { pushLink, pushSend } from './push.ts';
+import { pushSend, pushTarget } from './push.ts';
 import { parseInbox } from './inbox.ts';
 import type { Inbox } from './inbox.ts';
 import { redactText } from './redact.ts';
 import { MemoryStorage } from './storage.ts';
 import type { KeyValueStorage } from './storage.ts';
 
-export const SDK_VERSION = '0.21.0';
+export const SDK_VERSION = '0.22.0';
 
 type Value = string | number | boolean | null;
 type Props = Record<string, Value>;
@@ -41,6 +41,11 @@ export interface EngageConfig {
   timezone?: string;
   locale?: string;
   sessionTimeoutMs?: number;
+  /**
+   * Set when your app draws notifications itself and shows their buttons, for example with Notifee in React
+   * Native. Android pushes with buttons then arrive as data for you to draw. Browsers show buttons on their own.
+   */
+  pushButtons?: boolean;
   /** In-app messages built in the console. On by default; draw them with `mountInApp` or your own UI. */
   inApp?: boolean;
   /** Real-screen frames and replay, masked on the device. Off until set. */
@@ -201,6 +206,7 @@ export class FtEngage {
       ...(this.config.locale ? { locale: this.config.locale } : {}),
       ...(push?.status ? { pushStatus: push.status } : {}),
       ...(push?.token ? { pushToken: push.token } : {}),
+      ...(this.config.pushButtons ? { pushButtons: true } : {}),
     };
   }
 
@@ -238,22 +244,26 @@ export class FtEngage {
     this.reportPush('push.received', data);
   }
 
-  /** Call with a notification's data when the person taps it. Reported once per send. Returns the campaign's deep link, if any. */
-  pushOpened(data: Record<string, unknown>): string | null {
-    this.reportPush('push.opened', data);
-    return pushLink(data);
+  /**
+   * Call with a notification's data when the person taps it, and the id of the button they tapped, if any.
+   * Reported once per send. Returns where to go: the button's link or the campaign's deep link, if any.
+   */
+  pushOpened(data: Record<string, unknown>, button?: string | null): string | null {
+    this.reportPush('push.opened', data, button);
+    return pushTarget(data, button);
   }
 
   private openedSends = new Set<string>();
 
-  private reportPush(name: string, data: Record<string, unknown>) {
+  private reportPush(name: string, data: Record<string, unknown>, button?: string | null) {
     const send = pushSend(data);
     if (send === null) return;
     if (name === 'push.opened') {
       if (this.openedSends.has(send)) return;
       this.openedSends.add(send);
     }
-    this.track(name, { send });
+    const tapped = button && /^[a-z0-9_-]{1,16}$/.test(button) ? { button } : {};
+    this.track(name, { send, ...tapped });
   }
 
   async identify(userId: string, extra: { email?: string; phone?: string; traits?: Record<string, unknown>; consent?: Record<string, boolean>; userHash?: string; userHashExpiresAt?: number } = {}) {

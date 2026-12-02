@@ -7,7 +7,7 @@ Each message has a title, a body, an optional image and an optional deep link. R
 | Platform | Read the inbox | Mark read | Remove |
 |---|---|---|---|
 | Flutter | `engage.inbox()`, or the ready-made `EngageInbox` widget | `engage.markInboxRead(ids)` | `engage.removeFromInbox(ids)` |
-| Web and React | `engage.inbox()` | `engage.markInboxRead(ids)` | `engage.removeFromInbox(ids)` |
+| Web and React | `engage.inbox()`, or `createInboxStore(engage)` | `engage.markInboxRead(ids)` | `engage.removeFromInbox(ids)` |
 | React Native | `useInbox(engage)` gives `messages`, `unread`, `markRead`, `remove` and `refresh` | | |
 | iOS | `await engage.inbox()` | `await engage.markInboxRead(ids)` | `await engage.removeFromInbox(ids)` |
 | Android | `engage.inbox()`, off the main thread | `engage.markInboxRead(ids)` | `engage.removeFromInbox(ids)` |
@@ -22,6 +22,24 @@ EngageInbox(
   },
 )
 ```
+
+On the web, `createInboxStore` keeps the inbox as state any UI can follow. In React:
+
+```tsx
+import { useMemo, useSyncExternalStore, useEffect } from 'react';
+import { createInboxStore } from '@ft-engage/sdk';
+
+function InboxList({ engage }) {
+  const store = useMemo(() => createInboxStore(engage), [engage]);
+  const inbox = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  useEffect(() => void store.refresh(), [store]);
+  return inbox.messages.map((m) => (
+    <button key={m.id} onClick={() => store.markRead(m)}>{m.title}</button>
+  ));
+}
+```
+
+Reading or removing a message updates the list straight away, then tells the server.
 
 The inbox follows consent like everything else: when the app needs consent and the person has not given it, the inbox is empty and nothing is sent.
 

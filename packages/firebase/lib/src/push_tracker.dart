@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:ft_engage_flutter/ft_engage_flutter.dart' show PushButton;
 
 typedef PushTrack =
     Future<void> Function(String name, {Map<String, Object?> props});
@@ -81,14 +82,35 @@ class PushTracker {
     _subscriptions.clear();
   }
 
-  Future<void> _report(String name, Map<String, Object?> data) async {
+  /// Reports a tap on a notification your app drew itself, for example with
+  /// flutter_local_notifications, with the id of the button tapped, if any.
+  /// The button's own link, or the campaign's deep link, goes to [onLink].
+  Future<void> opened(Map<String, Object?> data, {String? button}) =>
+      _report('push.opened', data, button);
+
+  /// The buttons a notification carries, to draw them yourself.
+  static List<PushButton> buttonsOf(Map<String, Object?> data) =>
+      PushButton.listOf(data);
+
+  Future<void> _report(
+    String name,
+    Map<String, Object?> data, [
+    String? button,
+  ]) async {
     final send = sendOf(data);
     if (send == null) return;
     if (name == 'push.opened' && !_opened.add(send)) return;
-    final link = name == 'push.opened' ? linkOf(data) : null;
+    final link = name == 'push.opened'
+        ? PushButton.targetOf(data, button)
+        : null;
     if (link != null) onLink?.call(link);
+    final tapped =
+        button != null && PushButton.listOf(data).any((b) => b.id == button);
     try {
-      await _track(name, props: {'send': send});
+      await _track(
+        name,
+        props: {'send': send, 'button': ?(tapped ? button : null)},
+      );
     } on Object {
       return;
     }
