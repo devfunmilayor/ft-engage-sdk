@@ -127,6 +127,7 @@ object FtEngageAndroid {
         engage.integrityChecks = { AndroidIntegrity.checks(application, config.signatureSha256) }
         config.playCloudProjectNumber?.let { engage.integrityToken = PlayIntegrity.provider(application, it) }
         if (config.integrity) Thread({ runCatching { engage.checkIntegrity() } }, "ft-engage-integrity").apply { isDaemon = true }.start()
+        if (engage.needsInstallSource) PlayInstallReferrer.read(application) { engage.reportInstallSource(it) }
         val connectivity = application.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
         engage.onUnmeteredNetwork = {
             runCatching {

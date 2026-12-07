@@ -24,6 +24,12 @@ await engage.track("transfer.sent", ["method": "bank"])
 
 Set `view.engageSensitive = true` on any view to keep it out of screen reading. Text is masked on the device: emails, amounts of money and runs of four or more digits. SwiftUI apps call `engage.screen("Name")` in `.onAppear` and `engage.content(...)` where useful.
 
+## Where installs came from
+
+`FtEngageUIKit.start` asks AdServices for the Apple Search Ads token once, on the first launch, and reports it after the install is registered. The token needs no permission prompt and no tracking consent from Apple; FT.Engage exchanges it with Apple and only learns whether the install came from a Search Ads campaign. Apple can take a moment to know about a new install, so the token is sent up to 3 times, 30 seconds apart.
+
+In a SwiftUI app without `FtEngageUIKit.start`, call `await engage.reportAppleSearchAds()` once after `FtEngage` is created.
+
 ## Report issues
 
 ```swift

@@ -133,4 +133,40 @@ class FtEngageTest {
         assertEquals("paid", props.getString("medium"))
         assertNotEquals(JSONArray().length(), t.named("link.opened").size)
     }
+
+    @Test fun installSourceIsReportedOnceAfterRegisteringAndSurvivesNoNetwork() {
+        val t = FakeTransport()
+        val s = MemoryStorage()
+        val e = make(t, s)
+        assertTrue(e.needsInstallSource)
+        e.reportInstallSource("utm_source=google-play&utm_medium=organic")
+        assertTrue(!e.needsInstallSource)
+        e.flushNow()
+        val sent = t.sent.filter { it.first == "/v1/attribution/install" }
+        assertEquals(1, sent.size)
+        assertEquals("utm_source=google-play&utm_medium=organic", sent[0].third.getString("referrer"))
+        assertTrue(sent[0].third.getString("installId").isNotEmpty())
+        assertTrue(t.sent.indexOfFirst { it.first == "/v1/register" } < t.sent.indexOfFirst { it.first == "/v1/attribution/install" })
+        e.reportInstallSource("again")
+        e.flushNow(force = true)
+        assertEquals(1, t.sent.count { it.first == "/v1/attribution/install" })
+
+        val offline = FakeTransport().apply { status = 503 }
+        val kept = MemoryStorage()
+        make(offline, kept).apply { reportInstallSource(null, "apple-token-1") }.flushNow()
+        val online = FakeTransport()
+        make(online, kept).flushNow(force = true)
+        assertEquals("apple-token-1", online.sent.single { it.first == "/v1/attribution/install" }.third.getString("appleToken"))
+        val again = make(online, kept)
+        again.flushNow(force = true)
+        assertEquals("waits 30 seconds before asking again", 1, online.sent.count { it.first == "/v1/attribution/install" })
+        clock += 31_000
+        again.flushNow(force = true)
+        clock += 31_000
+        again.flushNow(force = true)
+        clock += 31_000
+        again.flushNow(force = true)
+        assertEquals("an Apple token is tried 3 times at most", 3, online.sent.count { it.first == "/v1/attribution/install" })
+        assertTrue(!online.sent.last { it.first == "/v1/attribution/install" }.third.has("tries"))
+    }
 }

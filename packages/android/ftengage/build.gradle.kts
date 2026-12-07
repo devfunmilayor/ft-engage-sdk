@@ -46,6 +46,7 @@ configure<org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension> {
 dependencies {
     "compileOnly"("com.google.mlkit:genai-prompt:1.0.0-beta5")
     "compileOnly"("com.google.android.play:integrity:1.6.0")
+    "compileOnly"("com.android.installreferrer:installreferrer:2.2")
     "compileOnly"("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     "testImplementation"("junit:junit:4.13.2")
     "testImplementation"("org.json:json:20180813")
