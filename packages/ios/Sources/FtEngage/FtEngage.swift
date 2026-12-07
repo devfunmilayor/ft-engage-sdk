@@ -115,6 +115,7 @@ public actor FtEngage {
     private var pendingRegister: [String: Any]?
     private var pendingIdentify: [String: Any]?
     private var pendingLogout = false
+    private var pendingInstallSource: [String: Any]?
     private var pendingIssues: [[String: Any]] = []
     private var pendingConsents: [[String: Any]] = []
     private var userId: String?
@@ -164,6 +165,7 @@ public actor FtEngage {
         installId = id
         userId = storage.get("user")
         consent = storage.get("consent")
+        pendingInstallSource = storage.get("install_source").flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         if let data = storage.get("queue")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { queue = saved }
         if let data = storage.get("issues")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { pendingIssues = saved }
         if let data = storage.get("consents")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { pendingConsents = saved }
@@ -371,7 +373,8 @@ public actor FtEngage {
         inApp?.forget()
         replay.restart()
         await uploader?.clear()
-        for key in ["queue", "issues", "user", "registered", "consent", "referrer", "crash", "integrity.at", "integrity.band", "consents"] { storage.set(key, nil) }
+        for key in ["queue", "issues", "user", "registered", "consent", "referrer", "crash", "integrity.at", "integrity.band", "consents", "install_source", "install_source.done"] { storage.set(key, nil) }
+        pendingInstallSource = nil
         queue.removeAll()
         pendingIssues.removeAll()
         pendingIdentify = nil
@@ -682,6 +685,54 @@ public actor FtEngage {
         }
     }
 
+    /// True until this install has reported where it came from, so the app only asks Apple once.
+    public var needsInstallSource: Bool { storage.get("install_source.done") == nil && pendingInstallSource == nil }
+
+    /// Reports an Apple Search Ads token, or a referrer, once per install. It waits for the install to be registered
+    /// and is kept until the server has answered, so a launch without network is not lost.
+    public func reportInstallSource(referrer: String? = nil, appleToken: String? = nil) async {
+        guard canCollect, needsInstallSource else { return }
+        let r = referrer?.trimmingCharacters(in: .whitespaces).prefix(1000)
+        let a = appleToken?.trimmingCharacters(in: .whitespaces).prefix(4096)
+        var body: [String: Any] = [:]
+        if let r, !r.isEmpty { body["referrer"] = String(r) }
+        if let a, !a.isEmpty { body["appleToken"] = String(a) }
+        guard !body.isEmpty else { return }
+        pendingInstallSource = body
+        storage.set("install_source", Self.encode(body))
+        await flush()
+    }
+
+    /// Asks AdServices for this install's Apple Search Ads token and reports it. Does nothing where AdServices is missing.
+    public func reportAppleSearchAds() async {
+        guard canCollect, needsInstallSource, let token = AppleSearchAds.token() else { return }
+        await reportInstallSource(appleToken: token)
+    }
+
+    /// Apple can take a little while to know about an install, and the answer to that is in a body the transport does
+    /// not read, so a token is sent up to 3 times at least 30 seconds apart. The server ignores repeats once attributed.
+    private func sendInstallSource() async {
+        guard let body = pendingInstallSource, storage.get("registered") != nil else { return }
+        if let next = body["next"] as? Double, now().timeIntervalSince1970 < next { return }
+        var payload = body
+        payload["tries"] = nil
+        payload["next"] = nil
+        payload["installId"] = installId
+        guard let status = try? await post("/v1/attribution/install", payload), status == 200 || status == 400 else { return }
+        let tries = ((body["tries"] as? Int) ?? 0) + 1
+        if status == 200, body["appleToken"] != nil, tries < 3 {
+            var again = body
+            again["tries"] = tries
+            again["next"] = now().timeIntervalSince1970 + 30
+            pendingInstallSource = again
+            storage.set("install_source", Self.encode(again))
+        } else {
+            pendingInstallSource = nil
+            storage.set("install_source", nil)
+            storage.set("install_source.done", "1")
+        }
+    }
+
     private func post(_ path: String, _ body: Any) async throws -> Int {
         var base = config.endpoint.absoluteString
         while base.hasSuffix("/") { base.removeLast() }
@@ -704,6 +755,7 @@ public actor FtEngage {
             storage.set("registered", Self.encode(r))
             pendingRegister = nil
         }
+        await sendInstallSource()
         if pendingLogout {
             guard await step("/v1/logout", ["installId": installId], [200, 400, 404]) else { return }
             pendingLogout = false

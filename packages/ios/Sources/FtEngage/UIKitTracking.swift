@@ -118,6 +118,7 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
     public static func start(_ engage: FtEngage, readEvery seconds: TimeInterval = 1.5) {
         guard engageInstance == nil else { return }
         engageInstance = engage
+        Task { await engage.reportAppleSearchAds() }
         if let original = class_getInstanceMethod(UIViewController.self, #selector(UIViewController.viewDidAppear(_:))),
            let swizzled = class_getInstanceMethod(UIViewController.self, #selector(UIViewController.ftEngage_viewDidAppear(_:))) {
             method_exchangeImplementations(original, swizzled)

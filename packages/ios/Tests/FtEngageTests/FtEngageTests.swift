@@ -121,4 +121,41 @@ final class FtEngageTests: XCTestCase {
         XCTAssertEqual(props?["source"] as? String, "tiktok")
         XCTAssertEqual(props?["medium"] as? String, "paid")
     }
+
+    func testInstallSourceIsReportedOnceAfterRegisteringAndAppleTokensAreTriedThreeTimes() async throws {
+        let t = FakeTransport()
+        let s = MemoryStorage()
+        let c = Clock()
+        let engage = try make(t, s, c)
+        let fresh = await engage.needsInstallSource
+        XCTAssertTrue(fresh)
+        await engage.reportInstallSource(referrer: "utm_source=apple")
+        let paths = t.sent.map(\.path)
+        XCTAssertLessThan(paths.firstIndex(of: "/v1/register")!, paths.firstIndex(of: "/v1/attribution/install")!)
+        XCTAssertEqual(t.sent.first { $0.path == "/v1/attribution/install" }?.body["referrer"] as? String, "utm_source=apple")
+        await engage.reportInstallSource(referrer: "again")
+        await engage.flush(force: true)
+        XCTAssertEqual(t.sent.filter { $0.path == "/v1/attribution/install" }.count, 1)
+
+        let offline = FakeTransport()
+        offline.status = 503
+        let kept = MemoryStorage()
+        let first = try make(offline, kept, c)
+        await first.reportInstallSource(appleToken: "apple-token-1")
+        let online = FakeTransport()
+        let second = try make(online, kept, c)
+        await second.flush(force: true)
+        await second.flush(force: true)
+        XCTAssertEqual(online.sent.filter { $0.path == "/v1/attribution/install" }.count, 1, "waits 30 seconds before asking again")
+        for _ in 0..<3 {
+            c.date = c.date.addingTimeInterval(31)
+            await second.flush(force: true)
+        }
+        let sent = online.sent.filter { $0.path == "/v1/attribution/install" }
+        XCTAssertEqual(sent.count, 3)
+        XCTAssertEqual(sent.last?.body["appleToken"] as? String, "apple-token-1")
+        XCTAssertNil(sent.last?.body["tries"])
+        let done = await second.needsInstallSource
+        XCTAssertFalse(done)
+    }
 }

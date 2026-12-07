@@ -39,6 +39,18 @@ Set `view.engageSensitive = true` on any view to keep it out of screen reading. 
 
 Build and test: `./gradlew :ftengage:testDebugUnitTest`.
 
+## Where installs came from
+
+Add Google's install referrer library and the SDK reads the Play Store referrer once, on the first launch, and reports it after the install is registered. Installs from FT.Engage tracking links are then attributed exactly.
+
+```kotlin
+dependencies {
+    implementation("com.android.installreferrer:installreferrer:2.2")
+}
+```
+
+Without the library nothing is read, and links the app is opened with are still reported. `engage.reportInstallSource(referrer)` reports a referrer you read yourself.
+
 ## Report issues
 
 ```kotlin

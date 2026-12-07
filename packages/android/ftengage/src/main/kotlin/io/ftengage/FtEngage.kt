@@ -152,6 +152,7 @@ class FtEngage(
     private var pendingRegister: JSONObject? = null
     private var pendingIdentify: JSONObject? = null
     private var pendingLogout = false
+    private var pendingInstallSource: JSONObject? = storage.get("install_source")?.let { runCatching { JSONObject(it) }.getOrNull() }
     private val pendingIssues = ArrayList<JSONObject>()
     private val pendingConsents = ArrayList<JSONObject>()
     private var userId: String? = storage.get("user")
@@ -354,7 +355,8 @@ class FtEngage(
         inApp?.forget()
         replay.restart()
         uploader?.clear()
-        for (key in listOf("queue", "issues", "user", "registered", "consent", "referrer", "crash", "integrity.at", "integrity.band", "consents")) storage.set(key, null)
+        for (key in listOf("queue", "issues", "user", "registered", "consent", "referrer", "crash", "integrity.at", "integrity.band", "consents", "install_source", "install_source.done")) storage.set(key, null)
+        pendingInstallSource = null
         queue.clear()
         pendingIssues.clear()
         pendingIdentify = null
@@ -682,6 +684,50 @@ class FtEngage(
         executor.execute { runCatching { post("/v1/attribution/install", body) } }
     }
 
+    /** True until this install has reported where it came from, so the app only reads the referrer once. */
+    val needsInstallSource: Boolean
+        @Synchronized get() = storage.get("install_source.done") == null && pendingInstallSource == null
+
+    /**
+     * Reports the Google Play install referrer, or an Apple Search Ads token, once per install. It waits for the
+     * install to be registered and is kept until the server has answered, so a launch without network is not lost.
+     */
+    @Synchronized fun reportInstallSource(referrer: String?, appleToken: String? = null) {
+        if (!canCollect || !needsInstallSource) return
+        val r = referrer?.trim()?.take(1000)?.ifEmpty { null }
+        val a = appleToken?.trim()?.take(4096)?.ifEmpty { null }
+        if (r == null && a == null) return
+        val body = JSONObject().apply { r?.let { put("referrer", it) }; a?.let { put("appleToken", it) } }
+        pendingInstallSource = body
+        storage.set("install_source", body.toString())
+        flush()
+    }
+
+    /**
+     * Apple can take a little while to know about an install, and the answer to that is in a body this transport does
+     * not read, so a token is sent up to 3 times at least 30 seconds apart. The server ignores repeats once attributed.
+     */
+    private fun sendInstallSource() {
+        val body = synchronized(this) { pendingInstallSource } ?: return
+        if (synchronized(this) { storage.get("registered") } == null) return
+        if (now() < (body.optLong("next", 0L))) return
+        val payload = JSONObject(body.toString()).apply { remove("tries"); remove("next") }.put("installId", installId)
+        val status = runCatching { post("/v1/attribution/install", payload.toString()) }.getOrNull()
+        if (status != 200 && status != 400) return
+        synchronized(this) {
+            val tries = body.optInt("tries", 0) + 1
+            if (status == 200 && body.has("appleToken") && tries < 3) {
+                val again = JSONObject(body.toString()).put("tries", tries).put("next", now() + 30_000)
+                pendingInstallSource = again
+                storage.set("install_source", again.toString())
+            } else {
+                pendingInstallSource = null
+                storage.set("install_source", null)
+                storage.set("install_source.done", "1")
+            }
+        }
+    }
+
     private fun post(path: String, body: String): Int {
         val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}")
         config.appId?.let { headers["x-engage-app"] = it }
@@ -708,6 +754,7 @@ class FtEngage(
             if (!step("/v1/register", r.toString(), setOf(200, 400))) return
             synchronized(this) { storage.set("registered", r.toString()); pendingRegister = null }
         }
+        sendInstallSource()
         if (synchronized(this) { pendingLogout }) {
             if (!step("/v1/logout", JSONObject().put("installId", installId).toString(), setOf(200, 400, 404))) return
             synchronized(this) { pendingLogout = false }
