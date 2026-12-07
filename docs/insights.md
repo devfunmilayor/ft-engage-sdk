@@ -9,7 +9,7 @@ Insights show which screens people use, where they tap, what each screen says, w
 ```dart
 final engage = await FtEngage.init(
   publicKey: const String.fromEnvironment('ENGAGE_KEY'),
-  endpoint: Uri.parse('https://your-api.example.com'),
+  endpoint: Uri.parse('https://engage-api-eeojamjqqa-ew.a.run.app'),
   insights: const InsightsConfig(),
 );
 

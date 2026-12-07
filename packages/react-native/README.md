@@ -9,7 +9,7 @@ npm install @ft-engage/react-native @react-native-async-storage/async-storage
 ```tsx
 import { initEngage, trackNavigation } from '@ft-engage/react-native';
 
-const { engage } = await initEngage({ publicKey: 'pk_test_...', endpoint: 'https://your-api.example.com', appVersion: '1.0.0' });
+const { engage } = await initEngage({ publicKey: 'pk_test_...', endpoint: 'https://engage-api-eeojamjqqa-ew.a.run.app', appVersion: '1.0.0' });
 
 <NavigationContainer
   ref={navigationRef}

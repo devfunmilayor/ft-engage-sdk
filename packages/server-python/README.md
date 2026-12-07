@@ -12,7 +12,7 @@ Or straight from GitHub: `pip install "ft-engage @ git+https://github.com/devfun
 import os
 from ft_engage import FtEngage, event_id_from, sign_identity
 
-engage = FtEngage(os.environ["ENGAGE_SECRET_KEY"], "https://your-api.example.com")
+engage = FtEngage(os.environ["ENGAGE_SECRET_KEY"], "https://engage-api-eeojamjqqa-ew.a.run.app")
 
 engage.track([{"eventId": event_id_from(f"order:{order.id}:shipped"), "name": "order.shipped", "installId": install_id, "userId": "user_1001", "props": {"carrier": "dhl"}}])
 engage.identify(install_id, "user_1001", email="ada@example.com", consent={"email": "granted"})

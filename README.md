@@ -1,6 +1,6 @@
 # FT.Engage SDK
 
-Open-source SDKs for [FT.Engage](https://ft-engage-docs-9019.web.app), a lifecycle and engagement platform for apps. Add one to your app to record installs, screens, taps, errors and sessions, link the device to the person using it, and receive push and in-app messages. Add a server library to your backend to send the events your app cannot see.
+Open-source SDKs for [FT.Engage](https://ft-engage-docs-5042.web.app), a lifecycle and engagement platform for apps. Add one to your app to record installs, screens, taps, errors and sessions, link the device to the person using it, and receive push and in-app messages. Add a server library to your backend to send the events your app cannot see.
 
 Every SDK speaks one [protocol](docs/PROTOCOL.md), checked against the same [JSON Schemas](packages/contracts), so FT.Engage reads every app the same way whatever it is built with.
 
@@ -60,6 +60,8 @@ Everything is masked on the device before it leaves: field values are never read
 
 The same three steps on every platform: start the SDK once with your public key and endpoint, identify the person after sign in, and track what matters.
 
+The hosted sandbox API is at `https://engage-api-eeojamjqqa-ew.a.run.app`, and the examples below use it. Copy your project's key and endpoint from the console's Get started page. Production gets its own address when it opens.
+
 ### Flutter
 
 ```bash
@@ -73,7 +75,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final engage = await FtEngage.init(
     publicKey: const String.fromEnvironment('ENGAGE_KEY'),
-    endpoint: Uri.parse('https://your-api.example.com'),
+    endpoint: Uri.parse('https://engage-api-eeojamjqqa-ew.a.run.app'),
     appVersion: '1.0.0',
     insights: const InsightsConfig(),
   );
@@ -102,7 +104,7 @@ import { autoTrack } from '@ft-engage/sdk/web';
 
 const engage = await FtEngage.init({
   publicKey: 'pk_test_...',
-  endpoint: 'https://your-api.example.com',
+  endpoint: 'https://engage-api-eeojamjqqa-ew.a.run.app',
   platform: 'web',
   appVersion: '1.0.0',
   storage: browserStorage(),
@@ -124,7 +126,7 @@ npm install @ft-engage/react-native @react-native-async-storage/async-storage
 ```tsx
 import { initEngage, trackNavigation } from '@ft-engage/react-native';
 
-const { engage } = await initEngage({ publicKey: 'pk_test_...', endpoint: 'https://your-api.example.com', appVersion: '1.0.0' });
+const { engage } = await initEngage({ publicKey: 'pk_test_...', endpoint: 'https://engage-api-eeojamjqqa-ew.a.run.app', appVersion: '1.0.0' });
 
 <NavigationContainer
   ref={navigationRef}
@@ -142,7 +144,7 @@ import FtEngage
 
 let engage = try FtEngage(config: EngageConfig(
   publicKey: "pk_test_...",
-  endpoint: URL(string: "https://your-api.example.com")!,
+  endpoint: URL(string: "https://engage-api-eeojamjqqa-ew.a.run.app")!,
   appVersion: "1.0.0"
 ))
 FtEngageUIKit.start(engage)
@@ -166,7 +168,7 @@ class App : Application() {
         super.onCreate()
         engage = FtEngageAndroid.start(this, EngageConfig(
             publicKey = "pk_test_...",
-            endpoint = "https://your-api.example.com",
+            endpoint = "https://engage-api-eeojamjqqa-ew.a.run.app",
             appVersion = BuildConfig.VERSION_NAME,
         ))
     }
@@ -181,7 +183,7 @@ engage.track("signup.completed", mapOf("plan" to "free"))
 ```js
 import { FtEngageServer, eventIdFrom, signIdentity } from '@ft-engage/node';
 
-const engage = new FtEngageServer({ secretKey: process.env.ENGAGE_SECRET_KEY, endpoint: 'https://your-api.example.com' });
+const engage = new FtEngageServer({ secretKey: process.env.ENGAGE_SECRET_KEY, endpoint: 'https://engage-api-eeojamjqqa-ew.a.run.app' });
 await engage.track([{ eventId: eventIdFrom(`order:${order.id}:shipped`), name: 'order.shipped', installId, userId: 'user_1001' }]);
 res.json(signIdentity(process.env.ENGAGE_IDENTITY_SECRET, user.id, 24 * 3600));
 ```
@@ -206,7 +208,7 @@ The same calls exist in [Python](packages/server-python/README.md), [Go](package
 | [Protocol](docs/PROTOCOL.md) | The wire format every SDK follows |
 | [Versioning](docs/versioning.md) | How releases and tags work |
 
-The product documentation, with the console and the HTTP API, is at [ft-engage-docs-9019.web.app](https://ft-engage-docs-9019.web.app/docs/sdks/).
+The product documentation, with the console and the HTTP API, is at [ft-engage-docs-5042.web.app](https://ft-engage-docs-5042.web.app/docs/sdks/).
 
 ## Repository layout
 

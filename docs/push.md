@@ -27,7 +27,7 @@ import 'package:ft_engage_flutter/ft_engage_flutter.dart';
 await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 final engage = await FtEngage.init(
   publicKey: const String.fromEnvironment('ENGAGE_KEY'),
-  endpoint: Uri.parse('https://your-api.example.com'),
+  endpoint: Uri.parse('https://engage-api-eeojamjqqa-ew.a.run.app'),
   pushSource: FirebasePushSource(),
 );
 ```

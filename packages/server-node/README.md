@@ -9,7 +9,7 @@ npm install @ft-engage/node
 ```ts
 import { FtEngageServer, eventIdFrom, signIdentity } from '@ft-engage/node';
 
-const engage = new FtEngageServer({ secretKey: process.env.ENGAGE_SECRET_KEY!, endpoint: 'https://your-api.example.com' });
+const engage = new FtEngageServer({ secretKey: process.env.ENGAGE_SECRET_KEY!, endpoint: 'https://engage-api-eeojamjqqa-ew.a.run.app' });
 
 await engage.track([{ eventId: eventIdFrom(`order:${order.id}:shipped`), name: 'order.shipped', installId, userId: 'user_1001', props: { carrier: 'dhl' } }]);
 await engage.identify({ installId, userId: 'user_1001', email: 'ada@example.com', consent: { email: 'granted' } });

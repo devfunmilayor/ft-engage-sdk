@@ -12,7 +12,7 @@ requires-python = ">=3.9"
 dependencies = []
 
 [project.urls]
-Homepage = "https://ft-engage-docs-9019.web.app/docs/server-libraries/"
+Homepage = "https://ft-engage-docs-5042.web.app/docs/server-libraries/"
 Source = "https://github.com/devfunmilayor/ft-engage-sdk"
 
 [tool.setuptools.packages.find]

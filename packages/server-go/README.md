@@ -9,7 +9,7 @@ go get github.com/devfunmilayor/ft-engage-sdk/packages/server-go@v0.22.0
 ```go
 import ftengage "github.com/devfunmilayor/ft-engage-sdk/packages/server-go"
 
-engage, err := ftengage.New(os.Getenv("ENGAGE_SECRET_KEY"), "https://your-api.example.com")
+engage, err := ftengage.New(os.Getenv("ENGAGE_SECRET_KEY"), "https://engage-api-eeojamjqqa-ew.a.run.app")
 
 _, err = engage.Track(ctx, []ftengage.Event{{EventID: ftengage.EventIDFrom("order:" + order.ID + ":shipped"), Name: "order.shipped", InstallID: installID, UserID: "user_1001", Props: map[string]any{"carrier": "dhl"}}})
 _, err = engage.Identify(ctx, ftengage.Identify{InstallID: installID, UserID: "user_1001", Email: "ada@example.com", Consent: map[string]string{"email": "granted"}})

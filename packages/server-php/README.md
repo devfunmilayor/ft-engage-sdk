@@ -12,7 +12,7 @@ Or straight from GitHub: add `{"type": "vcs", "url": "https://github.com/devfunm
 use FtEngage\Client;
 use FtEngage\Identity;
 
-$engage = new Client(getenv('ENGAGE_SECRET_KEY'), 'https://your-api.example.com');
+$engage = new Client(getenv('ENGAGE_SECRET_KEY'), 'https://engage-api-eeojamjqqa-ew.a.run.app');
 
 $engage->track([['eventId' => Identity::eventIdFrom("order:{$order->id}:shipped"), 'name' => 'order.shipped', 'installId' => $installId, 'userId' => 'user_1001', 'props' => ['carrier' => 'dhl']]]);
 $engage->identify(['installId' => $installId, 'userId' => 'user_1001', 'email' => 'ada@example.com', 'consent' => ['email' => 'granted']]);

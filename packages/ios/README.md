@@ -13,7 +13,7 @@ Then:
 ```swift
 import FtEngage
 
-let engage = try FtEngage(config: EngageConfig(publicKey: "pk_test_...", endpoint: URL(string: "https://your-api.example.com")!, appVersion: "1.0.0"))
+let engage = try FtEngage(config: EngageConfig(publicKey: "pk_test_...", endpoint: URL(string: "https://engage-api-eeojamjqqa-ew.a.run.app")!, appVersion: "1.0.0"))
 FtEngageUIKit.start(engage)
 
 await engage.identify("user_1001", email: "ada@example.com")
