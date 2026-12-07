@@ -6,7 +6,7 @@ Pure Dart core of the FT.Engage SDK. It has no Flutter dependency, so it also ru
 final client = await EngageClient.create(
   config: EngageConfig(
     publicKey: 'pk_live_...',
-    endpoint: Uri.parse('https://your-api.example.com'),
+    endpoint: Uri.parse('https://engage-api-eeojamjqqa-ew.a.run.app'),
   ),
   transport: HttpTransport(),
   storage: myEngageStorage,

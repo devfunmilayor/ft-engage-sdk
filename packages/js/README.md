@@ -12,7 +12,7 @@ import { autoTrack } from '@ft-engage/sdk/web';
 
 const engage = await FtEngage.init({
   publicKey: 'pk_test_...',
-  endpoint: 'https://your-api.example.com',
+  endpoint: 'https://engage-api-eeojamjqqa-ew.a.run.app',
   platform: 'web',
   appVersion: '1.0.0',
   storage: browserStorage(),
@@ -35,7 +35,7 @@ import { FtEngage, browserStorage } from '@ft-engage/sdk';
 
 export const engageReady = FtEngage.init({
   publicKey: 'pk_test_...',
-  endpoint: 'https://your-api.example.com',
+  endpoint: 'https://engage-api-eeojamjqqa-ew.a.run.app',
   platform: 'web',
   appVersion: '1.0.0',
   storage: browserStorage(),

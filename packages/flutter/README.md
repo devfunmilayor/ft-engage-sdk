@@ -5,7 +5,7 @@ Flutter plugin for FT.Engage. It stores state in encrypted Hive CE boxes, tracks
 ```dart
 final engage = await FtEngage.init(
   publicKey: 'pk_live_...',
-  endpoint: Uri.parse('https://your-api.example.com'),
+  endpoint: Uri.parse('https://engage-api-eeojamjqqa-ew.a.run.app'),
 );
 await engage.identify('user_1001');
 await engage.track('signup.completed', props: {'plan': 'free'});

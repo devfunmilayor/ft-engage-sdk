@@ -10,7 +10,7 @@ const _key = String.fromEnvironment(
 );
 const _endpoint = String.fromEnvironment(
   'ENGAGE_ENDPOINT',
-  defaultValue: 'http://localhost:8788',
+  defaultValue: 'https://engage-api-eeojamjqqa-ew.a.run.app',
 );
 
 Future<void> main() async {

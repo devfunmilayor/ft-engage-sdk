@@ -22,7 +22,7 @@ Start the SDK as early as you can, once per app launch. It creates a random inst
 ```dart
 final engage = await FtEngage.init(
   publicKey: const String.fromEnvironment('ENGAGE_KEY'),
-  endpoint: Uri.parse('https://your-api.example.com'),
+  endpoint: Uri.parse('https://engage-api-eeojamjqqa-ew.a.run.app'),
   appVersion: '1.0.0',
 );
 ```
@@ -33,7 +33,7 @@ final engage = await FtEngage.init(
 import { FtEngage, browserStorage } from '@ft-engage/sdk';
 import { autoTrack } from '@ft-engage/sdk/web';
 
-const engage = await FtEngage.init({ publicKey: 'pk_test_...', endpoint: 'https://your-api.example.com', platform: 'web', appVersion: '1.0.0', storage: browserStorage() });
+const engage = await FtEngage.init({ publicKey: 'pk_test_...', endpoint: 'https://engage-api-eeojamjqqa-ew.a.run.app', platform: 'web', appVersion: '1.0.0', storage: browserStorage() });
 autoTrack(engage);
 ```
 
@@ -42,23 +42,30 @@ autoTrack(engage);
 ```ts
 import { initEngage } from '@ft-engage/react-native';
 
-const { engage } = await initEngage({ publicKey: 'pk_test_...', endpoint: 'https://your-api.example.com', appVersion: '1.0.0' });
+const { engage } = await initEngage({ publicKey: 'pk_test_...', endpoint: 'https://engage-api-eeojamjqqa-ew.a.run.app', appVersion: '1.0.0' });
 ```
 
 **iOS**
 
 ```swift
-let engage = try FtEngage(config: EngageConfig(publicKey: "pk_test_...", endpoint: URL(string: "https://your-api.example.com")!, appVersion: "1.0.0"))
+let engage = try FtEngage(config: EngageConfig(publicKey: "pk_test_...", endpoint: URL(string: "https://engage-api-eeojamjqqa-ew.a.run.app")!, appVersion: "1.0.0"))
 FtEngageUIKit.start(engage)
 ```
 
 **Android**
 
 ```kotlin
-val engage = FtEngageAndroid.start(application, EngageConfig(publicKey = "pk_test_...", endpoint = "https://your-api.example.com", appVersion = BuildConfig.VERSION_NAME))
+val engage = FtEngageAndroid.start(application, EngageConfig(publicKey = "pk_test_...", endpoint = "https://engage-api-eeojamjqqa-ew.a.run.app", appVersion = BuildConfig.VERSION_NAME))
 ```
 
-The endpoint must be `https`. Plain `http` is accepted only for `localhost` while you develop.
+The endpoint is the address of the FT.Engage API:
+
+| Environment | Endpoint |
+|---|---|
+| Sandbox | `https://engage-api-eeojamjqqa-ew.a.run.app` |
+| Production | Not open yet. It gets its own address, and the console shows it once your company is on a plan. |
+
+The console's Get started and Keys pages show your project's key and endpoint together, ready to paste. The endpoint must be `https`. Plain `http` is accepted only for `localhost` while you run the API yourself.
 
 ## 3. Identify the person
 

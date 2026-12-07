@@ -25,7 +25,7 @@ class App : Application() {
     lateinit var engage: FtEngage
     override fun onCreate() {
         super.onCreate()
-        engage = FtEngageAndroid.start(this, EngageConfig(publicKey = "pk_test_...", endpoint = "https://your-api.example.com", appVersion = BuildConfig.VERSION_NAME))
+        engage = FtEngageAndroid.start(this, EngageConfig(publicKey = "pk_test_...", endpoint = "https://engage-api-eeojamjqqa-ew.a.run.app", appVersion = BuildConfig.VERSION_NAME))
     }
 }
 
