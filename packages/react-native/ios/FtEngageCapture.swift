@@ -1,5 +1,8 @@
 import UIKit
 import Vision
+#if canImport(AdServices)
+import AdServices
+#endif
 
 private func holdsPersonalData(_ text: String) -> Bool {
     let plain = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
@@ -122,5 +125,19 @@ class FtEngageCapture: NSObject {
     func integrityVerified(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         RnAppAttest.attested()
         resolve(nil)
+    }
+
+    /// The Apple Search Ads attribution token on iOS 14.3 and later. It needs no permission prompt.
+    @objc(installSource:rejecter:)
+    func installSource(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        DispatchQueue.global(qos: .utility).async {
+            var found: [String: String] = [:]
+            #if canImport(AdServices) && !targetEnvironment(simulator)
+            if #available(iOS 14.3, *), let token = try? AAAttribution.attributionToken() {
+                found["appleToken"] = token
+            }
+            #endif
+            resolve(found)
+        }
     }
 }

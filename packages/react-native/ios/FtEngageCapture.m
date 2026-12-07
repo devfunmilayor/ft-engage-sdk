@@ -19,4 +19,7 @@ RCT_EXTERN_METHOD(integrityToken:(NSString *)nonce
 RCT_EXTERN_METHOD(integrityVerified:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(installSource:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
 @end

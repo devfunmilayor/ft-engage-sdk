@@ -35,6 +35,7 @@ export const initEngage = (config: RnConfig): Promise<BoundEngage> =>
           },
         }
       : {}),
+    ...(NativeModules.FtEngageCapture?.installSource ? { installSource: () => NativeModules.FtEngageCapture.installSource() } : {}),
     asyncStorage: AsyncStorage,
     ...(typeof ErrorUtils !== 'undefined' && ErrorUtils ? { errorUtils: ErrorUtils } : {}),
   });

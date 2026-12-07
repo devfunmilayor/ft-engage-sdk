@@ -20,6 +20,10 @@ const { engage } = await initEngage({ publicKey: 'pk_test_...', endpoint: 'https
 
 `initEngage` keeps the event queue in AsyncStorage, flushes when the app goes to the background, reports crashes and uncaught errors with the trail of what the person did (your existing crash handler still runs), and reads the deep link that opened the app for UTM tags and ad click ids. Report what is on a screen with `engage.content({ title, texts, buttons, fields, errors })` and taps with `engage.tap({ x, y, label })`. Text is masked on the device.
 
+## Where installs came from
+
+On the first launch the SDK reads the Google Play install referrer on Android, or the Apple Search Ads token on iOS 14.3 and later, and reports it once, so installs from FT.Engage tracking links and Search Ads count toward the right campaign. Neither needs a permission prompt. Turn it off with `installSource: false` in `initEngage`.
+
 ## Report issues
 
 ```ts

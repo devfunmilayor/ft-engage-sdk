@@ -14,5 +14,6 @@ Pod::Spec.new do |s|
   s.source_files = "ios/**/*.{h,m,swift}"
   s.swift_version = "5.9"
   s.frameworks   = "Vision", "DeviceCheck", "CryptoKit"
+  s.weak_frameworks = "AdServices"
   s.dependency "React-Core"
 end

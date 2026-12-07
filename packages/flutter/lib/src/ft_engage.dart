@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
 import 'hive_storage.dart';
+import 'install_source.dart';
 import 'insights/engage_navigator_observer.dart';
 import 'insights/replay_recorder.dart';
 import 'integrity_checks.dart';
@@ -13,6 +14,7 @@ import 'push_source.dart';
 
 class FtEngage with WidgetsBindingObserver {
   bool _pushButtons = false;
+  KeyValueStore? _store;
 
   FtEngage._(
     this.client,
@@ -67,6 +69,7 @@ class FtEngage with WidgetsBindingObserver {
     bool integrity = false,
     IntegrityTokenProvider? integrityToken,
     bool pushButtons = false,
+    bool installSource = true,
   }) async {
     WidgetsFlutterBinding.ensureInitialized();
     final store = storage ?? await HiveStorage.open();
@@ -137,6 +140,7 @@ class FtEngage with WidgetsBindingObserver {
             ),
     );
     instance._pushButtons = pushButtons;
+    instance._store = store;
     await instance.insights?.recover();
     if (observeLifecycle) instance._startObserving();
     if (pushSource is PushChanges) {
@@ -173,6 +177,9 @@ class FtEngage with WidgetsBindingObserver {
     instance._integrityToken = integrityToken;
     if (integrity) {
       unawaited(instance.checkIntegrity().catchError((Object _) => null));
+    }
+    if (installSource && (platform == 'android' || platform == 'ios')) {
+      unawaited(reportInstallSource(client, store).catchError((Object _) {}));
     }
     return instance;
   }
@@ -322,6 +329,8 @@ class FtEngage with WidgetsBindingObserver {
     replay?.buffer.clear();
     await client.forget();
     await inApp?.forget();
+    final store = _store;
+    if (store != null) await forgetInstallSource(store);
   }
 
   void dispose() {

@@ -18,6 +18,7 @@ export interface NativeDeps {
     token(nonce: string, cloudProjectNumber: number): Promise<IntegrityToken | null>;
     verified(): Promise<void>;
   };
+  installSource?: () => Promise<{ referrer?: string | null; appleToken?: string | null } | null>;
   asyncStorage: { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void> };
 }
 
@@ -31,6 +32,8 @@ export type RnConfig = Omit<EngageConfig, 'platform' | 'storage' | 'integrity'> 
   appIdentity?: string;
   /** Android: your Google Cloud project number, for Play Integrity when your app adds `com.google.android.play:integrity`. */
   playCloudProjectNumber?: number;
+  /** Reads the Play install referrer or the Apple Search Ads token once, so installs count toward the right campaign. On by default. */
+  installSource?: boolean;
 };
 
 const ERRORISH = /error|fail|wrong|invalid|incorrect|unable|could ?n[o']t|can ?n[o']t|try again|declined|insufficient|expired|denied|blocked|locked|went wrong|not found|timed? ?out|no internet|offline/i;
@@ -67,6 +70,12 @@ export const bind = async (config: RnConfig, deps: NativeDeps): Promise<BoundEng
     void engage
       .checkIntegrity()
       .then((r) => (r?.verified && lastKind === 'app_attest' ? native.verified() : undefined))
+      .catch(() => undefined);
+  }
+  if (config.installSource !== false && deps.installSource && platform !== 'web') {
+    void deps
+      .installSource()
+      .then((found) => (found ? engage.reportInstallSource(found) : undefined))
       .catch(() => undefined);
   }
   const stops: Array<() => void> = [];
