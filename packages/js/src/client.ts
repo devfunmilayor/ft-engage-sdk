@@ -305,7 +305,7 @@ export class FtEngage {
   async forget() {
     await this.clearQueue();
     await this.inApp?.forget();
-    for (const k of ['install', 'user', 'registered', 'consent', 'referrer', 'integrity.at', 'integrity.band']) await this.storage.remove(k);
+    for (const k of ['install', 'user', 'registered', 'consent', 'referrer', 'install_source.done', 'install_source.tries', 'integrity.at', 'integrity.band']) await this.storage.remove(k);
     this.userId = null;
     this.installId = newInstallId();
     await this.storage.set('install', this.installId);
@@ -501,6 +501,30 @@ export class FtEngage {
       await this.storage.set('referrer', found.referrer);
       await this.post('/v1/attribution/install', { installId: this.installId, referrer: found.referrer }).catch(() => undefined);
     }
+  }
+
+  /**
+   * Reports where the app was installed from, once: the Google Play install referrer or the Apple Search Ads token.
+   * React Native reads both itself. A source the server cannot match yet is tried again on the next two calls.
+   */
+  async reportInstallSource(found: { referrer?: string | null; appleToken?: string | null }): Promise<void> {
+    if (!this.consent || (await this.storage.get('install_source.done'))) return;
+    const tries = Number((await this.storage.get('install_source.tries')) ?? '0') || 0;
+    if (tries >= 3) return;
+    const referrer = found.referrer?.trim() || null;
+    const appleToken = found.appleToken?.trim() || null;
+    if (!referrer && !appleToken) {
+      await this.storage.set('install_source.done', '1');
+      return;
+    }
+    await this.storage.set('install_source.tries', String(tries + 1));
+    await this.flush(true).catch(() => undefined);
+    const status = await this.post('/v1/attribution/install', {
+      installId: this.installId,
+      ...(referrer ? { referrer } : {}),
+      ...(appleToken ? { appleToken } : {}),
+    }).catch(() => 0);
+    if (status === 200 || status === 400) await this.storage.set('install_source.done', '1');
   }
 
   private async clearQueue() {

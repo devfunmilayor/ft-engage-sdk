@@ -155,3 +155,23 @@ test('integrity uses the native checks and attestation, and marks an App Attest 
   assert.equal(reports[0].token.kind, 'app_attest');
   stop();
 });
+
+test('reads the install source from the native module once, without app code', async () => {
+  const f = fakes();
+  let reads = 0;
+  const deps = { ...f.deps, installSource: async () => ((reads += 1), { referrer: 'utm_source=ftengage&ftc=abc' }) };
+  const first = await bind({ publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', flushIntervalMs: null, inApp: false, links: false, fetch: f.fetch }, deps);
+  await new Promise((r) => setTimeout(r, 20));
+  first.stop();
+  const again = await bind({ publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', flushIntervalMs: null, inApp: false, links: false, fetch: f.fetch }, deps);
+  await new Promise((r) => setTimeout(r, 20));
+  again.stop();
+  const sent = f.sent.filter((s) => s.path === '/v1/attribution/install');
+  assert.equal(reads, 2);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]!.body.referrer, 'utm_source=ftengage&ftc=abc');
+  const off = fakes();
+  await bind({ publicKey: 'pk_test_rn', endpoint: 'https://x', flushIntervalMs: null, inApp: false, links: false, installSource: false, fetch: off.fetch }, { ...off.deps, installSource: async () => ({ referrer: 'r=1' }) });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(off.sent.filter((s) => s.path === '/v1/attribution/install').length, 0);
+});
