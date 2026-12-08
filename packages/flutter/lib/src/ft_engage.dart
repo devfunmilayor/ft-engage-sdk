@@ -51,6 +51,7 @@ class FtEngage with WidgetsBindingObserver {
   static Future<FtEngage> init({
     required String publicKey,
     required Uri endpoint,
+    Uri? liveEndpoint,
     bool requireConsent = false,
     String? appVersion,
     String? appId,
@@ -77,6 +78,7 @@ class FtEngage with WidgetsBindingObserver {
       config: EngageConfig(
         publicKey: publicKey,
         endpoint: endpoint,
+        liveEndpoint: liveEndpoint,
         requireConsent: requireConsent,
         flushInterval: flushInterval,
         appVersion: appVersion,

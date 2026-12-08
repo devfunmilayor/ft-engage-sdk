@@ -24,6 +24,7 @@ export 'src/property_guard.dart';
 export 'src/push_buttons.dart';
 export 'src/session.dart';
 export 'src/storage.dart';
+export 'src/support_chat.dart';
 export 'src/text_redactor.dart';
 export 'src/timezone.dart';
 export 'src/trail.dart';

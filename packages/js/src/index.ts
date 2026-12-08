@@ -11,6 +11,8 @@ export { buildIssue } from './issues.ts';
 export { BUTTON_PARAM, pushButtons, pushLink, pushSend, pushTarget } from './push.ts';
 export type { PushButton } from './push.ts';
 export { parseInbox } from './inbox.ts';
+export { parseSupportChat, watchSupportChat } from './support_chat.ts';
+export type { Handoff, SupportChat, SupportChatMessage } from './support_chat.ts';
 export type { Inbox, InboxMessage } from './inbox.ts';
 export { createInboxStore } from './inbox_store.ts';
 export type { InboxState, InboxStore } from './inbox_store.ts';
