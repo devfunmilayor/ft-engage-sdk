@@ -12,6 +12,7 @@ final class SupportChatTests: XCTestCase {
         }
         func get(_ url: URL, headers: [String: String]) async throws -> (Int, Data) { (200, Data(reply.utf8)) }
         func exchange(_ url: URL, headers: [String: String], body: Data) async throws -> (Int, Data) {
+            if url.path == "/v1/graphql" { return (404, Data()) }
             posts.append((url.path, (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]))
             return (200, Data(reply.utf8))
         }

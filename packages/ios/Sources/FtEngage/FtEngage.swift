@@ -92,6 +92,8 @@ public struct EngageConfig: Sendable {
     public var integrity = false
     /// The live socket (`wss://.../v1/graphql/ws`) for support chat replies the moment they are sent.
     public var liveEndpoint: URL?
+    /// Send each flush as one GraphQL Sync request (default). False keeps the older one-request-per-kind REST calls.
+    public var sync = true
     /// Your bundle id, to detect a repackaged app.
     public var bundleId: String?
     public init(publicKey: String, endpoint: URL, appVersion: String? = nil, appId: String? = nil, requireConsent: Bool = false) {
@@ -117,6 +119,7 @@ public actor FtEngage {
     private var pendingRegister: [String: Any]?
     private var pendingIdentify: [String: Any]?
     private var pendingLogout = false
+    private var syncOff = false
     private var pendingInstallSource: [String: Any]?
     private var pendingIssues: [[String: Any]] = []
     private var pendingConsents: [[String: Any]] = []
@@ -745,17 +748,101 @@ public actor FtEngage {
 
     private func step(_ path: String, _ body: Any, _ ok: Set<Int>) async -> Bool {
         if let status = try? await post(path, body), ok.contains(status) { return true }
+        backOff()
+        return false
+    }
+
+    private func backOff() {
         failures += 1
         retryAt = now().addingTimeInterval(Double(min(300, 1 << min(failures, 9))))
-        return false
+    }
+
+    /// True when `current` is still the value that was sent, so a change made while it was in flight is kept.
+    private static func same(_ current: [String: Any]?, _ sent: [String: Any]) -> Bool {
+        current.map { encode($0) == encode(sent) } ?? false
+    }
+
+    /// One flush as persisted GraphQL Sync requests: true when everything was sent, false when it stopped and should
+    /// wait for the retry, nil when the server or transport has no Sync, so the REST calls run instead.
+    private func syncNow() async -> Bool? {
+        guard let exchanger = transport as? EngageExchanger else { return nil }
+        var base = config.endpoint.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        var headers = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)"]
+        headers["x-engage-app"] = config.appId
+        for _ in 0..<20 {
+            let register = pendingRegister
+            let logout = pendingLogout
+            let identify = pendingIdentify
+            let consents = Array(pendingConsents.prefix(20))
+            let issues = Array(pendingIssues.prefix(10))
+            let batch = Array(queue.prefix(50))
+            if register == nil, !logout, identify == nil, consents.isEmpty, issues.isEmpty, batch.isEmpty { return true }
+            var input: [String: Any] = ["installId": installId]
+            if let register { input["register"] = register }
+            if logout { input["logout"] = true }
+            if let identify { input["identify"] = identify }
+            if !consents.isEmpty { input["consents"] = consents }
+            if !issues.isEmpty { input["issues"] = issues }
+            if !batch.isEmpty { input["events"] = ["sentAt": ISO8601DateFormatter.engage.string(from: now()), "events": batch] }
+            let request: [String: Any] = ["id": "Sync.v1", "variables": ["input": input]]
+            guard let data = try? JSONSerialization.data(withJSONObject: request),
+                  let (status, reply) = try? await exchanger.exchange(URL(string: base + "/v1/graphql")!, headers: headers, body: data)
+            else {
+                backOff()
+                return false
+            }
+            if status == 404 { return nil }
+            if status >= 500 || [429, 401, 403].contains(status) {
+                backOff()
+                return false
+            }
+            let parsed = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any]
+            let sync = (parsed?["data"] as? [String: Any])?["sync"] as? [String: Any]
+            guard status == 200, let done = sync?["done"] as? [String: Any], let doneConsents = done["consents"] as? Int else {
+                if status == 200 || status == 400 { return nil }
+                backOff()
+                return false
+            }
+            if done["register"] as? Bool == true, let register {
+                storage.set("registered", Self.encode(register))
+                if Self.same(pendingRegister, register) { pendingRegister = nil }
+            }
+            if done["logout"] as? Bool == true, logout { pendingLogout = false }
+            if done["identify"] as? Bool == true, let identify, Self.same(pendingIdentify, identify) { pendingIdentify = nil }
+            if doneConsents > 0 {
+                pendingConsents.removeFirst(min(doneConsents, consents.count, pendingConsents.count))
+                storage.set("consents", Self.encode(pendingConsents))
+            }
+            if let doneIssues = done["issues"] as? Int, doneIssues > 0 {
+                pendingIssues.removeFirst(min(doneIssues, issues.count, pendingIssues.count))
+                storage.set("issues", Self.encode(pendingIssues))
+            }
+            if done["events"] as? Bool == true {
+                queue.removeFirst(min(batch.count, queue.count))
+                storage.set("queue", Self.encode(queue))
+            }
+            if sync?["stopped"] is [String: Any] {
+                backOff()
+                return false
+            }
+        }
+        return true
     }
 
     public func flush(force: Bool = false) async {
         guard canCollect, force || now() >= retryAt else { return }
+        if config.sync, !syncOff {
+            switch await syncNow() {
+            case .some(false): return
+            case .none: syncOff = true
+            case .some(true): break
+            }
+        }
         if let r = pendingRegister {
             guard await step("/v1/register", r, [200, 400]) else { return }
             storage.set("registered", Self.encode(r))
-            pendingRegister = nil
+            if Self.same(pendingRegister, r) { pendingRegister = nil }
         }
         await sendInstallSource()
         if pendingLogout {
@@ -764,7 +851,7 @@ public actor FtEngage {
         }
         if let i = pendingIdentify {
             guard await step("/v1/identify", i, [200, 400]) else { return }
-            pendingIdentify = nil
+            if Self.same(pendingIdentify, i) { pendingIdentify = nil }
         }
         while let consent = pendingConsents.first {
             guard await step("/v1/consent", consent, [200, 400, 404]) else { return }

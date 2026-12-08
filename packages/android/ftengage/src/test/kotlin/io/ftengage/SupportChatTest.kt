@@ -15,7 +15,11 @@ class SupportChatTest {
         var handoff = 200
         val t = object : FakeTransport() {
             override fun get(url: String, headers: Map<String, String>) = 200 to reply
-            override fun exchange(url: String, headers: Map<String, String>, body: String): Pair<Int, String> { posts += url to body; return 200 to reply }
+            override fun exchange(url: String, headers: Map<String, String>, body: String): Pair<Int, String> {
+                if (url.endsWith("/v1/graphql")) return 404 to ""
+                posts += url to body
+                return 200 to reply
+            }
             override fun post(url: String, headers: Map<String, String>, body: String): Int { posts += url to body; return if (url.endsWith("/handoff")) handoff else 200 }
         }
         val e = FtEngage(EngageConfig("pk_test_android", "https://api.example.com"), MemoryStorage(), t, { 1_796_000_000_000L }, Executor { it.run() })

@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- Calls (ft_engage_calls): the side that answers now sends the offer, so calls connect.
 - The package is now a plugin with a small Android and iOS side. On start it reads the Google Play install referrer or the Apple Search Ads token once and reports it, so installs from FT.Engage links and Search Ads count toward the right campaign without app code. Turn it off with `FtEngage.init(installSource: false)`.
 
 ## 0.22.0

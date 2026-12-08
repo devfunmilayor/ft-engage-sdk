@@ -12,6 +12,7 @@ class IntegrityServer(private val serverRisk: Int) : FakeTransport() {
     override fun get(url: String, headers: Map<String, String>): Pair<Int, String> =
         if (url.contains("/v1/integrity/challenge")) 200 to JSONObject().put("nonce", "N".repeat(43)).toString() else 404 to ""
     override fun exchange(url: String, headers: Map<String, String>, body: String): Pair<Int, String> {
+        if (url.endsWith("/v1/graphql")) return 404 to ""
         reports += JSONObject(body)
         return 200 to JSONObject().put("risk", serverRisk).put("verified", true).toString()
     }
@@ -70,6 +71,7 @@ class ConsentServer : FakeTransport() {
         return super.post(url, headers, body)
     }
     override fun exchange(url: String, headers: Map<String, String>, body: String): Pair<Int, String> {
+        if (url.endsWith("/v1/graphql")) return 404 to ""
         if (!up) throw java.io.IOException("offline")
         val sent = JSONObject(body)
         consents += sent
