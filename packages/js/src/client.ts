@@ -24,7 +24,7 @@ import type { Handoff, SupportChat } from './support_chat.ts';
 import { LiveLink } from './live_link.ts';
 import { SupportCall } from './support_call.ts';
 
-export const SDK_VERSION = '0.23.0';
+export const SDK_VERSION = '0.24.0';
 
 type Value = string | number | boolean | null;
 type Props = Record<string, Value>;
