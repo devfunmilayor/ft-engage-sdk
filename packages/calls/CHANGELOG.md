@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.0
 
 - The side that answers now sends the offer. Before, the caller's offer could be sent before anyone was listening, and the call never connected.
 

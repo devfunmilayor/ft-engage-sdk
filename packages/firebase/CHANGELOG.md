@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0
+
+- Updated for ft_engage_core 0.24.0 (one Sync request per flush).
+
 ## 0.23.0
 
 - Released with `ft_engage_core` 0.23.0; no changes of its own.
