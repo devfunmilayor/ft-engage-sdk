@@ -20,6 +20,8 @@ import { MemoryStorage } from './storage.ts';
 import type { KeyValueStorage } from './storage.ts';
 import { parseSupportChat, watchSupportChat } from './support_chat.ts';
 import type { Handoff, SupportChat } from './support_chat.ts';
+import { LiveLink } from './live_link.ts';
+import { SupportCall } from './support_call.ts';
 
 export const SDK_VERSION = '0.22.0';
 
@@ -717,6 +719,43 @@ export class FtEngage {
     } catch {
       return 'failed';
     }
+  }
+
+  private liveLink: LiveLink | null = null;
+
+  private link(): LiveLink | null {
+    if (!this.config.liveEndpoint) return null;
+    return (this.liveLink ??= new LiveLink(this.config.liveEndpoint, this.config.publicKey, this.installId));
+  }
+
+  private callFrom(json: unknown, link: LiveLink): SupportCall {
+    const r = json as { call: { id: string }; iceServers: Array<{ urls: string[]; username?: string; credential?: string }> };
+    const id = r.call.id;
+    return new SupportCall(link, id, r.iceServers, async () => {
+      await this.supportCall('POST', `/v1/support/chat/call/${encodeURIComponent(id)}/end`, { installId: this.installId }).catch(() => undefined);
+    });
+  }
+
+  /** Calls the app's team over the internet on the customer's chat. Needs liveEndpoint and a chat with an agent. */
+  async callSupport(): Promise<SupportCall | null> {
+    const link = this.link();
+    if (!link) return null;
+    const r = await this.supportCall('POST', '/v1/support/chat/call', { installId: this.installId });
+    if (r.status !== 201) return null;
+    const call = this.callFrom(r.json, link);
+    await call.start(true);
+    return call;
+  }
+
+  /** Answers the agent's ringing call (its id is in the live chat's `call`). */
+  async answerSupportCall(callId: string): Promise<SupportCall | null> {
+    const link = this.link();
+    if (!link) return null;
+    const r = await this.supportCall('POST', `/v1/support/chat/call/${encodeURIComponent(callId)}/answer`, { installId: this.installId });
+    if (r.status !== 200) return null;
+    const call = this.callFrom({ call: { id: callId }, iceServers: (r.json as { iceServers: [] }).iceServers }, link);
+    await call.start(false);
+    return call;
   }
 
   /** Pushes the chat to `onChange` while the chat screen is open; call the returned function to close it. */

@@ -54,7 +54,7 @@ test('the live chat connects with the public key and install id and reports each
   socket.onmessage!({ data: JSON.stringify({ type: 'connection_ack' }) });
   assert.match(sent[1].payload.query, /myChat/);
   socket.onmessage!({ data: JSON.stringify({ id: '1', type: 'next', payload: { data: { myChat: { id: 'c1', status: 'assigned', messages: [{ id: 'm1', author: 'agent', body: 'Hi, Tolu here.', at: '2026-12-08T10:00:00Z' }] } } } }) });
-  assert.deepEqual(pushes, [{ id: 'c1', status: 'assigned', messages: [{ id: 'm1', author: 'agent', body: 'Hi, Tolu here.', at: '2026-12-08T10:00:00Z' }] }]);
+  assert.deepEqual(pushes, [{ id: 'c1', status: 'assigned', messages: [{ id: 'm1', author: 'agent', body: 'Hi, Tolu here.', at: '2026-12-08T10:00:00Z' }], call: null }]);
   stop();
   assert.equal(closed, true);
 });

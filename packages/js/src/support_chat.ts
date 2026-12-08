@@ -7,10 +7,19 @@ export interface SupportChatMessage {
 }
 
 /** The customer's chat with the app's team. `status` is none before the first message. */
+/** A ringing or active voice call on the chat. */
+export interface SupportCallInfo {
+  id: string;
+  status: 'ringing' | 'active';
+  startedBy: 'customer' | 'agent';
+}
+
 export interface SupportChat {
   id: string | null;
   status: 'none' | 'bot' | 'queued' | 'assigned' | 'resolved';
   messages: SupportChatMessage[];
+  /** Set while a call rings or runs; an agent's ringing call is answered with answerSupportCall(call.id). */
+  call?: SupportCallInfo | null;
 }
 
 export type Handoff = 'connecting' | 'team_unavailable' | 'failed';
@@ -41,7 +50,7 @@ export const parseSupportChat = (json: unknown, before: SupportChatMessage[] = [
   };
 };
 
-const MY_CHAT = 'subscription { myChat { id status messages { id author body at } } }';
+const MY_CHAT = 'subscription { myChat { id status messages { id author body at } call { id status startedBy } } }';
 
 type Socket = { send(data: string): void; close(): void; onopen: (() => void) | null; onmessage: ((e: { data: unknown }) => void) | null; onclose: (() => void) | null };
 
@@ -64,7 +73,8 @@ export const watchSupportChat = (
     else if (m.type === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
     else if (m.type === 'next') {
       const c = m.payload?.data?.myChat as Record<string, unknown> | null | undefined;
-      onChange(c ? { id: typeof c.id === 'string' ? c.id : null, status: statusOf(c.status), messages: messagesOf(c.messages) } : null);
+      const call = c?.call as SupportCallInfo | null | undefined;
+      onChange(c ? { id: typeof c.id === 'string' ? c.id : null, status: statusOf(c.status), messages: messagesOf(c.messages), call: call && typeof call.id === 'string' ? call : null } : null);
     }
   };
   return () => ws.close();
