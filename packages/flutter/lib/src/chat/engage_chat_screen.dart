@@ -1,0 +1,407 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:ft_engage_core/ft_engage_core.dart';
+
+import 'chat_bits.dart';
+import 'chat_bubble.dart';
+import 'chat_capture.dart';
+import 'chat_composer.dart';
+import 'chat_rating.dart';
+import 'chat_text.dart';
+
+/// The ready-made chat screen: push it with [EngageChatScreen.open]. Everything the customer needs is here: replies,
+/// photos, voice notes, read ticks, typing, offline sending, locked endings and an animated rating.
+class EngageChatScreen extends StatefulWidget {
+  const EngageChatScreen({super.key, required this.chat, this.emojiBase});
+
+  final FtEngageChat chat;
+
+  /// Where the animated rating emoji come from; your own copy of Noto Animated Emoji, for example.
+  final String? emojiBase;
+
+  static Future<void> open(BuildContext context, FtEngageChat chat) =>
+      Navigator.of(context).push(
+        PageRouteBuilder<void>(
+          transitionDuration: const Duration(milliseconds: 380),
+          pageBuilder: (_, _, _) => EngageChatScreen(chat: chat),
+          transitionsBuilder: (_, a, _, child) {
+            final curve = CurvedAnimation(
+              parent: a,
+              curve: Curves.easeOutCubic,
+            );
+            return FadeTransition(
+              opacity: curve,
+              child: SlideTransition(
+                position: Tween(
+                  begin: const Offset(0, 0.08),
+                  end: Offset.zero,
+                ).animate(curve),
+                child: child,
+              ),
+            );
+          },
+        ),
+      );
+
+  @override
+  State<EngageChatScreen> createState() => _EngageChatScreenState();
+}
+
+class _EngageChatScreenState extends State<EngageChatScreen> {
+  late final ChatCapture _capture = ChatCapture(
+    (event) => widget.chat.captured(event),
+  );
+  final _scroll = ScrollController();
+  final _keys = <String, GlobalKey>{};
+  StreamSubscription<ChatSnapshot>? _sub;
+  ChatSnapshot _snap = const ChatSnapshot();
+  ChatMessage? _reply;
+  String? _flash;
+  final _asked = <String>{};
+  bool _wasOffline = false;
+  bool _backOnline = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _snap = widget.chat.snapshot;
+    _sub = widget.chat.changes.listen(_on);
+    widget.chat.show();
+    unawaited(_capture.start(block: _snap.blockScreenshots));
+    _scroll.addListener(() {
+      if (_scroll.position.maxScrollExtent - _scroll.position.pixels < 200) {
+        widget.chat.loadOlder();
+      }
+      if (_scroll.position.pixels < 60) widget.chat.seen();
+    });
+  }
+
+  void _on(ChatSnapshot s) {
+    final offlineNow = s.status == 'offline';
+    if (_wasOffline && s.status == 'ready') {
+      _backOnline = true;
+      Timer(
+        const Duration(seconds: 2),
+        () => mounted ? setState(() => _backOnline = false) : null,
+      );
+    }
+    _wasOffline = offlineNow;
+    setState(() => _snap = s);
+    final c = s.conversation;
+    if (c != null && c.ended && c.rating == null && !_asked.contains(c.id)) {
+      _asked.add(c.id);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _rate(s));
+    }
+    if (_scroll.hasClients && _scroll.position.pixels < 60) widget.chat.seen();
+  }
+
+  void _rate(ChatSnapshot s) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => RatingSheet(
+      colors: _colors,
+      onRate: (r, comment) =>
+          widget.chat.rate(r, comment: comment.isEmpty ? null : comment),
+      emojiBase:
+          widget.emojiBase ?? 'https://fonts.gstatic.com/s/e/notoemoji/latest',
+    ),
+  );
+
+  ChatColors get _colors => ChatColors(
+    accent: ChatColors.parse(_snap.theme.accent),
+    dark: Theme.of(context).brightness == Brightness.dark,
+  );
+
+  void _jump(String id) {
+    final ctx = _keys[id]?.currentContext;
+    if (ctx == null) return;
+    Scrollable.ensureVisible(
+      ctx,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+      alignment: 0.4,
+    );
+    setState(() => _flash = id);
+    Timer(
+      const Duration(milliseconds: 1300),
+      () => mounted ? setState(() => _flash = null) : null,
+    );
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    widget.chat.hide();
+    unawaited(_capture.stop());
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  String get _status {
+    final c = _snap.conversation;
+    if (_snap.agentTyping != null) return '${_snap.agentTyping} is typing…';
+    return switch (c?.state) {
+      'agent' => '${c?.agentName ?? 'The team'} is here',
+      'queued' => 'Connecting you to a person',
+      'ended' => 'Chat ended',
+      _ => 'We usually reply in a few minutes',
+    };
+  }
+
+  List<Widget> _items(ChatColors c) {
+    final list = _snap.messages;
+    final out = <Widget>[];
+    for (var i = 0; i < list.length; i++) {
+      final m = list[i];
+      final prev = i > 0 ? list[i - 1] : null;
+      if (prev == null || prev.at.toLocal().day != m.at.toLocal().day) {
+        out.add(
+          ChatChip(
+            text: MaterialLocalizations.of(
+              context,
+            ).formatMediumDate(m.at.toLocal()),
+            colors: c,
+          ),
+        );
+      }
+      final first =
+          prev == null ||
+          prev.author != m.author ||
+          prev.isSystem ||
+          m.at.difference(prev.at).inMinutes > 3;
+      final key = _keys.putIfAbsent(
+        m.pending ? 'c:${m.clientId}' : m.id,
+        GlobalKey.new,
+      );
+      out.add(
+        KeyedSubtree(
+          key: key,
+          child: m.isSystem
+              ? ChatChip(
+                  text: systemText(m),
+                  colors: c,
+                  warn:
+                      m.meta?.event == 'screenshot' ||
+                      m.meta?.event == 'recording_started',
+                )
+              : TweenAnimationBuilder<double>(
+                  key: ValueKey(m.pending ? 'c:${m.clientId}' : m.id),
+                  tween: Tween(
+                    begin: DateTime.now().difference(m.at).inSeconds < 4
+                        ? 0
+                        : 1,
+                    end: 1,
+                  ),
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutBack,
+                  builder: (_, t, child) => Opacity(
+                    opacity: t.clamp(0, 1),
+                    child: Transform.translate(
+                      offset: Offset(0, 12 * (1 - t)),
+                      child: child,
+                    ),
+                  ),
+                  child: ChatBubble(
+                    message: m,
+                    first: first,
+                    snapshot: _snap,
+                    chat: widget.chat,
+                    colors: c,
+                    highlight: _flash == m.id,
+                    onJump: _jump,
+                    onReply: (m) => setState(() => _reply = m),
+                  ),
+                ),
+        ),
+      );
+    }
+    if (_snap.agentTyping != null) {
+      out.add(
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            decoration: BoxDecoration(
+              color: c.card,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: c.line),
+            ),
+            child: TypingDots(color: c.faint),
+          ),
+        ),
+      );
+    }
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _colors;
+    final conv = _snap.conversation;
+    final items = _items(c).reversed.toList();
+    final name = _snap.theme.teamName ?? 'Support';
+    return Scaffold(
+      backgroundColor: c.bg,
+      appBar: AppBar(
+        backgroundColor: c.accent,
+        foregroundColor: Colors.white,
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            CircleAvatar(
+              radius: 18,
+              backgroundColor: Colors.white24,
+              backgroundImage: _snap.theme.avatarUrl == null
+                  ? null
+                  : NetworkImage(_snap.theme.avatarUrl!),
+              child: _snap.theme.avatarUrl == null ? Text(name[0]) : null,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: Text(
+                      _status,
+                      key: ValueKey(_status),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          if (conv != null && !conv.ended && conv.state != 'agent')
+            IconButton(
+              tooltip: 'Talk to a person',
+              onPressed: widget.chat.talkToPerson,
+              icon: const Icon(Icons.support_agent_rounded),
+            ),
+          if (conv != null && !conv.ended)
+            PopupMenuButton<String>(
+              onSelected: (_) => widget.chat.end(),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'end', child: Text('End chat')),
+              ],
+            ),
+        ],
+      ),
+      body: Column(
+        children: [
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            child: _snap.status == 'offline' || _backOnline
+                ? Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(8),
+                    color: _backOnline
+                        ? const Color(0xFFDFF6E9)
+                        : const Color(0xFFFFF4D6),
+                    child: Text(
+                      _backOnline
+                          ? 'Back online'
+                          : "You're offline. Messages will send when you're back.",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: _backOnline
+                            ? const Color(0xFF0D5B35)
+                            : const Color(0xFF6B4E00),
+                      ),
+                    ),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+          Expanded(
+            child: items.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(28),
+                      child: Text(
+                        _snap.theme.greeting,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                          color: c.ink,
+                        ),
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    controller: _scroll,
+                    reverse: true,
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                    itemCount: items.length,
+                    itemBuilder: (_, i) => items[i],
+                  ),
+          ),
+          if (_snap.status == 'paused' || _snap.status == 'off')
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Text(
+                'Chat is unavailable right now. Please try again later.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.muted),
+              ),
+            )
+          else if (conv != null && conv.ended)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.lock_rounded, size: 16, color: c.muted),
+                        const SizedBox(width: 6),
+                        Text(
+                          'This chat has ended.',
+                          style: TextStyle(color: c.muted),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: c.ink,
+                        foregroundColor: c.bg,
+                      ),
+                      onPressed: widget.chat.startNewChat,
+                      child: const Text('Start a new chat'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            ChatComposer(
+              chat: widget.chat,
+              colors: c,
+              replyTo: _reply,
+              onReplyDone: () => setState(() => _reply = null),
+            ),
+        ],
+      ),
+    );
+  }
+}
