@@ -22,11 +22,16 @@ export class LiveLink {
     this.open = open ?? ((u) => new (globalThis as unknown as { WebSocket: new (u: string, p: string) => Socket }).WebSocket(u, 'graphql-transport-ws'));
   }
 
+  /** What the socket signs in with; chat sessions send their own token instead of the public key. */
+  protected initPayload(): Record<string, unknown> {
+    return { authorization: `Bearer ${this.publicKey}`, installId: this.installId };
+  }
+
   private connect(): Promise<void> {
     if (this.ready) return this.ready;
     this.ready = new Promise((resolve, reject) => {
       const ws = (this.socket = this.open(this.url));
-      ws.onopen = () => ws.send(JSON.stringify({ type: 'connection_init', payload: { authorization: `Bearer ${this.publicKey}`, installId: this.installId } }));
+      ws.onopen = () => ws.send(JSON.stringify({ type: 'connection_init', payload: this.initPayload() }));
       ws.onclose = () => {
         this.socket = null;
         this.ready = null;

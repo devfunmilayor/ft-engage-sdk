@@ -1,0 +1,311 @@
+import type { KeyValueStorage } from '../storage.ts';
+import { MemoryStorage } from '../storage.ts';
+import type { Socket } from '../live_link.ts';
+import { ChatApi, ChatPaused } from './api.ts';
+import { ChatLink } from './link.ts';
+import { mergeMessages, newClientId } from './merge.ts';
+import type { ChatAttachment, ChatConversation, ChatMessage, ChatSnapshot, ChatUser, Fetch } from './types.ts';
+
+export interface ChatOptions {
+  chatKey: string;
+  endpoint: string;
+  /** wss://…/v1/graphql/ws; without it the chat still works, refreshing when the screen opens. */
+  liveEndpoint?: string;
+  storage?: KeyValueStorage;
+  installId?: string;
+  user?: ChatUser;
+  fetch?: Fetch;
+  openSocket?: (url: string) => Socket;
+}
+
+type Outgoing = { clientId: string; kind: ChatMessage['kind']; body: string; replyTo: string | null; at: string; media?: { bytes: Uint8Array | Blob; type: string; extra: Partial<ChatAttachment> } };
+
+const EVENTS = 'subscription ($c: ID!, $s: Int) { chatEvents(conversationId: $c, since: $s) }';
+const TYPING = 'mutation ($c: ID!, $t: Boolean!) { chatTyping(conversationId: $c, typing: $t) }';
+const empty = (): ChatSnapshot => ({ status: 'loading', theme: { accent: null, teamName: null, avatarUrl: null, greeting: 'Hi! How can we help?' }, options: { dataSaver: false, blockScreenshots: false }, conversation: null, messages: [], earlier: [], agentTyping: null, hasOlder: false, error: null });
+
+/**
+ * The customer's chat with the app's team: offline-first (history cached, messages queued and sent when back),
+ * live while the screen is open, and light on data (media goes straight to storage, one socket only while visible).
+ */
+export class FtEngageChat {
+  private snap = empty();
+  private readonly listeners = new Set<(s: ChatSnapshot) => void>();
+  private outbox: Outgoing[] = [];
+  private flushing = false;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private failures = 0;
+  private stopLive: (() => void) | null = null;
+  private link: ChatLink | null = null;
+  private visible = false;
+  private lastTyping = 0;
+  private readTimer: ReturnType<typeof setTimeout> | null = null;
+  private typingTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly media = new Map<string, string>();
+  private disposed = false;
+
+  private readonly api: ChatApi;
+  private readonly store: KeyValueStorage;
+  private readonly opts: ChatOptions;
+
+  private constructor(api: ChatApi, store: KeyValueStorage, opts: ChatOptions) {
+    this.api = api;
+    this.store = store;
+    this.opts = opts;
+  }
+
+  static async start(opts: ChatOptions): Promise<FtEngageChat> {
+    const store = opts.storage ?? new MemoryStorage();
+    let installId = opts.installId ?? (await store.get('chat.install'));
+    if (!installId) {
+      installId = `inst_${newClientId()}`;
+      await store.set('chat.install', installId);
+    }
+    const doFetch: Fetch = opts.fetch ?? ((url, init) => (globalThis as unknown as { fetch: Fetch }).fetch(url, init));
+    const chat = new FtEngageChat(new ChatApi(opts.endpoint, opts.chatKey, installId, opts.user, doFetch), store, opts);
+    await chat.loadCache();
+    void chat.refresh();
+    return chat;
+  }
+
+  get snapshot(): ChatSnapshot {
+    return this.snap;
+  }
+
+  /** Calls `fn` now and on every change; returns a function that stops it. */
+  subscribe(fn: (s: ChatSnapshot) => void): () => void {
+    this.listeners.add(fn);
+    fn(this.snap);
+    return () => this.listeners.delete(fn);
+  }
+
+  private set(patch: Partial<ChatSnapshot>) {
+    this.snap = { ...this.snap, ...patch };
+    for (const fn of this.listeners) fn(this.snap);
+    void this.saveCache();
+  }
+
+  private async loadCache() {
+    const raw = await this.store.get('chat.cache');
+    const outbox = await this.store.get('chat.outbox');
+    if (outbox) this.outbox = JSON.parse(outbox) as Outgoing[];
+    if (raw) {
+      const c = JSON.parse(raw) as Pick<ChatSnapshot, 'conversation' | 'messages' | 'earlier' | 'theme'>;
+      this.snap = { ...this.snap, ...c, messages: mergeMessages(c.messages, this.pendingMessages()) };
+    } else if (this.outbox.length) {
+      this.snap = { ...this.snap, messages: this.pendingMessages() };
+    }
+  }
+
+  private async saveCache() {
+    const { conversation, earlier, theme } = this.snap;
+    await this.store.set('chat.cache', JSON.stringify({ conversation, earlier, theme, messages: this.snap.messages.filter((m) => !m.pending).slice(-200) }));
+  }
+
+  private pendingMessages(): ChatMessage[] {
+    return this.outbox.map((o) => ({ id: o.clientId, seq: 0, kind: o.kind, author: 'customer', authorName: null, body: o.body, replyTo: o.replyTo, attachment: o.media ? ({ key: '', mime: o.media.type, size: 0, ...o.media.extra } as ChatAttachment) : null, masked: false, deleted: false, meta: null, clientId: o.clientId, at: o.at, pending: true, failed: this.failures > 0 }));
+  }
+
+  /** Opens the session, catches up on what is new, and sends anything queued. */
+  async refresh(): Promise<void> {
+    try {
+      const s = await this.api.open();
+      const known = this.snap.conversation && this.snap.conversation.state !== 'ended' ? this.snap.conversation : null;
+      const current = known ?? s.conversations.find((c) => c.state !== 'ended') ?? null;
+      const earlier = s.conversations.filter((c) => c.state === 'ended' && c.id !== current?.id);
+      this.set({ status: 'ready', theme: s.theme, options: s.options, earlier: earlier.length ? earlier : this.snap.earlier, error: null });
+      if (current) {
+        const since = this.snap.conversation?.id === current.id ? this.snap.conversation.lastSeq : 0;
+        const page = await this.api.messages(current.id, { since });
+        this.set({ conversation: page.conversation, messages: mergeMessages(since ? this.snap.messages : [], [...page.messages, ...this.pendingMessages()]), hasOlder: since === 0 && (page.messages[0]?.seq ?? 1) > 1 });
+      }
+      if (this.visible) this.goLive();
+      await this.flush();
+    } catch (e) {
+      if (e instanceof ChatPaused) this.set({ status: e.state === 'off' ? 'off' : 'paused' });
+      else this.set({ status: 'offline' });
+    }
+  }
+
+  /** Call when the chat screen appears: connects the live socket and marks messages read. */
+  show(): void {
+    this.visible = true;
+    void this.refresh();
+    this.seen();
+  }
+
+  /** Call when the chat screen goes away: the socket closes; push brings the person back. */
+  hide(): void {
+    this.visible = false;
+    this.stopLive?.();
+    this.stopLive = null;
+  }
+
+  private goLive() {
+    const c = this.snap.conversation;
+    if (!this.opts.liveEndpoint || !c || c.state === 'ended' || this.stopLive) return;
+    this.link ??= new ChatLink(this.opts.liveEndpoint, () => this.api.token, this.opts.openSocket);
+    this.stopLive = this.link.subscribe(EVENTS, { c: c.id, s: c.lastSeq }, (d) => this.onEvent(d.chatEvents as Record<string, unknown>), () => {
+      this.stopLive = null;
+      if (this.visible && !this.disposed) setTimeout(() => this.visible && this.goLive(), 3000);
+    });
+  }
+
+  private onEvent(e: Record<string, unknown>) {
+    const c = this.snap.conversation;
+    switch (e.type) {
+      case 'sync':
+        this.set({ conversation: e.conversation as ChatConversation, messages: mergeMessages(this.snap.messages, e.messages as ChatMessage[]) });
+        break;
+      case 'message': {
+        const m = e.message as ChatMessage;
+        this.set({ messages: mergeMessages(this.snap.messages, [m]), agentTyping: m.author === 'agent' ? null : this.snap.agentTyping, conversation: c && m.seq > c.lastSeq ? { ...c, lastSeq: m.seq } : c });
+        if (this.visible) this.seen();
+        break;
+      }
+      case 'cursor':
+        if (c) this.set({ conversation: { ...c, customerDeliveredSeq: Number(e.customerDeliveredSeq), customerReadSeq: Number(e.customerReadSeq), agentReadSeq: Number(e.agentReadSeq) } });
+        break;
+      case 'typing':
+        if (this.typingTimer) clearTimeout(this.typingTimer);
+        this.set({ agentTyping: e.on ? String(e.name ?? this.snap.conversation?.agentName ?? 'The team') : null });
+        if (e.on) this.typingTimer = setTimeout(() => this.set({ agentTyping: null }), 6000);
+        break;
+      case 'conversation':
+        this.set({ conversation: e.conversation as ChatConversation });
+        if ((e.conversation as ChatConversation).state === 'ended') this.hide();
+        break;
+    }
+  }
+
+  private queue(o: Outgoing) {
+    this.outbox.push(o);
+    void this.store.set('chat.outbox', JSON.stringify(this.outbox.filter((x) => !x.media)));
+    this.set({ messages: mergeMessages(this.snap.messages, this.pendingMessages()) });
+    void this.flush();
+  }
+
+  /** Sends text. Works offline: it shows at once with a clock and goes when the network is back. */
+  send(text: string, options: { replyTo?: string | null } = {}): void {
+    const body = text.trim();
+    if (!body || this.snap.conversation?.state === 'ended') return;
+    this.queue({ clientId: newClientId(), kind: 'text', body, replyTo: options.replyTo ?? null, at: new Date().toISOString() });
+  }
+
+  /** Sends a picture, voice note or PDF that the screen already compressed (see the chat widgets). */
+  sendMedia(kind: 'image' | 'voice' | 'file', bytes: Uint8Array | Blob, type: string, extra: Partial<ChatAttachment> = {}, caption = '', replyTo: string | null = null): void {
+    this.queue({ clientId: newClientId(), kind, body: caption.trim(), replyTo, at: new Date().toISOString(), media: { bytes, type, extra } });
+  }
+
+  private async flush(): Promise<void> {
+    if (this.flushing || this.snap.status === 'paused' || this.snap.status === 'off') return;
+    this.flushing = true;
+    try {
+      while (this.outbox.length) {
+        const o = this.outbox[0]!;
+        let attachment: Record<string, unknown> | undefined;
+        let conversationId = this.snap.conversation && this.snap.conversation.state !== 'ended' ? this.snap.conversation.id : null;
+        if (o.media) {
+          const up = await this.api.upload(conversationId, o.kind, o.media.type, o.media.bytes);
+          conversationId = up.conversationId;
+          attachment = { ...o.media.extra, key: up.key };
+        }
+        const out = await this.api.send({ ...(conversationId ? { conversationId } : {}), clientId: o.clientId, kind: o.kind, body: o.body, replyTo: o.replyTo, ...(attachment ? { attachment } : {}) });
+        this.outbox.shift();
+        await this.store.set('chat.outbox', JSON.stringify(this.outbox.filter((x) => !x.media)));
+        const fresh = this.snap.conversation?.id !== out.conversation.id;
+        this.set({ conversation: out.conversation, messages: mergeMessages(fresh ? this.pendingMessages() : this.snap.messages, out.messages) });
+        if (fresh && this.visible) this.goLive();
+      }
+      this.failures = 0;
+    } catch (e) {
+      if (e instanceof ChatPaused) this.set({ status: 'paused' });
+      else {
+        this.failures += 1;
+        this.set({ status: 'offline', messages: mergeMessages(this.snap.messages, this.pendingMessages()) });
+        if (this.retryTimer) clearTimeout(this.retryTimer);
+        if (!this.disposed) this.retryTimer = setTimeout(() => void this.refresh(), Math.min(60_000, 1000 * 2 ** this.failures));
+      }
+    } finally {
+      this.flushing = false;
+    }
+  }
+
+  /** Call as the person types; the team sees "typing", at most one signal every 3 seconds. */
+  typing(): void {
+    const c = this.snap.conversation;
+    if (!c || c.state === 'ended' || !this.link || Date.now() - this.lastTyping < 3000) return;
+    this.lastTyping = Date.now();
+    void this.link.request(TYPING, { c: c.id, t: true }).catch(() => undefined);
+  }
+
+  /** Marks everything shown as read (the screen is open and scrolled to the newest message). */
+  seen(): void {
+    const c = this.snap.conversation;
+    const last = this.snap.messages.filter((m) => !m.pending && m.author !== 'customer').reduce((n, m) => Math.max(n, m.seq), 0);
+    if (!c || last <= c.customerReadSeq) return;
+    if (this.readTimer) clearTimeout(this.readTimer);
+    this.readTimer = setTimeout(() => void this.api.call('POST', '/v1/chat/read', { conversationId: c.id, seq: last }).catch(() => undefined), 1000);
+  }
+
+  private async onConversation(path: string, body: Record<string, unknown> = {}) {
+    const c = this.snap.conversation;
+    if (!c) return;
+    try {
+      const out = await this.api.call('POST', path, { conversationId: c.id, ...body });
+      if (out.conversation) this.set({ conversation: out.conversation as ChatConversation });
+    } catch (e) {
+      this.set({ error: (e as Error).message });
+    }
+  }
+
+  talkToPerson = () => this.onConversation('/v1/chat/handoff');
+  end = () => this.onConversation('/v1/chat/end');
+  rate = (rating: number, comment?: string) => this.onConversation('/v1/chat/rating', { rating, ...(comment ? { comment } : {}) });
+  /** Tells the team about a screenshot or screen recording; the native screens call this for you. */
+  captured = (event: 'screenshot' | 'recording_started' | 'recording_stopped') => this.onConversation('/v1/chat/capture', { event });
+
+  /** Stops timers and the socket; call when the app no longer needs chat (tests, sign-out). */
+  dispose(): void {
+    this.hide();
+    for (const t of [this.retryTimer, this.readTimer, this.typingTimer]) if (t) clearTimeout(t);
+    this.retryTimer = this.readTimer = this.typingTimer = null;
+    this.listeners.clear();
+    this.disposed = true;
+  }
+
+  /** Leaves an ended chat behind; the next message starts a new one. */
+  startNewChat(): void {
+    const c = this.snap.conversation;
+    if (!c || c.state !== 'ended') return;
+    this.set({ earlier: [c, ...this.snap.earlier.filter((x) => x.id !== c.id)], conversation: null, messages: [] });
+  }
+
+  async remove(messageId: string): Promise<void> {
+    await this.api.call('DELETE', `/v1/chat/messages/${encodeURIComponent(messageId)}`).catch((e: Error) => this.set({ error: e.message }));
+  }
+
+  async loadOlder(): Promise<void> {
+    const c = this.snap.conversation;
+    const first = this.snap.messages.find((m) => !m.pending);
+    if (!c || !first || !this.snap.hasOlder) return;
+    const page = await this.api.messages(c.id, { before: first.seq });
+    this.set({ messages: mergeMessages(page.messages, this.snap.messages), hasOlder: Boolean(page.more) });
+  }
+
+  /** A 15-minute link to a picture or voice note, cached while it is valid. */
+  async mediaUrl(key: string): Promise<string | null> {
+    if (!key) return null;
+    const hit = this.media.get(key);
+    if (hit) return hit;
+    try {
+      const url = await this.api.mediaUrl(key);
+      this.media.set(key, url);
+      const expire = setTimeout(() => this.media.delete(key), 12 * 60_000);
+      (expire as { unref?: () => void }).unref?.();
+      return url;
+    } catch {
+      return null;
+    }
+  }
+}
