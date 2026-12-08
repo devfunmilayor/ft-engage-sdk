@@ -112,6 +112,8 @@ data class EngageConfig(
     val playCloudProjectNumber: Long? = null,
     /** Your `onMessageReceived` calls `FtEngagePush.show`, so pushes with buttons may come as data for it to draw. */
     val pushButtons: Boolean = false,
+    /** The live socket (`wss://.../v1/graphql/ws`) for support chat replies the moment they are sent; needs OkHttp. */
+    val liveEndpoint: String? = null,
 )
 
 private val HASH = Regex("^[a-f0-9]{64}$")
@@ -137,7 +139,7 @@ internal fun isoNow(date: Date): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:s
 class FtEngage(
     val config: EngageConfig,
     private val storage: EngageStorage = MemoryStorage(),
-    private val transport: EngageTransport = HttpTransport(),
+    internal val transport: EngageTransport = HttpTransport(),
     private val now: () -> Long = { System.currentTimeMillis() },
     private val executor: Executor = Executors.newSingleThreadExecutor(),
     unmetered: (() -> Boolean)? = null,

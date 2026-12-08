@@ -1,0 +1,92 @@
+package io.ftengage
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** One line in a support chat. `author` is customer, bot (the AI agent), agent (a person) or system. */
+data class SupportChatMessage(val id: String, val author: String, val body: String, val at: String) {
+    val mine: Boolean get() = author == "customer"
+}
+
+/** A ringing or active voice call on the chat. */
+data class SupportCallInfo(val id: String, val status: String, val startedBy: String)
+
+/** The customer's chat with the app's team. `status` is none before the first message. */
+data class SupportChat(val id: String?, val status: String, val messages: List<SupportChatMessage>, val call: SupportCallInfo? = null) {
+    val withPerson: Boolean get() = status == "assigned"
+    val waitingForPerson: Boolean get() = status == "queued"
+
+    companion object {
+        private val AUTHORS = setOf("customer", "bot", "agent", "system")
+
+        internal fun messages(raw: JSONArray?): List<SupportChatMessage> = (0 until (raw?.length() ?: 0)).mapNotNull { i ->
+            val m = raw!!.optJSONObject(i) ?: return@mapNotNull null
+            val author = m.optString("author")
+            if (m.optString("id").isEmpty() || author !in AUTHORS || m.optString("at").isEmpty()) null
+            else SupportChatMessage(m.getString("id"), author, m.optString("body"), m.getString("at"))
+        }
+
+        internal fun call(raw: JSONObject?): SupportCallInfo? =
+            raw?.takeIf { it.optString("id").isNotEmpty() }?.let { SupportCallInfo(it.getString("id"), it.optString("status"), it.optString("startedBy")) }
+
+        /** Reads GET or POST /v1/support/chat, adding new lines after the ones already shown. */
+        fun parse(body: String, before: List<SupportChatMessage> = emptyList()): SupportChat? {
+            val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
+            val c = json.optJSONObject("conversation")
+            val seen = before.map { it.id }.toSet()
+            return SupportChat(c?.optString("id")?.takeIf { it.isNotEmpty() }, c?.optString("status")?.takeIf { it.isNotEmpty() } ?: "none", before + messages(json.optJSONArray("messages")).filter { it.id !in seen })
+        }
+
+        /** Reads a `myChat` push from the live socket. */
+        fun live(raw: JSONObject?): SupportChat? = raw?.let {
+            SupportChat(it.optString("id").takeIf { id -> id.isNotEmpty() }, it.optString("status", "none"), messages(it.optJSONArray("messages")), call(it.optJSONObject("call")))
+        }
+    }
+}
+
+/** What happened when the customer asked for a person. */
+enum class Handoff { CONNECTING, TEAM_UNAVAILABLE, FAILED }
+
+private fun FtEngage.supportHeaders(): Map<String, String> {
+    val h = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}")
+    config.appId?.let { h["x-engage-app"] = it }
+    return h
+}
+
+private fun FtEngage.supportUrl(path: String) = config.endpoint.trimEnd('/') + path
+
+/** The customer's support chat so far, or null when it cannot be read. Call it off the main thread. */
+fun FtEngage.supportChat(): SupportChat? {
+    val (status, body) = runCatching { transport.get(supportUrl("/v1/support/chat?installId=$installId"), supportHeaders()) }.getOrNull() ?: return null
+    return if (status == 200) SupportChat.parse(body) else null
+}
+
+/** Sends a message to the app's team; the AI agent's answer comes back with it. Call it off the main thread. */
+fun FtEngage.sendSupportMessage(body: String, name: String? = null, email: String? = null, current: SupportChat? = null): SupportChat? {
+    val text = body.trim()
+    if (text.isEmpty() || text.length > 4000) return null
+    val payload = JSONObject().put("installId", installId).put("body", text)
+    name?.let { payload.put("name", it) }
+    email?.let { payload.put("email", it) }
+    val (status, reply) = runCatching { transport.exchange(supportUrl("/v1/support/chat"), supportHeaders(), payload.toString()) }.getOrNull() ?: return null
+    return if (status == 200) SupportChat.parse(reply, current?.messages ?: emptyList()) else null
+}
+
+/** "Talk to a person": hands the chat from the AI agent to the team. Call it off the main thread. */
+fun FtEngage.talkToPerson(): Handoff {
+    val status = runCatching { transport.post(supportUrl("/v1/support/chat/handoff"), supportHeaders(), JSONObject().put("installId", installId).toString()) }.getOrNull()
+    return when (status) {
+        200 -> Handoff.CONNECTING
+        402 -> Handoff.TEAM_UNAVAILABLE
+        else -> Handoff.FAILED
+    }
+}
+
+/**
+ * Pushes the chat to [onChange] while the chat screen is open; call the returned function to close the socket.
+ * Needs `liveEndpoint` and OkHttp in your app; without them it does nothing.
+ */
+fun FtEngage.watchSupportChat(onChange: (SupportChat?) -> Unit): () -> Unit {
+    val live = config.liveEndpoint ?: return {}
+    return runCatching { LiveChatSocket.open(live, config.publicKey, installId, onChange) }.getOrElse { {} }
+}
