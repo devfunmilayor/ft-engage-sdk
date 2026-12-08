@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.0
+
+- `EngageSupportChat`, a ready support chat screen: the AI agent answers first, "Talk to a person" hands over to the team, and replies arrive live while the screen is open. `FtEngage.init(liveEndpoint:)`.
+
 ## Unreleased
 
 - The package is now a plugin with a small Android and iOS side. On start it reads the Google Play install referrer or the Apple Search Ads token once and reports it, so installs from FT.Engage links and Search Ads count toward the right campaign without app code. Turn it off with `FtEngage.init(installSource: false)`.

@@ -90,3 +90,24 @@ fun FtEngage.watchSupportChat(onChange: (SupportChat?) -> Unit): () -> Unit {
     val live = config.liveEndpoint ?: return {}
     return runCatching { LiveChatSocket.open(live, config.publicKey, installId, onChange) }.getOrElse { {} }
 }
+
+/** Starts a voice call with the team on the customer's chat: (call id, ICE servers as JSON), or null when there is no agent yet. */
+fun FtEngage.startSupportCall(): Pair<String, String>? {
+    val (status, body) = runCatching { transport.exchange(supportUrl("/v1/support/chat/call"), supportHeaders(), JSONObject().put("installId", installId).toString()) }.getOrNull() ?: return null
+    if (status != 201) return null
+    val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
+    val id = json.optJSONObject("call")?.optString("id")?.takeIf { it.isNotEmpty() } ?: return null
+    return id to (json.optJSONArray("iceServers")?.toString() ?: "[]")
+}
+
+/** Answers the agent's ringing call; returns the ICE servers as JSON, or null. */
+fun FtEngage.answerSupportCall(callId: String): String? {
+    val (status, body) = runCatching { transport.exchange(supportUrl("/v1/support/chat/call/$callId/answer"), supportHeaders(), JSONObject().put("installId", installId).toString()) }.getOrNull() ?: return null
+    if (status != 200) return null
+    return runCatching { JSONObject(body).optJSONArray("iceServers")?.toString() ?: "[]" }.getOrNull()
+}
+
+/** Ends a call, so its minutes are counted. */
+fun FtEngage.endSupportCall(callId: String) {
+    runCatching { transport.post(supportUrl("/v1/support/chat/call/$callId/end"), supportHeaders(), JSONObject().put("installId", installId).toString()) }
+}

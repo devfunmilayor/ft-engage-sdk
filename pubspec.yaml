@@ -6,4 +6,5 @@ workspace:
   - packages/core
   - packages/flutter
   - packages/firebase
+  - packages/calls
   - example
