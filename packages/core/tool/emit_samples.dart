@@ -136,6 +136,26 @@ Future<void> main() async {
   );
   await replay.flush(end: true);
   for (final (path, body) in capture.posts) {
+    if (path == '/v1/graphql') {
+      final input =
+          ((jsonDecode(body) as Map)['variables'] as Map)['input'] as Map;
+      void emit(String kind, Object? payload) {
+        if (payload != null) {
+          print(jsonEncode({'kind': kind, 'payload': payload}));
+        }
+      }
+
+      emit('register', input['register']);
+      emit('identify', input['identify']);
+      if (input['logout'] == true) {
+        emit('unlink', {'installId': input['installId']});
+      }
+      for (final issue in (input['issues'] as List?) ?? const []) {
+        emit('issue', issue);
+      }
+      emit('batch', input['events']);
+      continue;
+    }
     final kind = switch (path) {
       '/v1/register' => 'register',
       '/v1/identify' => 'identify',

@@ -42,7 +42,7 @@ class SupportCall {
     final started = await client.startSupportCall();
     if (started == null) return null;
     final c = SupportCall._(client, link, started.$1);
-    await c._start(started.$2, offerer: true);
+    await c._start(started.$2, offerer: false);
     return c;
   }
 
@@ -53,7 +53,7 @@ class SupportCall {
     final ice = await client.answerSupportCall(callId);
     if (ice == null) return null;
     final c = SupportCall._(client, link, callId);
-    await c._start(ice, offerer: false);
+    await c._start(ice, offerer: true);
     return c;
   }
 

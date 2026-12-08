@@ -747,7 +747,7 @@ export class FtEngage {
     const r = await this.supportCall('POST', '/v1/support/chat/call', { installId: this.installId });
     if (r.status !== 201) return null;
     const call = this.callFrom(r.json, link);
-    await call.start(true);
+    await call.start(false);
     return call;
   }
 
@@ -758,7 +758,7 @@ export class FtEngage {
     const r = await this.supportCall('POST', `/v1/support/chat/call/${encodeURIComponent(callId)}/answer`, { installId: this.installId });
     if (r.status !== 200) return null;
     const call = this.callFrom({ call: { id: callId }, iceServers: (r.json as { iceServers: [] }).iceServers }, link);
-    await call.start(false);
+    await call.start(true);
     return call;
   }
 

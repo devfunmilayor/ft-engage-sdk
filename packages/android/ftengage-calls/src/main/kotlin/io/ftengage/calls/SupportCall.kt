@@ -51,14 +51,14 @@ class SupportCall private constructor(private val engage: FtEngage, private val 
         fun call(context: Context, engage: FtEngage): SupportCall? {
             val link = link(engage) ?: return null
             val (id, ice) = engage.startSupportCall() ?: return null
-            return SupportCall(engage, link, id).also { it.start(factory(context), ice, offerer = true) }
+            return SupportCall(engage, link, id).also { it.start(factory(context), ice, offerer = false) }
         }
 
         /** Answers the agent's ringing call. */
         fun answer(context: Context, engage: FtEngage, callId: String): SupportCall? {
             val link = link(engage) ?: return null
             val ice = engage.answerSupportCall(callId) ?: return null
-            return SupportCall(engage, link, callId).also { it.start(factory(context), ice, offerer = false) }
+            return SupportCall(engage, link, callId).also { it.start(factory(context), ice, offerer = true) }
         }
     }
 
