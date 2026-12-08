@@ -1,3 +1,4 @@
+import 'sync_answer.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -852,11 +853,124 @@ class EngageClient {
     _retryAt = _clock.now().add(Duration(seconds: seconds));
   }
 
+  bool _syncOff = false;
+
+  /// One flush as Sync requests. Null when the server has no Sync, so the
+  /// caller falls back to the REST calls.
+  Future<FlushResult?> _syncFlush(bool fullBatchesOnly) async {
+    var sent = 0;
+    var dropped = 0;
+    int? status;
+    for (var round = 0; round < 20; round++) {
+      final register = _pendingRegister;
+      final identify = _pendingIdentify;
+      final logout = _pendingLogout;
+      final consents = (await _consents()).take(20).toList();
+      final issues = _pendingIssues.take(10).toList();
+      var taken = await _queue.head(config.batchSize);
+      while (taken.rawCount > 0 && taken.events.isEmpty) {
+        await _queue.removeFirst(taken.rawCount);
+        taken = await _queue.head(config.batchSize);
+      }
+      final sendEvents =
+          taken.events.isNotEmpty &&
+          !(fullBatchesOnly && taken.rawCount < config.batchSize);
+      if (register == null &&
+          identify == null &&
+          !logout &&
+          consents.isEmpty &&
+          issues.isEmpty &&
+          !sendEvents) {
+        break;
+      }
+      final input = <String, Object?>{
+        'installId': _installId,
+        'register': ?register,
+        if (logout) 'logout': true,
+        'identify': ?identify,
+        if (consents.isNotEmpty) 'consents': consents,
+        if (issues.isNotEmpty) 'issues': issues,
+        if (sendEvents)
+          'events': {
+            'sentAt': _clock.now().toUtc().toIso8601String(),
+            'events': taken.events,
+          },
+      };
+      final TransportResponse response;
+      try {
+        response = await _transport.post(
+          _url('/v1/graphql'),
+          _headers,
+          jsonEncode({
+            'id': syncOperation,
+            'variables': {'input': input},
+          }),
+        );
+      } on TransportException {
+        _fail();
+        return _result(sent, dropped, null);
+      }
+      status = response.status;
+      final answer = readSyncAnswer(response.status, response.body);
+      if (answer == null) {
+        _syncOff = true;
+        return null;
+      }
+      if (answer.failed) {
+        _fail();
+        return _result(sent, dropped, status);
+      }
+      if (answer.register && identical(_pendingRegister, register)) {
+        _pendingRegister = null;
+        await _store.delete(_registerKey);
+      }
+      if (answer.logout && logout) {
+        _pendingLogout = false;
+        await _store.delete(_logoutKey);
+      }
+      if (answer.identify && identical(_pendingIdentify, identify)) {
+        _pendingIdentify = null;
+        await _store.delete(_identifyKey);
+      }
+      if (answer.consents > 0) {
+        final all = await _consents();
+        all.removeRange(0, min(answer.consents, all.length));
+        await _store.write(_consentsKey, jsonEncode(all));
+      }
+      if (answer.issues > 0) {
+        _pendingIssues.removeRange(
+          0,
+          min(answer.issues, _pendingIssues.length),
+        );
+        await _store.write(_issuesKey, jsonEncode(_pendingIssues));
+      }
+      if (answer.events) {
+        if (answer.eventsStatus == 200) {
+          sent += taken.events.length;
+        } else {
+          dropped += taken.events.length;
+        }
+        await _queue.removeFirst(taken.rawCount);
+      }
+      if (answer.stoppedStatus != null) {
+        _fail();
+        return _result(sent, dropped, answer.stoppedStatus);
+      }
+    }
+    _failures = 0;
+    _retryAt = null;
+    return _result(sent, dropped, status);
+  }
+
   Future<FlushResult> _flush(bool force, bool fullBatchesOnly) async {
     if (!canCollect) return _result(0, 0, null);
     final retryAt = _retryAt;
     if (!force && retryAt != null && _clock.now().isBefore(retryAt)) {
       return _result(0, 0, null);
+    }
+    if (config.sync && !_syncOff) {
+      final synced = await _syncFlush(fullBatchesOnly);
+      if (synced != null) return synced;
     }
     int? status;
     final register = _pendingRegister;
@@ -869,8 +983,10 @@ class EngageClient {
         );
         status = response.status;
         if (status == 200 || status == 400) {
-          _pendingRegister = null;
-          await _store.delete(_registerKey);
+          if (identical(_pendingRegister, register)) {
+            _pendingRegister = null;
+            await _store.delete(_registerKey);
+          }
         } else {
           _fail();
           return _result(0, 0, status);
@@ -910,8 +1026,10 @@ class EngageClient {
         );
         status = response.status;
         if (status == 200 || status == 400) {
-          _pendingIdentify = null;
-          await _store.delete(_identifyKey);
+          if (identical(_pendingIdentify, identify)) {
+            _pendingIdentify = null;
+            await _store.delete(_identifyKey);
+          }
         } else {
           _fail();
           return _result(0, 0, status);

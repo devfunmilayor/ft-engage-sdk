@@ -114,6 +114,8 @@ data class EngageConfig(
     val pushButtons: Boolean = false,
     /** The live socket (`wss://.../v1/graphql/ws`) for support chat replies the moment they are sent; needs OkHttp. */
     val liveEndpoint: String? = null,
+    /** Send each flush as one GraphQL Sync request (default). False keeps the older one-request-per-kind REST calls. */
+    val sync: Boolean = true,
 )
 
 private val HASH = Regex("^[a-f0-9]{64}$")
@@ -154,6 +156,7 @@ class FtEngage(
     private var pendingRegister: JSONObject? = null
     private var pendingIdentify: JSONObject? = null
     private var pendingLogout = false
+    private var syncOff = false
     private var pendingInstallSource: JSONObject? = storage.get("install_source")?.let { runCatching { JSONObject(it) }.getOrNull() }
     private val pendingIssues = ArrayList<JSONObject>()
     private val pendingConsents = ArrayList<JSONObject>()
@@ -746,15 +749,86 @@ class FtEngage(
         return false
     }
 
+    private fun backOff() = synchronized(this) {
+        failures += 1
+        retryAt = now() + min(300, 1 shl min(failures, 9)) * 1000L
+    }
+
+    /**
+     * One flush as persisted GraphQL Sync requests. Returns true when everything was sent, false when it stopped and
+     * should wait for the retry, and null when the server has no Sync, so the REST calls run instead.
+     */
+    private fun syncNow(): Boolean? {
+        repeat(20) {
+            val register: JSONObject?
+            val logout: Boolean
+            val identify: JSONObject?
+            val consents: List<JSONObject>
+            val issues: List<JSONObject>
+            val batch: List<JSONObject>
+            synchronized(this) {
+                register = pendingRegister
+                logout = pendingLogout
+                identify = pendingIdentify
+                consents = pendingConsents.take(20).toList()
+                issues = pendingIssues.take(10).toList()
+                batch = queue.take(50).toList()
+            }
+            if (register == null && !logout && identify == null && consents.isEmpty() && issues.isEmpty() && batch.isEmpty()) return true
+            val input = JSONObject().put("installId", installId)
+            register?.let { input.put("register", it) }
+            if (logout) input.put("logout", true)
+            identify?.let { input.put("identify", it) }
+            if (consents.isNotEmpty()) input.put("consents", JSONArray(consents))
+            if (issues.isNotEmpty()) input.put("issues", JSONArray(issues))
+            if (batch.isNotEmpty()) input.put("events", JSONObject().put("sentAt", isoNow(Date(now()))).put("events", JSONArray(batch)))
+            val request = JSONObject().put("id", "Sync.v1").put("variables", JSONObject().put("input", input)).toString()
+            val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}")
+            config.appId?.let { headers["x-engage-app"] = it }
+            val (status, body) = runCatching { transport.exchange(config.endpoint.trimEnd('/') + "/v1/graphql", headers, request) }.getOrNull()
+                ?: run { backOff(); return false }
+            if (status == 404) return null
+            if (status >= 500 || status == 429 || status == 401 || status == 403) { backOff(); return false }
+            val sync = runCatching { JSONObject(body).getJSONObject("data").getJSONObject("sync") }.getOrNull()
+            val done = sync?.optJSONObject("done")
+            if (status != 200 || done == null || !done.has("consents")) return if (status == 200 || status == 400) null else { backOff(); false }
+            synchronized(this) {
+                if (done.optBoolean("register") && register != null) {
+                    storage.set("registered", register.toString())
+                    if (pendingRegister === register) pendingRegister = null
+                }
+                if (done.optBoolean("logout") && logout) pendingLogout = false
+                if (done.optBoolean("identify") && identify != null && pendingIdentify === identify) pendingIdentify = null
+                repeat(minOf(done.optInt("consents"), consents.size)) { pendingConsents.remove(consents[it]) }
+                if (done.optInt("consents") > 0) storage.set("consents", JSONArray(pendingConsents).toString())
+                repeat(minOf(done.optInt("issues"), issues.size)) { pendingIssues.remove(issues[it]) }
+                if (done.optInt("issues") > 0) storage.set("issues", JSONArray(pendingIssues).toString())
+                if (done.optBoolean("events")) {
+                    repeat(batch.size) { queue.removeAt(0) }
+                    persist()
+                }
+            }
+            if (sync.optJSONObject("stopped") != null) { backOff(); return false }
+        }
+        return true
+    }
+
     fun flush(force: Boolean = false) = executor.execute { flushNow(force) }
 
     /** Sends everything waiting, on the calling thread. */
     fun flushNow(force: Boolean = false) {
         if (!canCollect) return
         if (!force && now() < synchronized(this) { retryAt }) return
+        if (config.sync && !synchronized(this) { syncOff }) {
+            when (syncNow()) {
+                false -> return
+                null -> synchronized(this) { syncOff = true }
+                true -> Unit
+            }
+        }
         synchronized(this) { pendingRegister }?.let { r ->
             if (!step("/v1/register", r.toString(), setOf(200, 400))) return
-            synchronized(this) { storage.set("registered", r.toString()); pendingRegister = null }
+            synchronized(this) { storage.set("registered", r.toString()); if (pendingRegister === r) pendingRegister = null }
         }
         sendInstallSource()
         if (synchronized(this) { pendingLogout }) {

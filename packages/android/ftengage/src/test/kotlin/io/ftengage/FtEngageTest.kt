@@ -17,6 +17,9 @@ open class FakeTransport : EngageTransport {
         sent += Triple(url.substringAfter("example.com"), headers, JSONObject(body))
         return status
     }
+    /** A server without Sync, so these tests see the REST calls; SyncTest covers Sync. */
+    override fun exchange(url: String, headers: Map<String, String>, body: String): Pair<Int, String> =
+        if (url.endsWith("/v1/graphql")) 404 to "" else post(url, headers, body) to ""
     fun events(): List<JSONObject> = sent.filter { it.first == "/v1/events" }.flatMap { s -> s.third.getJSONArray("events").let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }
     fun named(n: String) = events().filter { it.getString("name") == n }
 }

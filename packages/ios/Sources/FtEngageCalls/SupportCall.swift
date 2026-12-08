@@ -40,7 +40,7 @@ public final class SupportCall: NSObject, RTCPeerConnectionDelegate, @unchecked 
     public static func call(_ engage: FtEngage) async -> SupportCall? {
         guard let link = await link(engage), let (id, ice) = await engage.startSupportCall() else { return nil }
         let c = SupportCall(engage: engage, link: link, callId: id)
-        c.start(ice, offerer: true)
+        c.start(ice, offerer: false)
         return c
     }
 
@@ -48,7 +48,7 @@ public final class SupportCall: NSObject, RTCPeerConnectionDelegate, @unchecked 
     public static func answer(_ engage: FtEngage, callId: String) async -> SupportCall? {
         guard let link = await link(engage), let ice = await engage.answerSupportCall(callId) else { return nil }
         let c = SupportCall(engage: engage, link: link, callId: callId)
-        c.start(ice, offerer: false)
+        c.start(ice, offerer: true)
         return c
     }
 

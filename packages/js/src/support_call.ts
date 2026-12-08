@@ -36,7 +36,10 @@ export class SupportCall {
     return this.link.request(SEND, { c: this.callId, k: kind, d: data });
   }
 
-  /** Captures the microphone and starts listening for the other side; the caller also sends the offer. */
+  /**
+   * Captures the microphone and starts listening for the other side. The side that answers sends the offer: the
+   * caller is already listening by then, while an offer sent by the caller before anyone answered would be lost.
+   */
   async start(offerer: boolean): Promise<void> {
     this.local = await navigator.mediaDevices.getUserMedia({ audio: true });
     for (const t of this.local.getAudioTracks()) this.pc.addTrack(t, this.local);

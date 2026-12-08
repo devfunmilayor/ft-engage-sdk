@@ -1,3 +1,4 @@
+import { SYNC_OPERATION, readSync, type SyncOutcome } from './sync.ts';
 import { normaliseContent } from './digest.ts';
 import type { ScreenContent } from './digest.ts';
 import { Trail, errorReport } from './errors.ts';
@@ -54,6 +55,8 @@ export interface EngageConfig {
   pushButtons?: boolean;
   /** In-app messages built in the console. On by default; draw them with `mountInApp` or your own UI. */
   inApp?: boolean;
+  /** Send each flush as one GraphQL Sync request (default). False keeps the older one-request-per-kind REST calls. */
+  sync?: boolean;
   /** Real-screen frames and replay, masked on the device. Off until set. */
   frames?: FrameConfig;
   /** Whether the device is on Wi-Fi. The browser's own reading by default. */
@@ -104,6 +107,7 @@ export class FtEngage {
   private pendingRegister: Record<string, unknown> | null = null;
   private pendingIdentify: Record<string, unknown> | null = null;
   private pendingLogout = false;
+  private syncOff = false;
   private pendingIssues: Record<string, unknown>[] = [];
   private pendingConsents: Record<string, unknown>[] = [];
   private userId: string | null = null;
@@ -743,7 +747,7 @@ export class FtEngage {
     const r = await this.supportCall('POST', '/v1/support/chat/call', { installId: this.installId });
     if (r.status !== 201) return null;
     const call = this.callFrom(r.json, link);
-    await call.start(true);
+    await call.start(false);
     return call;
   }
 
@@ -754,7 +758,7 @@ export class FtEngage {
     const r = await this.supportCall('POST', `/v1/support/chat/call/${encodeURIComponent(callId)}/answer`, { installId: this.installId });
     if (r.status !== 200) return null;
     const call = this.callFrom({ call: { id: callId }, iceServers: (r.json as { iceServers: [] }).iceServers }, link);
-    await call.start(false);
+    await call.start(true);
     return call;
   }
 
@@ -812,20 +816,86 @@ export class FtEngage {
     return false;
   }
 
+  /** One flush through the Sync operation. Returns false when it stopped and the flush should wait for the retry. */
+  private async runSync(): Promise<boolean> {
+    for (let round = 0; round < 20; round += 1) {
+      const consents = this.pendingConsents.slice(0, 20);
+      const issues = this.pendingIssues.slice(0, 10);
+      const batch = this.queue.slice(0, 50);
+      if (!this.pendingRegister && !this.pendingLogout && !this.pendingIdentify && consents.length === 0 && issues.length === 0 && batch.length === 0) return true;
+      const register = this.pendingRegister;
+      const identify = this.pendingIdentify;
+      const input: Record<string, unknown> = { installId: this.installId };
+      if (register) input.register = register;
+      if (this.pendingLogout) input.logout = true;
+      if (identify) input.identify = identify;
+      if (consents.length) input.consents = consents;
+      if (issues.length) input.issues = issues;
+      if (batch.length) input.events = { sentAt: this.now().toISOString(), events: batch };
+      const url = `${this.config.endpoint.replace(/\/+$/, '')}/v1/graphql`;
+      const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}` };
+      if (this.config.appId) headers['x-engage-app'] = this.config.appId;
+      let outcome: SyncOutcome;
+      try {
+        const res = await this.send(url, { method: 'POST', headers, body: JSON.stringify({ id: SYNC_OPERATION, variables: { input } }) });
+        outcome = readSync(res.status, res.text ? await res.text() : null);
+      } catch {
+        outcome = { kind: 'failed' };
+      }
+      if (outcome.kind === 'unsupported') {
+        this.syncOff = true;
+        return true;
+      }
+      if (outcome.kind === 'failed') {
+        this.fail();
+        return false;
+      }
+      const { done, stopped } = outcome;
+      if (done.register && register) {
+        await this.storage.set('registered', JSON.stringify(register));
+        if (this.pendingRegister === register) this.pendingRegister = null;
+      }
+      if (done.logout) this.pendingLogout = false;
+      if (done.identify && this.pendingIdentify === identify) this.pendingIdentify = null;
+      if (done.consents > 0) {
+        this.pendingConsents = this.pendingConsents.slice(done.consents);
+        await this.storage.set('consents', JSON.stringify(this.pendingConsents));
+      }
+      if (done.issues > 0) {
+        this.pendingIssues = this.pendingIssues.slice(done.issues);
+        await this.storage.set('issues', JSON.stringify(this.pendingIssues));
+      }
+      if (done.events) {
+        this.queue.splice(0, batch.length);
+        await this.storage.set('queue', JSON.stringify(this.queue));
+      }
+      if (stopped) {
+        this.fail();
+        return false;
+      }
+    }
+    return true;
+  }
+
   private async run(force: boolean) {
     if (!this.consent || (!force && this.now().getTime() < this.retryAt)) return;
+    if (this.config.sync !== false && !this.syncOff) {
+      if (!(await this.runSync())) return;
+    }
     if (this.pendingRegister) {
-      if (!(await this.step('/v1/register', this.pendingRegister, [200, 400]))) return;
-      await this.storage.set('registered', JSON.stringify(this.pendingRegister));
-      this.pendingRegister = null;
+      const register = this.pendingRegister;
+      if (!(await this.step('/v1/register', register, [200, 400]))) return;
+      await this.storage.set('registered', JSON.stringify(register));
+      if (this.pendingRegister === register) this.pendingRegister = null;
     }
     if (this.pendingLogout) {
       if (!(await this.step('/v1/logout', { installId: this.installId }, [200, 400, 404]))) return;
       this.pendingLogout = false;
     }
     if (this.pendingIdentify) {
-      if (!(await this.step('/v1/identify', this.pendingIdentify, [200, 400]))) return;
-      this.pendingIdentify = null;
+      const identify = this.pendingIdentify;
+      if (!(await this.step('/v1/identify', identify, [200, 400]))) return;
+      if (this.pendingIdentify === identify) this.pendingIdentify = null;
     }
     while (this.recordingFrames) {
       const chunk = this.replay.take(this.installId, this.config.platform);

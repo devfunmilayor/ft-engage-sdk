@@ -14,6 +14,7 @@ final class IntegrityServer: EngageTransport, EngageReader, EngageExchanger, @un
         (200, try JSONSerialization.data(withJSONObject: ["nonce": String(repeating: "N", count: 43)]))
     }
     func exchange(_ url: URL, headers: [String: String], body: Data) async throws -> (Int, Data) {
+        if url.path == "/v1/graphql" { return (404, Data()) }
         reports.append(try JSONSerialization.jsonObject(with: body) as! [String: Any])
         return (200, try JSONSerialization.data(withJSONObject: ["risk": risk, "verified": true]))
     }
@@ -71,6 +72,7 @@ final class ConsentServer: EngageTransport, EngageExchanger, @unchecked Sendable
         return 200
     }
     func exchange(_ url: URL, headers: [String: String], body: Data) async throws -> (Int, Data) {
+        if url.path == "/v1/graphql" { return (404, Data()) }
         guard up else { throw URLError(.notConnectedToInternet) }
         let sent = try JSONSerialization.jsonObject(with: body) as! [String: Any]
         consents.append(sent)

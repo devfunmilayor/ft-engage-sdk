@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Each flush is now one GraphQL `Sync` request (persisted operation `Sync.v1`) instead of up to five REST calls. Servers without Sync get the REST calls automatically; `EngageConfig(sync: false)` keeps them.
+- Fixed: a registration or identity change made while the previous one was in flight could be cleared.
+
 ## 0.23.0
 
 - Support chat: `supportChat()`, `sendSupportMessage(body)` (the AI agent's answer comes back with it), `talkToPerson()` and `watchSupportChat()`, which pushes replies over the live socket while listened to. Set `EngageConfig(liveEndpoint:)`.

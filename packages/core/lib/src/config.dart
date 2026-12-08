@@ -14,6 +14,7 @@ class EngageConfig {
     this.appVersion,
     this.appId,
     this.liveEndpoint,
+    this.sync = true,
   }) : batchSize = batchSize.clamp(1, maxBatchSize) {
     if (publicKey.startsWith('sk_')) {
       throw const EngageConfigException(
@@ -52,4 +53,8 @@ class EngageConfig {
   /// The live socket (`wss://.../v1/graphql/ws`) for support chat. Without it, chat still works but replies arrive
   /// when the app asks, not the moment they are sent.
   final Uri? liveEndpoint;
+
+  /// Send each flush as one GraphQL Sync request (default). False keeps the
+  /// older one-request-per-kind REST calls.
+  final bool sync;
 }
