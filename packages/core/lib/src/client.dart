@@ -10,6 +10,7 @@ import 'identity.dart';
 import 'identity_payload.dart';
 import 'in_app.dart';
 import 'inbox.dart';
+import 'support_chat.dart';
 import 'integrity.dart';
 import 'issue_report.dart';
 import 'property_guard.dart';
@@ -425,6 +426,84 @@ class EngageClient {
     } on FormatException {
       return null;
     }
+  }
+
+  /// The customer's support chat so far, or `null` when it cannot be read.
+  Future<SupportChat?> supportChat() async {
+    final transport = _transport;
+    if (transport is! ReadTransport) return null;
+    try {
+      final url = _url(
+        '/v1/support/chat',
+      ).replace(queryParameters: {'installId': _installId});
+      final response = await (transport as ReadTransport).get(url, _headers);
+      return response.status == 200
+          ? SupportChat.fromJson(jsonDecode(response.body))
+          : null;
+    } on TransportException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Sends a message to the app's team. The AI agent may answer at once; its reply is in the result.
+  Future<SupportChat?> sendSupportMessage(
+    String body, {
+    String? name,
+    String? email,
+    SupportChat? current,
+  }) async {
+    final text = body.trim();
+    if (text.isEmpty || text.length > 4000) return null;
+    try {
+      final response = await _transport.post(
+        _url('/v1/support/chat'),
+        _headers,
+        jsonEncode({
+          'installId': _installId,
+          'body': text,
+          'name': ?name,
+          'email': ?email,
+        }),
+      );
+      return response.status == 200
+          ? SupportChat.fromJson(
+              jsonDecode(response.body),
+              before: current?.messages ?? const [],
+            )
+          : null;
+    } on TransportException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// "Talk to a person": hands the chat from the AI agent to the team.
+  Future<Handoff> talkToPerson() async {
+    try {
+      final response = await _transport.post(
+        _url('/v1/support/chat/handoff'),
+        _headers,
+        jsonEncode({'installId': _installId}),
+      );
+      if (response.status == 200) return Handoff.connecting;
+      return response.status == 402 ? Handoff.teamUnavailable : Handoff.failed;
+    } on TransportException {
+      return Handoff.failed;
+    }
+  }
+
+  /// The chat, pushed live while listened to. Empty when no live endpoint is configured.
+  Stream<SupportChat?> watchSupportChat() {
+    final live = config.liveEndpoint;
+    if (live == null) return const Stream.empty();
+    return liveSupportChat(
+      url: live,
+      publicKey: config.publicKey,
+      installId: _installId,
+    );
   }
 
   /// Marks inbox messages read; the campaign counts them as read.

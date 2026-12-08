@@ -18,6 +18,8 @@ import type { Inbox } from './inbox.ts';
 import { redactText } from './redact.ts';
 import { MemoryStorage } from './storage.ts';
 import type { KeyValueStorage } from './storage.ts';
+import { parseSupportChat, watchSupportChat } from './support_chat.ts';
+import type { Handoff, SupportChat } from './support_chat.ts';
 
 export const SDK_VERSION = '0.22.0';
 
@@ -28,6 +30,8 @@ type Fetch = (url: string, init: { method: string; headers: Record<string, strin
 export interface EngageConfig {
   publicKey: string;
   endpoint: string;
+  /** The live socket (wss://.../v1/graphql/ws) for support chat replies the moment they are sent. */
+  liveEndpoint?: string;
   platform: 'ios' | 'android' | 'web';
   appVersion?: string;
   appId?: string;
@@ -671,6 +675,54 @@ export class FtEngage {
     } catch {
       return null;
     }
+  }
+
+  private async supportCall(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
+    const url = `${this.config.endpoint.replace(/\/+$/, '')}${path}`;
+    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}` };
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    if (this.config.appId) headers['x-engage-app'] = this.config.appId;
+    const res = await this.send(url, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const text = res.text ? await res.text() : '';
+    return { status: res.status, json: text ? JSON.parse(text) : null };
+  }
+
+  /** The customer's support chat so far, or null when it cannot be read. */
+  async supportChat(): Promise<SupportChat | null> {
+    try {
+      const r = await this.supportCall('GET', `/v1/support/chat?installId=${encodeURIComponent(this.installId)}`);
+      return r.status === 200 ? parseSupportChat(r.json) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Sends a message to the app's team. The AI agent may answer at once; its reply is in the result. */
+  async sendSupportMessage(body: string, options: { name?: string; email?: string; current?: SupportChat | null } = {}): Promise<SupportChat | null> {
+    const text = body.trim();
+    if (!text || text.length > 4000) return null;
+    try {
+      const r = await this.supportCall('POST', '/v1/support/chat', { installId: this.installId, body: text, name: options.name, email: options.email });
+      return r.status === 200 ? parseSupportChat(r.json, options.current?.messages ?? []) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** "Talk to a person": hands the chat from the AI agent to the team. */
+  async talkToPerson(): Promise<Handoff> {
+    try {
+      const r = await this.supportCall('POST', '/v1/support/chat/handoff', { installId: this.installId });
+      return r.status === 200 ? 'connecting' : r.status === 402 ? 'team_unavailable' : 'failed';
+    } catch {
+      return 'failed';
+    }
+  }
+
+  /** Pushes the chat to `onChange` while the chat screen is open; call the returned function to close it. */
+  watchSupportChat(onChange: (chat: SupportChat | null) => void): () => void {
+    if (!this.config.liveEndpoint) return () => undefined;
+    return watchSupportChat(this.config.liveEndpoint, this.config.publicKey, this.installId, onChange);
   }
 
   /** Marks inbox messages read; the campaign counts them as read. */
