@@ -41,7 +41,7 @@ test('refuses a secret key', async () => {
 });
 
 test('registers first, then identifies, then sends events with the right headers and ids', async () => {
-  const r = await rig();
+  const r = await rig({ sync: false });
   await r.engage.identify('ada', { email: 'ada@example.com', traits: { plan: 'gold', balance: 5 } });
   r.engage.track('transfer.sent', { method: 'bank', amount: 100, 'Bad Key': 1 });
   await r.engage.flush();

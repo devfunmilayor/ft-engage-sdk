@@ -64,12 +64,14 @@ Future<EngageClient> makeClient({
   EngageStorage? store,
   bool requireConsent = false,
   int batchSize = 50,
+  bool sync = false,
 }) => EngageClient.create(
   config: EngageConfig(
     publicKey: testKey,
     endpoint: Uri.parse('https://api.example.com'),
     requireConsent: requireConsent,
     batchSize: batchSize,
+    sync: sync,
   ),
   transport: transport ?? ScriptedTransport(),
   storage: store ?? MemoryStore(),
