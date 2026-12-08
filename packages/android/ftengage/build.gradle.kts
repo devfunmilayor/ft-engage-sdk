@@ -48,7 +48,9 @@ dependencies {
     "compileOnly"("com.google.android.play:integrity:1.6.0")
     "compileOnly"("com.android.installreferrer:installreferrer:2.2")
     "compileOnly"("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+    "compileOnly"("com.squareup.okhttp3:okhttp:4.12.0")
     "testImplementation"("junit:junit:4.13.2")
+    "testImplementation"("com.squareup.okhttp3:okhttp:4.12.0")
     "testImplementation"("org.json:json:20180813")
     "testImplementation"("org.robolectric:robolectric:4.16")
 }

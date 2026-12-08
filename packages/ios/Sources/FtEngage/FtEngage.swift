@@ -90,6 +90,8 @@ public struct EngageConfig: Sendable {
     /// App integrity: checks the device and the app once a day and reports a risk score, with App Attest where the
     /// device supports it. Off until set.
     public var integrity = false
+    /// The live socket (`wss://.../v1/graphql/ws`) for support chat replies the moment they are sent.
+    public var liveEndpoint: URL?
     /// Your bundle id, to detect a repackaged app.
     public var bundleId: String?
     public init(publicKey: String, endpoint: URL, appVersion: String? = nil, appId: String? = nil, requireConsent: Bool = false) {
@@ -108,7 +110,7 @@ public actor FtEngage {
     public nonisolated let inApp: InAppEngine?
     public nonisolated let trail = Trail()
     private let storage: EngageStorage
-    private let transport: EngageTransport
+    let transport: EngageTransport
     private let now: @Sendable () -> Date
     public private(set) var installId: String
     private var queue: [[String: Any]] = []
