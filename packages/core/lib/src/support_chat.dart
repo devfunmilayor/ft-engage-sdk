@@ -28,7 +28,11 @@ class SupportChat {
     required this.id,
     required this.status,
     this.messages = const [],
+    this.call,
   });
+
+  /// A ringing or active call: (id, status, startedBy).
+  final ({String id, String status, String startedBy})? call;
 
   final String? id;
 
@@ -77,10 +81,18 @@ class SupportChat {
   static SupportChat? fromLive(Object? json) {
     if (json is! Map) return null;
     final status = json['status'];
+    final c = json['call'];
     return SupportChat(
       id: json['id'] is String ? json['id'] as String : null,
       status: status is String ? status : 'none',
       messages: _messages(json['messages']),
+      call: c is Map && c['id'] is String
+          ? (
+              id: c['id'] as String,
+              status: '${c['status']}',
+              startedBy: '${c['startedBy']}',
+            )
+          : null,
     );
   }
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.0
+
+- Released with `ft_engage_core` 0.23.0; no changes of its own.
+
 ## 0.22.0
 
 - `PushTracker.buttonsOf(data)` and `tracker.opened(data, button: id)` for notifications your app draws, for example with flutter_local_notifications; a tapped button's link goes to `onLink` and the button is reported.

@@ -97,6 +97,32 @@ extension FtEngage {
         return status == 200 ? .connecting : status == 402 ? .teamUnavailable : .failed
     }
 
+    /// Starts a voice call with the team on the customer's chat: the call id and ICE servers, or nil when there is no
+    /// agent on the chat yet. Audio needs the FtEngageCalls library.
+    public func startSupportCall() async -> (String, [[String: Any]])? {
+        guard let ex = transport as? EngageExchanger, let url = supportURL("/v1/support/chat/call"),
+              let body = try? JSONSerialization.data(withJSONObject: ["installId": installId]),
+              let (status, data) = try? await ex.exchange(url, headers: supportHeaders, body: body), status == 201,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = (json["call"] as? [String: Any])?["id"] as? String else { return nil }
+        return (id, json["iceServers"] as? [[String: Any]] ?? [])
+    }
+
+    /// Answers the agent's ringing call; returns the ICE servers, or nil.
+    public func answerSupportCall(_ callId: String) async -> [[String: Any]]? {
+        guard let ex = transport as? EngageExchanger, let url = supportURL("/v1/support/chat/call/\(callId)/answer"),
+              let body = try? JSONSerialization.data(withJSONObject: ["installId": installId]),
+              let (status, data) = try? await ex.exchange(url, headers: supportHeaders, body: body), status == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return json["iceServers"] as? [[String: Any]] ?? []
+    }
+
+    /// Ends a call, so its minutes are counted.
+    public func endSupportCall(_ callId: String) async {
+        guard let url = supportURL("/v1/support/chat/call/\(callId)/end"), let body = try? JSONSerialization.data(withJSONObject: ["installId": installId]) else { return }
+        _ = try? await transport.post(url, headers: supportHeaders, body: body)
+    }
+
     /// The chat, pushed live while iterated (open it while the chat screen shows). Ends at once without liveEndpoint.
     public func watchSupportChat() -> AsyncStream<SupportChat?> {
         guard let live = config.liveEndpoint else { return AsyncStream { $0.finish() } }

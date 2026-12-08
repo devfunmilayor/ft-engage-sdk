@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.0
+
+- Support chat: `supportChat()`, `sendSupportMessage(body)` (the AI agent's answer comes back with it), `talkToPerson()` and `watchSupportChat()`, which pushes replies over the live socket while listened to. Set `EngageConfig(liveEndpoint:)`.
+- Voice calls (with the new `ft_engage_calls` package): `startSupportCall()`, `answerSupportCall(id)` and `endSupportCall(id)`; the live chat carries a ringing or active `call`.
+
 ## 0.22.0
 
 - `PushButton.listOf(data)` reads a notification's buttons and `PushButton.targetOf(data, button)` where a tap goes, by the shared conformance rules.

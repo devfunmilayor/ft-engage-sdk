@@ -495,6 +495,67 @@ class EngageClient {
     }
   }
 
+  /// Starts a voice call with the team on the customer's chat. Returns the call id and the ICE servers, or null
+  /// when there is no agent on the chat yet or the call cannot start. Audio needs the ft_engage_calls package.
+  Future<(String, List<Map<String, dynamic>>)?> startSupportCall() async {
+    try {
+      final r = await _transport.post(
+        _url('/v1/support/chat/call'),
+        _headers,
+        jsonEncode({'installId': _installId}),
+      );
+      if (r.status != 201) return null;
+      final j = jsonDecode(r.body) as Map<String, dynamic>;
+      return (
+        (j['call'] as Map<String, dynamic>)['id'] as String,
+        (j['iceServers'] as List<dynamic>).cast<Map<String, dynamic>>(),
+      );
+    } on TransportException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Answers the agent's ringing call; returns the ICE servers, or null.
+  Future<List<Map<String, dynamic>>?> answerSupportCall(String callId) async {
+    try {
+      final r = await _transport.post(
+        _url('/v1/support/chat/call/${Uri.encodeComponent(callId)}/answer'),
+        _headers,
+        jsonEncode({'installId': _installId}),
+      );
+      if (r.status != 200) return null;
+      return ((jsonDecode(r.body) as Map<String, dynamic>)['iceServers']
+              as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+    } on TransportException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Ends a call, so its minutes are counted.
+  Future<void> endSupportCall(String callId) async {
+    try {
+      await _transport.post(
+        _url('/v1/support/chat/call/${Uri.encodeComponent(callId)}/end'),
+        _headers,
+        jsonEncode({'installId': _installId}),
+      );
+    } on TransportException {
+      return;
+    }
+  }
+
+  /// The public key and install id the live socket needs, for packages such as ft_engage_calls.
+  ({String publicKey, String installId, Uri? live}) get liveIdentity => (
+    publicKey: config.publicKey,
+    installId: _installId,
+    live: config.liveEndpoint,
+  );
+
   /// The chat, pushed live while listened to. Empty when no live endpoint is configured.
   Stream<SupportChat?> watchSupportChat() {
     final live = config.liveEndpoint;
