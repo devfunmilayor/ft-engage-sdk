@@ -1,0 +1,40 @@
+{
+  "layout": "image",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "type": "image",
+          "url": "https://cdn.example.com/hero.png",
+          "aspect": "tall",
+          "hotspots": [
+            {
+              "x": 0.1,
+              "y": 0.6,
+              "w": 0.8,
+              "h": 0.15,
+              "label": "Shop now",
+              "actions": [
+                {
+                  "type": "openUrl",
+                  "url": "https://example.com/shop"
+                }
+              ]
+            },
+            {
+              "x": 0.1,
+              "y": 0.8,
+              "w": 0.4,
+              "h": 0.1,
+              "actions": [
+                {
+                  "type": "pushPermission"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "layout": "carousel",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "type": "heading",
+          "text": "One"
+        },
+        {
+          "type": "text",
+          "text": "First page"
+        }
+      ]
+    },
+    {
+      "blocks": [
+        {
+          "type": "heading",
+          "text": "Two"
+        },
+        {
+          "type": "divider"
+        },
+        {
+          "type": "spacer",
+          "size": 16
+        },
+        {
+          "type": "button",
+          "label": "Next",
+          "style": "secondary",
+          "actions": [
+            {
+              "type": "page",
+              "page": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "blocks": [
+        {
+          "type": "rating",
+          "kind": "emoji",
+          "event": "nps.rated",
+          "label": "How was it?"
+        },
+        {
+          "type": "countdown",
+          "until": "2026-12-31T00:00:00Z",
+          "label": "Ends in"
+        },
+        {
+          "type": "code",
+          "code": "GOLD25",
+          "label": "Use code"
+        },
+        {
+          "type": "button",
+          "label": "Done",
+          "style": "primary",
+          "actions": [
+            {
+              "type": "close"
+            },
+            {
+              "type": "copy",
+              "value": "GOLD25"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

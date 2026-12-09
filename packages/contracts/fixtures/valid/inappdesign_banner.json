@@ -1,0 +1,31 @@
+{
+  "layout": "banner",
+  "position": "bottom",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Top up and win"
+        },
+        {
+          "type": "button",
+          "label": "Top up",
+          "style": "primary",
+          "actions": [
+            {
+              "type": "deepLink",
+              "url": "myapp://topup"
+            },
+            {
+              "type": "openChat"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "style": {
+    "closeButton": false
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "layout": "carousel",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "type": "text",
+          "text": "x"
+        }
+      ]
+    },
+    {
+      "blocks": [
+        {
+          "type": "text",
+          "text": "x"
+        }
+      ]
+    },
+    {
+      "blocks": [
+        {
+          "type": "text",
+          "text": "x"
+        }
+      ]
+    },
+    {
+      "blocks": [
+        {
+          "type": "text",
+          "text": "x"
+        }
+      ]
+    },
+    {
+      "blocks": [
+        {
+          "type": "text",
+          "text": "x"
+        }
+      ]
+    },
+    {
+      "blocks": [
+        {
+          "type": "text",
+          "text": "x"
+        }
+      ]
+    }
+  ]
+}

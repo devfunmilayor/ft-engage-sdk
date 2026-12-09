@@ -1,0 +1,63 @@
+{
+  "layout": "modal",
+  "position": "center",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "type": "image",
+          "url": "https://cdn.example.com/a.png",
+          "alt": "Gold card",
+          "aspect": "wide"
+        },
+        {
+          "type": "heading",
+          "text": "Meet Gold"
+        },
+        {
+          "type": "text",
+          "text": "No fees for a year."
+        },
+        {
+          "type": "button",
+          "label": "Get it",
+          "style": "primary",
+          "actions": [
+            {
+              "type": "track",
+              "event": "gold.tapped"
+            },
+            {
+              "type": "openScreen",
+              "route": "/cards/:id",
+              "params": {
+                "id": "gold"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "label": "Not now",
+          "style": "text",
+          "actions": [
+            {
+              "type": "close"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "style": {
+    "background": "#FFFFFF",
+    "text": "#0A0B0E",
+    "accent": "#0E7C66",
+    "buttonText": "#FFFFFF",
+    "radius": 20,
+    "overlay": 0.5,
+    "dismissOnTapOutside": true,
+    "closeButton": true,
+    "animation": "pop"
+  }
+}

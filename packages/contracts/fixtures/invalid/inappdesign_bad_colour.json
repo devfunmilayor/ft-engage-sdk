@@ -1,0 +1,16 @@
+{
+  "layout": "modal",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "type": "text",
+          "text": "x"
+        }
+      ]
+    }
+  ],
+  "style": {
+    "background": "red"
+  }
+}

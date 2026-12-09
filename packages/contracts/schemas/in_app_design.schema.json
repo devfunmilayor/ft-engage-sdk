@@ -1,0 +1,410 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/in_app_design.schema.json",
+  "title": "In-app message design (version 2): layout, pages of blocks, style and actions, drawn the same way by every SDK",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "layout",
+    "pages"
+  ],
+  "properties": {
+    "layout": {
+      "enum": [
+        "modal",
+        "banner",
+        "sheet",
+        "fullscreen",
+        "carousel",
+        "image",
+        "custom"
+      ]
+    },
+    "position": {
+      "enum": [
+        "top",
+        "center",
+        "bottom"
+      ]
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "blocks"
+        ],
+        "properties": {
+          "blocks": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "text"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "heading"
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "text"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "text"
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 600
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "url"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "image"
+                    },
+                    "url": {
+                      "type": "string",
+                      "maxLength": 1024,
+                      "pattern": "^https://[^\\s]+$"
+                    },
+                    "alt": {
+                      "type": "string",
+                      "maxLength": 300
+                    },
+                    "aspect": {
+                      "enum": [
+                        "wide",
+                        "square",
+                        "tall",
+                        "fit"
+                      ]
+                    },
+                    "hotspots": {
+                      "type": "array",
+                      "maxItems": 4,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "x",
+                          "y",
+                          "w",
+                          "h",
+                          "actions"
+                        ],
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "w": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "h": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "actions": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 3,
+                            "items": {
+                              "$ref": "#/$defs/action"
+                            }
+                          },
+                          "label": {
+                            "type": "string",
+                            "maxLength": 60
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "label",
+                    "actions"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "button"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 30
+                    },
+                    "style": {
+                      "enum": [
+                        "primary",
+                        "secondary",
+                        "text"
+                      ]
+                    },
+                    "actions": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 3,
+                      "items": {
+                        "$ref": "#/$defs/action"
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "divider"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "size"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "spacer"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 4,
+                      "maximum": 48
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "kind"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "rating"
+                    },
+                    "kind": {
+                      "enum": [
+                        "stars",
+                        "emoji"
+                      ]
+                    },
+                    "event": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 80
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "until"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "countdown"
+                    },
+                    "until": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 80
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "code"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "code"
+                    },
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 80
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "custom": {
+      "description": "For layout custom: the app draws it from this payload; impressions and taps are still tracked.",
+      "type": "object",
+      "maxProperties": 40
+    },
+    "style": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "text": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "buttonText": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "overlay": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.9
+        },
+        "dismissOnTapOutside": {
+          "type": "boolean"
+        },
+        "closeButton": {
+          "type": "boolean"
+        },
+        "animation": {
+          "enum": [
+            "fade",
+            "slide",
+            "pop",
+            "none"
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "openScreen",
+            "openUrl",
+            "deepLink",
+            "close",
+            "pushPermission",
+            "openChat",
+            "track",
+            "copy",
+            "page"
+          ]
+        },
+        "route": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^/[A-Za-z0-9/_:.-]*$"
+        },
+        "params": {
+          "type": "object",
+          "maxProperties": 10,
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^(https://|[a-z][a-z0-9+.-]*://)[^\\s]+$"
+        },
+        "event": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        }
+      }
+    }
+  }
+}
