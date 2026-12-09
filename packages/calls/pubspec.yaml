@@ -1,6 +1,6 @@
 name: ft_engage_calls
 description: Voice calls over the internet between an app's customers and its team on FT.Engage support chat, using WebRTC.
-version: 0.24.0
+version: 0.25.0
 repository: https://github.com/devfunmilayor/ft-engage-sdk/tree/main/packages/calls
 resolution: workspace
 environment:
@@ -10,7 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_webrtc: ^1.2.0
-  ft_engage_core: ^0.24.0
+  ft_engage_core: ^0.25.0
   web_socket_channel: ^3.0.3
 dev_dependencies:
   flutter_test:
