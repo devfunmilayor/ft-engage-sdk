@@ -15,6 +15,7 @@ import {
   validateConsentRecord,
   validateInboxAction,
   validateChatSessionRequest,
+  validateChatRating,
   validateChatSession,
   validateChatSend,
   validateChatMessage,
@@ -44,6 +45,7 @@ const validatorFor = (file) => {
   if (file.startsWith('consentrecord_')) return validateConsentRecord;
   if (file.startsWith('inboxaction_')) return validateInboxAction;
   if (file.startsWith('chatsessionrequest_')) return validateChatSessionRequest;
+  if (file.startsWith('chatrating_')) return validateChatRating;
   if (file.startsWith('chatsession_')) return validateChatSession;
   if (file.startsWith('chatsend_')) return validateChatSend;
   if (file.startsWith('chatmessage_')) return validateChatMessage;

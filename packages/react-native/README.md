@@ -32,6 +32,12 @@ const { snapshot, send, sendMedia, talkToPerson, end, rate } = useChat(engage, '
 
 `snapshot` has the messages (with ticks and replies), typing, the agent and the ended or paused state. The live connection is open only while the app is in front.
 
+**Colours, reps and notifications (0.26).** `snapshot.theme.colors` has the console's palette for light and dark; `conversation.agentAvatarUrl` and `message.authorAvatarUrl` are rep photos; `setNotifications(on)` from `useChat` is the customer's chat notification switch. To open your chat screen when someone taps a reply notification:
+
+```ts
+trackPush(engage, messaging(), { onChat: (conversationId) => navigation.navigate('Chat') })
+```
+
 ## Report issues
 
 ```ts

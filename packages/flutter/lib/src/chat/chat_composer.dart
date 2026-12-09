@@ -357,7 +357,7 @@ class _ChatComposerState extends State<ChatComposer> {
                       hasText || _recording
                           ? Icons.send_rounded
                           : Icons.mic_rounded,
-                      color: Colors.white,
+                      color: c.onAccent,
                     ),
                   ),
                 ),

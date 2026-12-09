@@ -24,6 +24,12 @@ EngageChatScreen.open(context, chat);
 
 The plugin also reports screenshots and screen recordings of the chat (iOS, Android 14+ and 15+) and can block them on Android.
 
+**Colours, reps and notifications (0.26).** The screen takes its colours from the console's palette (Support → Settings → Chat), in light and dark mode. In a chat with a person the header shows the rep's photo and name; while the AI answers it shows an "AI assistant" badge. Customers turn chat notifications on or off from the chat menu. To open the chat when someone taps a reply notification, pass `onChat` to the push tracker from `ft_engage_firebase`:
+
+```dart
+PushTracker(track: engage.track, onChat: (_) => EngageChatScreen.open(navigatorKey.currentContext!, chat))
+```
+
 ## Where installs came from
 
 On the first launch the SDK reads the Google Play install referrer on Android, or the Apple Search Ads token on iOS 14.3 and later, and reports it once, so installs from FT.Engage tracking links and Search Ads count toward the right campaign. Neither needs a permission prompt. Turn it off with `installSource: false`.

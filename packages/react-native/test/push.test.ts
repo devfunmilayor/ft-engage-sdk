@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FtEngage, MemoryStorage } from '@ft-engage/sdk';
-import { trackPush } from '../src/push.ts';
+import { chatOf, trackPush } from '../src/push.ts';
 
 test('React Native push reports permission, token, receipts and the opening notification', async () => {
   const sent: Array<{ path: string; body: any }> = [];
@@ -54,4 +54,28 @@ test('a tapped notification with a deep link hands it to the app', async () => {
   listeners.opened!({ data: { stepId: 'step_b', deepLink: 'kudi://transfers' } });
   listeners.opened!({ data: { stepId: 'step_c' } });
   assert.deepEqual(links, ['kudi://cards', 'kudi://transfers']);
+});
+
+test('a tapped support chat reply opens the chat instead of a link', async () => {
+  const engage = await FtEngage.init({ publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', platform: 'android', storage: new MemoryStorage(), flushIntervalMs: null, fetch: async () => ({ status: 200 }) });
+  const listeners: Record<string, (v: any) => void> = {};
+  const links: string[] = [];
+  const chats: string[] = [];
+  await trackPush(
+    engage,
+    {
+      hasPermission: async () => 1,
+      getToken: async () => 'fcm_rn_token_for_device_0003',
+      onTokenRefresh: () => () => undefined,
+      onMessage: () => () => undefined,
+      onNotificationOpenedApp: (fn) => ((listeners.opened = fn), () => undefined),
+      getInitialNotification: async () => null,
+    },
+    { onLink: (l) => links.push(l), onChat: (c) => chats.push(c) },
+  );
+  const id = '0b5d2f6a-1c2d-4e3f-9a0b-1c2d3e4f5a6b';
+  listeners.opened!({ data: { stepId: 'chat:x', ftengage_type: 'chat', conversationId: id, deepLink: 'kudi://x' } });
+  assert.deepEqual(chats, [id]);
+  assert.deepEqual(links, []);
+  assert.equal(chatOf({ ftengage_type: 'chat', conversationId: 'nope' }), null);
 });

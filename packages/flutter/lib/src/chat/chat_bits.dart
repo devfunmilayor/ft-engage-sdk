@@ -6,18 +6,51 @@ import 'package:ft_engage_core/ft_engage_core.dart';
 import 'chat_text.dart';
 
 class ChatColors {
-  const ChatColors({required this.accent, required this.dark});
+  const ChatColors({required this.accent, required this.dark, this.server});
+
+  /// The theme's colours for this mode: the server's palette when it sends one, otherwise made from the accent.
+  factory ChatColors.of(ChatTheme theme, bool dark) {
+    final server = dark ? theme.dark : theme.light;
+    return ChatColors(
+      accent: parse(server?.accent ?? theme.accent),
+      dark: dark,
+      server: server,
+    );
+  }
 
   final Color accent;
   final bool dark;
+  final ChatPalette? server;
 
-  Color get bg => dark ? const Color(0xFF0E1014) : const Color(0xFFF5F6F8);
-  Color get card => dark ? const Color(0xFF16181D) : Colors.white;
-  Color get ink => dark ? const Color(0xFFF2F3F5) : const Color(0xFF0A0B0E);
-  Color get muted => dark ? const Color(0xFFA7ADB8) : const Color(0xFF5A606B);
+  Color _or(String? hex, Color fallback) => hex == null ? fallback : parse(hex);
+
+  Color get bg => _or(
+    server?.background,
+    dark ? const Color(0xFF0E1014) : const Color(0xFFF5F6F8),
+  );
+  Color get card =>
+      _or(server?.theirs, dark ? const Color(0xFF16181D) : Colors.white);
+  Color get ink => _or(
+    server?.onTheirs,
+    dark ? const Color(0xFFF2F3F5) : const Color(0xFF0A0B0E),
+  );
+  Color get muted => _or(
+    server?.muted,
+    dark ? const Color(0xFFA7ADB8) : const Color(0xFF5A606B),
+  );
   Color get faint => dark ? const Color(0xFF6B717C) : const Color(0xFF9AA0AA);
   Color get line => dark ? const Color(0xFF23262D) : const Color(0xFFE6E8EC);
-  Color get mine => Color.alphaBlend(accent.withValues(alpha: 0.14), card);
+  Color get mine =>
+      _or(server?.mine, Color.alphaBlend(accent.withValues(alpha: 0.14), card));
+  Color get onMine => _or(server?.onMine, ink);
+  Color get header => _or(server?.header, accent);
+  Color get onHeader => _or(server?.onHeader, _readableOn(header));
+  Color get onAccent => _or(server?.onAccent, _readableOn(accent));
+  Color get tick => _or(server?.tick, accent);
+  Color get link => _or(server?.link, accent);
+
+  static Color _readableOn(Color c) =>
+      c.computeLuminance() > 0.4 ? const Color(0xFF0A0B0E) : Colors.white;
 
   static Color parse(String? hex) {
     if (hex == null || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(hex)) {
@@ -50,7 +83,7 @@ class Ticks extends StatelessWidget {
             m.failed ? 'Waiting for the network' : 'Sending',
           )
         : c != null && m.seq <= c.agentReadSeq
-        ? (Icons.done_all_rounded, colors.accent, 'Read')
+        ? (Icons.done_all_rounded, colors.tick, 'Read')
         : (Icons.done_all_rounded, colors.faint, 'Delivered');
     return Semantics(
       label: label,
@@ -124,11 +157,15 @@ class ChatChip extends StatelessWidget {
     required this.text,
     required this.colors,
     this.warn = false,
+    this.avatarUrl,
   });
 
   final String text;
   final ChatColors colors;
   final bool warn;
+
+  /// The rep's photo, on "joined" lines.
+  final String? avatarUrl;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -140,15 +177,65 @@ class ChatChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(99),
         border: Border.all(color: colors.line),
       ),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: 12.5,
-          color: warn ? const Color(0xFFB45309) : colors.muted,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (avatarUrl != null) ...[
+            CircleAvatar(
+              radius: 9,
+              backgroundColor: colors.line,
+              backgroundImage: NetworkImage(avatarUrl!),
+            ),
+            const SizedBox(width: 6),
+          ],
+          Flexible(
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: warn ? const Color(0xFFB45309) : colors.muted,
+              ),
+            ),
+          ),
+        ],
       ),
     ),
+  );
+}
+
+/// A rep's photo or initial, or a sparkle for the AI assistant.
+class ChatAvatar extends StatelessWidget {
+  const ChatAvatar({
+    super.key,
+    required this.colors,
+    this.url,
+    this.name,
+    this.ai = false,
+    this.radius = 12,
+  });
+
+  final ChatColors colors;
+  final String? url;
+  final String? name;
+  final bool ai;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => CircleAvatar(
+    radius: radius,
+    backgroundColor: colors.accent,
+    foregroundImage: url == null ? null : NetworkImage(url!),
+    child: ai
+        ? Icon(Icons.auto_awesome, size: radius, color: colors.onAccent)
+        : Text(
+            (name == null || name!.isEmpty ? '?' : name![0]).toUpperCase(),
+            style: TextStyle(
+              fontSize: radius * 0.9,
+              fontWeight: FontWeight.w700,
+              color: colors.onAccent,
+            ),
+          ),
   );
 }
 

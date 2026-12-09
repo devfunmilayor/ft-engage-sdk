@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.0 (unreleased)
+
+- `chat_session.theme` gains `palette` and `colors` (`light` and `dark`, each with background, header, onHeader, accent, onAccent, mine, onMine, theirs, onTheirs, muted, tick and link, contrast already checked by the server).
+- `chat_conversation.agentAvatarUrl`, `chat_message.authorAvatarUrl` and `meta.avatarUrl` on "joined" lines: the rep's photo. `authorName` and `agentName` are the rep's display name.
+- `chat_session_request.notify`: the customer's chat notification switch.
+- New `chat_rating` request schema (`conversationId`, `rating` 1 to 5, optional `comment` up to 1,000 characters); the wire check now covers ratings.
+- All additions are optional, so 0.25 devices and servers keep working.
+
 ## 0.25.0
 
 - Chat v2 schemas: `chat_session_request` and `chat_send` (what a device sends with its chat key and session), and `chat_session`, `chat_message`, `chat_conversation` and `chat_event` (what the server sends back, including every live event on the `chatEvents` subscription), with valid and invalid fixtures.

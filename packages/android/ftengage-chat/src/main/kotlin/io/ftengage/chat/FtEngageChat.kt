@@ -76,7 +76,9 @@ class FtEngageChat internal constructor(
         ): FtEngageChat {
             val install = installId ?: storage.get("chat.install") ?: "inst_${newClientId()}".also { storage.set("chat.install", it) }
             val api = ChatApi(endpoint, chatKey, install, userId?.let { Triple(it, userHash, userHashExpiresAt) }, http)
+            api.notify = storage.get("chat.notify") != "0"
             return FtEngageChat(api, storage, liveEndpoint, scope).apply {
+                state.value = state.value.copy(notify = api.notify)
                 loadCache()
                 refresh()
             }
@@ -194,7 +196,7 @@ class FtEngageChat internal constructor(
                 val m = ChatMessage.from(e.optJSONObject("message") ?: return)
                 update { s ->
                     val c = s.conversation
-                    s.copy(messages = mergeChatMessages(s.messages, listOf(m)), agentTyping = if (m.author == "agent") null else s.agentTyping, conversation = if (c != null && m.seq > c.lastSeq) c.copy(lastSeq = m.seq) else c)
+                    s.copy(messages = mergeChatMessages(s.messages, listOf(m)), agentTyping = if (m.author == "agent" || m.author == "bot") null else s.agentTyping, conversation = if (c != null && m.seq > c.lastSeq) c.copy(lastSeq = m.seq) else c)
                 }
                 if (visible) seen()
             }
@@ -204,7 +206,11 @@ class FtEngageChat internal constructor(
             "typing" -> {
                 typingJob?.cancel()
                 val on = e.optBoolean("on")
-                update { it.copy(agentTyping = if (on) e.optStringOrNull("name") ?: it.conversation?.agentName ?: "The team" else null) }
+                update {
+                    val c = it.conversation
+                    val who = if (c == null || c.state == "bot") "AI assistant" else c.agentName ?: "The team"
+                    it.copy(agentTyping = if (on) e.optStringOrNull("name") ?: who else null)
+                }
                 if (on) typingJob = scope.launch {
                     delay(6000)
                     update { it.copy(agentTyping = null) }
@@ -212,7 +218,10 @@ class FtEngageChat internal constructor(
             }
             "conversation" -> {
                 val c = ChatConversation.from(e.optJSONObject("conversation")) ?: return
-                update { it.copy(conversation = c, screen = if (c.ended) null else it.screen) }
+                update {
+                    val handedOver = it.conversation != null && it.conversation.state != c.state
+                    it.copy(conversation = c, screen = if (c.ended) null else it.screen, agentTyping = if (handedOver) null else it.agentTyping)
+                }
                 if (c.ended) hide()
             }
             "screen" -> onScreen(e.optString("action"), e.optString("data"))
@@ -348,6 +357,14 @@ class FtEngageChat internal constructor(
         } finally {
             flushing = false
         }
+    }
+
+    /** The customer's "Chat notifications" switch, kept on this device. Off: replies do not push to this phone. */
+    fun setNotifications(on: Boolean) {
+        store.set("chat.notify", if (on) "1" else "0")
+        api.notify = on
+        update { it.copy(notify = on) }
+        scope.launch { runCatching { api.open(force = true) } }
     }
 
     /** Call as the person types; the team sees "typing", at most one signal every 3 seconds. */

@@ -73,7 +73,9 @@ public final class FtEngageChat: ObservableObject {
             storage.set("chat.install", install)
         }
         let api = ChatApi(endpoint: endpoint, chatKey: chatKey, installId: install!, user: userId.map { ($0, userHash, userHashExpiresAt) }, http: http)
+        api.notify = storage.get("chat.notify") != "0"
         let chat = FtEngageChat(api: api, store: storage, liveEndpoint: liveEndpoint)
+        chat.snapshot.notify = api.notify
         chat.loadCache()
         await chat.refresh()
         return chat
@@ -216,7 +218,7 @@ public final class FtEngageChat: ObservableObject {
             guard let m = decoded?.message else { return }
             update {
                 $0.messages = mergeChatMessages($0.messages, [m])
-                if m.author == "agent" { $0.agentTyping = nil }
+                if m.author == "agent" || m.author == "bot" { $0.agentTyping = nil }
                 if let c = $0.conversation, m.seq > c.lastSeq { $0.conversation?.lastSeq = m.seq }
             }
             if visible { seen() }
@@ -229,7 +231,11 @@ public final class FtEngageChat: ObservableObject {
         case "typing":
             typingTask?.cancel()
             let on = e["on"] as? Bool ?? false
-            update { $0.agentTyping = on ? (e["name"] as? String ?? $0.conversation?.agentName ?? "The team") : nil }
+            update {
+                let c = $0.conversation
+                let who = c == nil || c?.state == "bot" ? "AI assistant" : (c?.agentName ?? "The team")
+                $0.agentTyping = on ? (e["name"] as? String ?? who) : nil
+            }
             if on {
                 typingTask = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: 6_000_000_000)
@@ -238,7 +244,10 @@ public final class FtEngageChat: ObservableObject {
             }
         case "conversation":
             guard let c = decoded?.conversation else { return }
-            update { $0.conversation = c }
+            update {
+                if let before = $0.conversation, before.state != c.state { $0.agentTyping = nil }
+                $0.conversation = c
+            }
             if c.ended {
                 update { $0.screen = nil }
                 hide()
@@ -398,6 +407,14 @@ public final class FtEngageChat: ObservableObject {
                 await self.refresh()
             }
         }
+    }
+
+    /// The customer's "Chat notifications" switch, kept on this device. Off: replies do not push to this phone.
+    public func setNotifications(_ on: Bool) async {
+        store.set("chat.notify", on ? "1" : "0")
+        api.notify = on
+        update { $0.notify = on }
+        _ = try? await api.open(force: true)
     }
 
     /// Call as the person types; the team sees "typing", at most one signal every 3 seconds.

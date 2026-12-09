@@ -35,6 +35,7 @@ export const useChat = (engage: FtEngage | null, chatKey: string, options: { use
       captured: (event: 'screenshot' | 'recording_started' | 'recording_stopped') => chat?.captured(event),
       answerScreenShare: (accept: boolean) => chat?.answerScreenShare(accept),
       stopScreenShare: () => chat?.stopScreenShare(),
+      setNotifications: (on: boolean) => chat?.setNotifications(on),
       startNewChat: () => chat?.startNewChat(),
       remove: (messageId: string) => chat?.remove(messageId),
       loadOlder: () => chat?.loadOlder(),

@@ -31,7 +31,16 @@ export const systemText = (m: ChatMessage): string => {
 export const preview = (m: ChatMessage) =>
   m.deleted ? 'Deleted message' : m.kind === 'image' ? `📷 ${m.body || 'Photo'}` : m.kind === 'voice' ? '🎤 Voice note' : m.kind === 'file' ? `📄 ${m.attachment?.name ?? 'Document'}` : m.body;
 
-const who = (m: ChatMessage) => (m.author === 'customer' ? 'You' : m.author === 'bot' ? 'Assistant' : (m.authorName ?? 'Team'));
+const who = (m: ChatMessage) => (m.author === 'customer' ? 'You' : m.author === 'bot' ? 'AI assistant' : (m.authorName ?? 'Team'));
+const safeUrl = (u: string | null | undefined) => (u && /^https:\/\//.test(u) ? u : null);
+
+/** A rep's photo or initial, or a sparkle for the AI assistant, beside the first bubble of a group. */
+const rep = (m: ChatMessage, first: boolean) => {
+  if (!first) return h('div', { class: 'rep gap' });
+  if (m.author === 'bot') return h('div', { class: 'rep', html: icons.sparkle, 'aria-hidden': 'true' });
+  const url = safeUrl(m.authorAvatarUrl);
+  return h('div', { class: 'rep', 'aria-hidden': 'true' }, url ? h('img', { src: url, alt: '' }) : (m.authorName ?? 'T')[0]!.toUpperCase());
+};
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -111,7 +120,8 @@ const file = (m: ChatMessage, ctx: RenderCtx) => {
 export const renderMessage = (m: ChatMessage, first: boolean, ctx: RenderCtx): HTMLElement => {
   if (m.kind === 'system' || m.kind === 'rating') {
     const warn = m.meta?.event === 'screenshot' || m.meta?.event === 'recording_started';
-    return h('div', { class: `chip${warn ? ' warn' : ''}`, 'data-id': m.id }, systemText(m));
+    const photo = m.meta?.event === 'joined' ? safeUrl(m.meta.avatarUrl) : null;
+    return h('div', { class: `chip${warn ? ' warn' : ''}`, 'data-id': m.id }, photo ? h('img', { src: photo, alt: '' }) : null, systemText(m));
   }
   const mine = m.author === 'customer';
   const q = ctx.byId(m.replyTo);
@@ -128,7 +138,7 @@ export const renderMessage = (m: ChatMessage, first: boolean, ctx: RenderCtx): H
     h('span', { class: 'meta' }, m.masked ? '🛡 ' : '', clock(m.at), mine ? tick(m, ctx.conversation) : null),
   );
   const reply = h('button', { class: 'reply-btn', 'aria-label': 'Reply', html: icons.reply, onclick: () => ctx.onReply(m) });
-  const row = h('div', { class: `row${mine ? ' mine' : ''}${first ? ' first' : ''}`, 'data-id': m.id }, mine ? reply : null, bubble, mine ? null : reply);
+  const row = h('div', { class: `row${mine ? ' mine' : ''}${first ? ' first' : ''}`, 'data-id': m.id }, mine ? reply : rep(m, first), bubble, mine ? null : reply);
   let startX = 0;
   row.addEventListener('touchstart', (e) => (startX = (e as TouchEvent).touches[0]!.clientX), { passive: true });
   row.addEventListener('touchmove', (e) => {

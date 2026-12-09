@@ -208,7 +208,7 @@ class _VoicePlayerState extends State<VoicePlayer> {
               child: Icon(
                 _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                 key: ValueKey(_playing),
-                color: Colors.white,
+                color: c.onAccent,
               ),
             ),
           ),

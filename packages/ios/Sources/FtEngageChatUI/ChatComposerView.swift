@@ -142,7 +142,7 @@ struct ChatComposerView: View {
                 .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(focused ? palette.accent : palette.line, lineWidth: focused ? 1.4 : 1))
                 Button(action: primary) {
                     Image(systemName: hasText || recording ? "paperplane.fill" : "mic.fill")
-                        .font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+                        .font(.system(size: 18, weight: .semibold)).foregroundStyle(palette.onAccent)
                         .frame(width: 46, height: 46).background(palette.accent, in: Circle())
                         .rotationEffect(.degrees(hasText || recording ? 0 : -12))
                         .scaleEffect(hasText || recording ? 1 : 0.96)

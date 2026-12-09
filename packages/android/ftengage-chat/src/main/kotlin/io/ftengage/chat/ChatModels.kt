@@ -47,7 +47,7 @@ data class ChatAttachment(
 }
 
 /** What a system line is about, so each side words it for itself. */
-data class ChatMeta(val event: String, val by: String? = null, val name: String? = null, val rating: Int? = null)
+data class ChatMeta(val event: String, val by: String? = null, val name: String? = null, val rating: Int? = null, val avatarUrl: String? = null)
 
 data class ChatMessage(
     val id: String,
@@ -55,6 +55,8 @@ data class ChatMessage(
     val kind: String = "text",
     val author: String,
     val authorName: String? = null,
+    /** The rep's photo, when they have one. */
+    val authorAvatarUrl: String? = null,
     val body: String = "",
     val replyTo: String? = null,
     val attachment: ChatAttachment? = null,
@@ -73,11 +75,12 @@ data class ChatMessage(
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("seq", seq).put("kind", kind).put("author", author).put("body", body).put("at", at).apply {
         authorName?.let { put("authorName", it) }
+        authorAvatarUrl?.let { put("authorAvatarUrl", it) }
         replyTo?.let { put("replyTo", it) }
         attachment?.let { put("attachment", it.toJson()) }
         if (masked) put("masked", true)
         if (deleted) put("deleted", true)
-        meta?.let { m -> put("meta", JSONObject().put("event", m.event).apply { m.by?.let { put("by", it) }; m.name?.let { put("name", it) }; m.rating?.let { put("rating", it) } }) }
+        meta?.let { m -> put("meta", JSONObject().put("event", m.event).apply { m.by?.let { put("by", it) }; m.name?.let { put("name", it) }; m.rating?.let { put("rating", it) }; m.avatarUrl?.let { put("avatarUrl", it) } }) }
         clientId?.let { put("clientId", it) }
     }
 
@@ -88,12 +91,13 @@ data class ChatMessage(
             kind = o.optString("kind", "text"),
             author = o.optString("author", "agent"),
             authorName = o.optStringOrNull("authorName"),
+            authorAvatarUrl = o.optStringOrNull("authorAvatarUrl"),
             body = o.optString("body"),
             replyTo = o.optStringOrNull("replyTo"),
             attachment = ChatAttachment.from(o.optJSONObject("attachment")),
             masked = o.optBoolean("masked"),
             deleted = o.optBoolean("deleted"),
-            meta = o.optJSONObject("meta")?.let { ChatMeta(it.optString("event"), it.optStringOrNull("by"), it.optStringOrNull("name"), it.optIntOrNull("rating")) },
+            meta = o.optJSONObject("meta")?.let { ChatMeta(it.optString("event"), it.optStringOrNull("by"), it.optStringOrNull("name"), it.optIntOrNull("rating"), it.optStringOrNull("avatarUrl")) },
             clientId = o.optStringOrNull("clientId"),
             at = o.optString("at"),
         )
@@ -107,6 +111,8 @@ data class ChatConversation(
     /** bot, queued, agent or ended. An ended chat is locked. */
     val state: String = "bot",
     val agentName: String? = null,
+    /** The rep's photo, when they have one. */
+    val agentAvatarUrl: String? = null,
     val lastSeq: Int = 0,
     val customerReadSeq: Int = 0,
     val agentReadSeq: Int = 0,
@@ -120,6 +126,7 @@ data class ChatConversation(
     fun toJson(): JSONObject = JSONObject().put("id", id).put("state", state).put("lastSeq", lastSeq).put("customerReadSeq", customerReadSeq)
         .put("agentReadSeq", agentReadSeq).put("customerDeliveredSeq", customerDeliveredSeq).apply {
             agentName?.let { put("agentName", it) }
+            agentAvatarUrl?.let { put("agentAvatarUrl", it) }
             endedBy?.let { put("endedBy", it) }
             rating?.let { put("rating", it) }
         }
@@ -130,6 +137,7 @@ data class ChatConversation(
                 id = it.optString("id"),
                 state = it.optString("state", "bot"),
                 agentName = it.optStringOrNull("agentName"),
+                agentAvatarUrl = it.optStringOrNull("agentAvatarUrl"),
                 lastSeq = it.optInt("lastSeq"),
                 customerReadSeq = it.optInt("customerReadSeq"),
                 agentReadSeq = it.optInt("agentReadSeq"),
@@ -142,15 +150,56 @@ data class ChatConversation(
     }
 }
 
-data class ChatTheme(val accent: String? = null, val teamName: String? = null, val avatarUrl: String? = null, val greeting: String = "Hi! How can we help?") {
+/** Every colour a chat screen draws in one mode, from the server, already checked for readable contrast. */
+data class ChatColors(
+    val background: String, val header: String, val onHeader: String, val accent: String, val onAccent: String, val mine: String,
+    val onMine: String, val theirs: String, val onTheirs: String, val muted: String, val tick: String, val link: String,
+) {
+    fun toJson(): JSONObject = JSONObject().apply { KEYS.zip(values()).forEach { (k, v) -> put(k, v) } }
+    private fun values() = listOf(background, header, onHeader, accent, onAccent, mine, onMine, theirs, onTheirs, muted, tick, link)
+
+    companion object {
+        private val KEYS = listOf("background", "header", "onHeader", "accent", "onAccent", "mine", "onMine", "theirs", "onTheirs", "muted", "tick", "link")
+        private val HEX = Regex("^#[0-9a-fA-F]{6}$")
+
+        /** Null unless every colour is present and well formed, so a screen falls back to its own palette. */
+        fun from(o: JSONObject?): ChatColors? {
+            val v = KEYS.map { k -> o?.optStringOrNull(k)?.takeIf { HEX.matches(it) } ?: return null }
+            return ChatColors(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11])
+        }
+    }
+}
+
+data class ChatTheme(
+    val accent: String? = null,
+    val teamName: String? = null,
+    val avatarUrl: String? = null,
+    val greeting: String = "Hi! How can we help?",
+    /** The preset palette chosen in the console, or null for one made from the accent. */
+    val palette: String? = null,
+    /** The server's colours for light and dark mode; null from older servers. */
+    val light: ChatColors? = null,
+    val dark: ChatColors? = null,
+) {
     fun toJson(): JSONObject = JSONObject().put("greeting", greeting).apply {
         accent?.let { put("accent", it) }
         teamName?.let { put("teamName", it) }
         avatarUrl?.let { put("avatarUrl", it) }
+        palette?.let { put("palette", it) }
+        if (light != null && dark != null) put("colors", JSONObject().put("light", light.toJson()).put("dark", dark.toJson()))
     }
 
     companion object {
-        fun from(o: JSONObject?) = ChatTheme(o?.optStringOrNull("accent"), o?.optStringOrNull("teamName"), o?.optStringOrNull("avatarUrl"), o?.optStringOrNull("greeting") ?: "Hi! How can we help?")
+        fun from(o: JSONObject?): ChatTheme {
+            val colors = o?.optJSONObject("colors")
+            val light = ChatColors.from(colors?.optJSONObject("light"))
+            val dark = ChatColors.from(colors?.optJSONObject("dark"))
+            return ChatTheme(
+                o?.optStringOrNull("accent"), o?.optStringOrNull("teamName"), o?.optStringOrNull("avatarUrl"),
+                o?.optStringOrNull("greeting") ?: "Hi! How can we help?", o?.optStringOrNull("palette"),
+                light.takeIf { dark != null }, dark.takeIf { light != null },
+            )
+        }
     }
 }
 
@@ -174,6 +223,8 @@ data class ChatSnapshot(
     val screenAskedBy: String? = null,
     /** Where the team last pointed on the shared screen, as fractions of its width and height. */
     val point: ChatPoint? = null,
+    /** The customer's chat notification switch: when off, replies do not push to this phone. */
+    val notify: Boolean = true,
 ) {
     fun message(id: String?): ChatMessage? = id?.let { i -> messages.firstOrNull { it.id == i } }
 }

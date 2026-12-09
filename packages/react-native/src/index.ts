@@ -4,7 +4,7 @@ import { bind } from './bind.ts';
 import type { BoundEngage, RnConfig } from './bind.ts';
 
 export { trackNavigation, currentRoute } from './bind.ts';
-export { trackPush } from './push.ts';
+export { trackPush, chatOf } from './push.ts';
 export { useInbox } from './inbox.ts';
 export { useSupportChat } from './support_chat.ts';
 export { useChat } from './chat.ts';

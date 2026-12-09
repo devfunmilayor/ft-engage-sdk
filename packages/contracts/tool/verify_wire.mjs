@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { validateBatch, validateEvent, validateIdentify, validateRegister, validateReplay, validateUnlink, validateAttributionInstall, validateIssue, validateChatSessionRequest, validateChatSend } from '@ft-engage/contracts';
+import { validateBatch, validateEvent, validateIdentify, validateRegister, validateReplay, validateUnlink, validateAttributionInstall, validateIssue, validateChatSessionRequest, validateChatSend, validateChatRating } from '@ft-engage/contracts';
 import { FtEngageChat } from '../../js/src/index.ts';
 
 const dart = execFileSync('dart', ['run', 'tool/emit_samples.dart'], {
@@ -24,6 +24,11 @@ const jsChatSamples = async () => {
         lines.push(JSON.stringify({ kind: 'chatsession_request', payload: body }));
         return reply(200, { token: 'cs1.p.s', expiresAt: new Date(Date.now() + 3600_000).toISOString(), state: 'trial', trialEndsAt: null, theme: { accent: null, teamName: null, avatarUrl: null, greeting: null }, options: { dataSaver: false, blockScreenshots: false }, conversations: [] });
       }
+      if (path === '/v1/chat/rating') {
+        lines.push(JSON.stringify({ kind: 'chatrating', payload: body }));
+        return reply(200, { conversation: { ...conv(seq), state: 'ended', rating: body.rating } });
+      }
+      if (path === '/v1/chat/end') return reply(200, { conversation: { ...conv(seq), state: 'ended', endedBy: 'customer', endedAt: new Date().toISOString() } });
       if (path === '/v1/chat/uploads') return reply(201, { conversationId: conv(seq).id, key: `chat/p1/${conv(seq).id}/a${seq}.bin`, url: 'https://storage.example/put' });
       if (url.startsWith('https://storage.example')) return reply(200, {});
       if (path === '/v1/chat/messages' && init?.method === 'POST') {
@@ -39,6 +44,10 @@ const jsChatSamples = async () => {
   chat.sendMedia('image', new Uint8Array(4), 'image/jpeg', { mime: 'image/jpeg', w: 1200, h: 1600, thumb: '/9j/4AAQSkZJRgABAQ==' });
   chat.sendMedia('voice', new Uint8Array(4), 'audio/webm', { mime: 'audio/webm', durationMs: 14000, waveform: [4, 20, 60, 100] });
   for (let i = 0; i < 50 && chat.snapshot.messages.some((m) => m.pending); i++) await new Promise((r) => setTimeout(r, 5));
+  await chat.setNotifications(false);
+  await chat.end();
+  await chat.rate(5, 'Quick help, thanks');
+  await chat.rate(2);
   chat.dispose();
   return lines;
 };
@@ -57,6 +66,7 @@ for (const line of output.split('\n').filter(Boolean)) {
   else if (kind === 'issue') results.push(validateIssue(payload));
   else if (kind === 'chatsession_request') results.push(validateChatSessionRequest(payload));
   else if (kind === 'chatsend') results.push(validateChatSend(payload));
+  else if (kind === 'chatrating') results.push(validateChatRating(payload));
   else {
     results.push(validateBatch(payload));
     for (const event of payload.events) results.push(validateEvent(event));

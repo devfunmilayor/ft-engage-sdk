@@ -1,5 +1,18 @@
 package io.ftengage.chat.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import android.graphics.BitmapFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -43,7 +56,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.ftengage.chat.ChatColors
 import io.ftengage.chat.ChatConversation
+import io.ftengage.chat.ChatTheme
 import io.ftengage.chat.ChatMessage
 import java.text.DateFormat
 import java.util.Date
@@ -52,15 +67,30 @@ internal val ratingFaces = listOf("😠", "😕", "😐", "🙂", "😍")
 internal val ratingWords = listOf("Very bad", "Bad", "Okay", "Good", "Loved it")
 internal val notoCodes = listOf("1f620", "1f615", "1f610", "1f642", "1f60d")
 
-internal class ChatPalette(hex: String?, val dark: Boolean) {
-    val accent: Color = hex?.takeIf { Regex("^#[0-9a-fA-F]{6}$").matches(it) }?.let { Color(0xFF000000 or it.substring(1).toLong(16)) } ?: Color(0xFF0E7C66)
-    val bg = if (dark) Color(0xFF0E1014) else Color(0xFFF5F6F8)
-    val card = if (dark) Color(0xFF16181D) else Color.White
-    val ink = if (dark) Color(0xFFF2F3F5) else Color(0xFF0A0B0E)
-    val muted = if (dark) Color(0xFFA7ADB8) else Color(0xFF5A606B)
+internal class ChatPalette(theme: ChatTheme, val dark: Boolean) {
+    constructor(hex: String?, dark: Boolean) : this(ChatTheme(accent = hex), dark)
+
+    /** The server's colours for this mode when it sends them; otherwise made from the accent. */
+    private val server: ChatColors? = if (dark) theme.dark else theme.light
+    val accent: Color = color(server?.accent ?: theme.accent) ?: Color(0xFF0E7C66)
+    val bg = color(server?.background) ?: if (dark) Color(0xFF0E1014) else Color(0xFFF5F6F8)
+    val card = color(server?.theirs) ?: if (dark) Color(0xFF16181D) else Color.White
+    val ink = color(server?.onTheirs) ?: if (dark) Color(0xFFF2F3F5) else Color(0xFF0A0B0E)
+    val muted = color(server?.muted) ?: if (dark) Color(0xFFA7ADB8) else Color(0xFF5A606B)
     val faint = if (dark) Color(0xFF6B717C) else Color(0xFF9AA0AA)
     val line = if (dark) Color(0xFF23262D) else Color(0xFFE6E8EC)
-    val mine = accent.copy(alpha = if (dark) 0.28f else 0.14f)
+    val mine = color(server?.mine) ?: accent.copy(alpha = if (dark) 0.28f else 0.14f)
+    val onMine = color(server?.onMine) ?: ink
+    val header = color(server?.header) ?: accent
+    val onHeader = color(server?.onHeader) ?: Color.White
+    val onAccent = color(server?.onAccent) ?: Color.White
+    val tick = color(server?.tick) ?: accent
+    val link = color(server?.link) ?: accent
+
+    private companion object {
+        val HEX = Regex("^#[0-9a-fA-F]{6}$")
+        fun color(hex: String?): Color? = hex?.takeIf { HEX.matches(it) }?.let { Color(0xFF000000 or it.substring(1).toLong(16)) }
+    }
 }
 
 internal object ChatWords {
@@ -82,7 +112,7 @@ internal object ChatWords {
 
     fun author(m: ChatMessage) = when (m.author) {
         "customer" -> "You"
-        "bot" -> "Assistant"
+        "bot" -> "AI assistant"
         "agent" -> m.authorName ?: "Team"
         else -> ""
     }
@@ -110,7 +140,7 @@ internal fun Ticks(m: ChatMessage, c: ChatConversation?, p: ChatPalette) {
         Icon(
             if (pending) Icons.Rounded.Schedule else Icons.Rounded.DoneAll,
             contentDescription = label,
-            tint = if (isRead) p.accent else p.faint,
+            tint = if (isRead) p.tick else p.faint,
             modifier = Modifier.size(15.dp),
         )
     }
@@ -128,19 +158,24 @@ internal fun TypingDots(color: Color) {
 }
 
 @Composable
-internal fun ChatChip(text: String, p: ChatPalette, warn: Boolean = false) {
+internal fun ChatChip(text: String, p: ChatPalette, warn: Boolean = false, photo: String? = null) {
     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-        Text(
-            text,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (warn) Color(0xFF6B4E00) else p.muted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
+        Row(
+            Modifier
                 .background(if (warn) Color(0xFFFFF4D6) else p.card, CircleShape)
                 .border(1.dp, p.line, CircleShape)
                 .padding(horizontal = 10.dp, vertical = 5.dp),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (photo != null) Photo(photo, 18.dp, p, initial = "", modifier = Modifier.padding(end = 6.dp))
+            Text(
+                text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (warn) Color(0xFF6B4E00) else p.muted,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -161,3 +196,26 @@ internal fun QuoteBox(m: ChatMessage, p: ChatPalette, onTap: (() -> Unit)? = nul
         if (onClose != null) IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.Close, "Cancel reply", tint = p.muted) }
     }
 }
+
+/** A round photo loaded once per address and kept for the session, with the initial while it loads. */
+@Composable
+internal fun Photo(url: String?, size: androidx.compose.ui.unit.Dp, p: ChatPalette, initial: String, modifier: Modifier = Modifier, ai: Boolean = false) {
+    var image by remember(url) { mutableStateOf(url?.let { photos[it] }) }
+    LaunchedEffect(url) {
+        if (url == null || image != null || !url.startsWith("https://")) return@LaunchedEffect
+        val bytes = download(url) ?: return@LaunchedEffect
+        val decoded = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) } ?: return@LaunchedEffect
+        photos[url] = decoded
+        image = decoded
+    }
+    Box(modifier.size(size).clip(CircleShape).background(p.accent), contentAlignment = Alignment.Center) {
+        val img = image
+        when {
+            img != null -> Image(img.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            ai -> Icon(Icons.Rounded.AutoAwesome, null, tint = p.onAccent, modifier = Modifier.size(size * 0.55f))
+            initial.isNotEmpty() -> Text(initial, color = p.onAccent, fontSize = (size.value * 0.45f).sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+private val photos = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap>()

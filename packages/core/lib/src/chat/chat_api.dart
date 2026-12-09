@@ -104,6 +104,9 @@ class ChatApi {
   ChatSession? _session;
   Future<ChatSession>? _opening;
 
+  /// The customer's chat notification switch, sent with each session.
+  bool notify = true;
+
   String get token => _session?.token ?? '';
 
   Map<String, dynamic> _json(String body) {
@@ -134,6 +137,7 @@ class ChatApi {
             'userId': ?userId,
             'userHash': ?userHash,
             'userHashExpiresAt': ?userHashExpiresAt,
+            'notify': notify,
           }),
         );
         final j = _json(body);

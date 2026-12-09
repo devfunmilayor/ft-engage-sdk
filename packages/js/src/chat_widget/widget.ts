@@ -36,7 +36,20 @@ export const mountChatWidget = (chat: FtEngageChat, options: WidgetOptions = {})
   const list = h('div', { class: 'list', role: 'log', 'aria-live': 'polite' });
   const write = composer(chat);
   const footer = h('div');
-  const panel = h('section', { class: 'panel', hidden: true, role: 'dialog', 'aria-label': 'Chat' }, h('header', {}, avatar, h('div', { class: 'who' }, name, sub), h('button', { 'aria-label': 'Close chat', html: icons.close, onclick: () => setOpen(false) })), banner, list, footer);
+  const notifyBox = h('input', { type: 'checkbox', onchange: (e: Event) => void chat.setNotifications((e.target as HTMLInputElement).checked) }) as HTMLInputElement;
+  const menu = h('div', { class: 'menu', hidden: true, role: 'menu' }, h('label', { role: 'menuitemcheckbox' }, notifyBox, 'Chat notifications'));
+  const endItem = h('button', { role: 'menuitem', onclick: () => ((menu.hidden = true), void chat.end()) }, 'End chat');
+  menu.append(endItem);
+  const more = h('button', { 'aria-label': 'More', 'aria-haspopup': 'menu', html: icons.more, onclick: () => (menu.hidden = !menu.hidden) });
+  const panel = h(
+    'section',
+    { class: 'panel', hidden: true, role: 'dialog', 'aria-label': 'Chat' },
+    h('header', {}, avatar, h('div', { class: 'who' }, name, sub), more, h('button', { 'aria-label': 'Close chat', html: icons.close, onclick: () => setOpen(false) })),
+    menu,
+    banner,
+    list,
+    footer,
+  );
   root.append(style, panel, launcher);
   let open = false;
   let seenSeq = 0;
@@ -103,14 +116,32 @@ export const mountChatWidget = (chat: FtEngageChat, options: WidgetOptions = {})
   const render = (s: ChatSnapshot) => {
     const before = snap;
     snap = s;
-    style.textContent = css(s.theme.accent ?? '#0e7c66');
-    name.textContent = s.theme.teamName ?? 'Support';
-    avatar.innerHTML = s.theme.avatarUrl ? `<img alt="" src="${s.theme.avatarUrl.replace(/"/g, '')}">` : (s.theme.teamName ?? 'S')[0]!;
+    style.textContent = css(s.theme);
     const c = s.conversation;
+    const withRep = c?.state === 'agent';
+    const team = s.theme.teamName ?? 'Support';
+    const title = withRep ? (c?.agentName ?? team) : team;
+    const photo = withRep && c?.agentAvatarUrl ? c.agentAvatarUrl : s.theme.avatarUrl;
+    name.textContent = title;
+    avatar.replaceChildren(photo && /^https:\/\//.test(photo) ? h('img', { alt: '', src: photo }) : title[0]!.toUpperCase());
+    if (withRep) avatar.append(h('span', { class: 'online' }));
+    const ai = c?.state === 'bot' && !s.agentTyping;
     sub.replaceChildren(
-      s.agentTyping ? `${s.agentTyping} is typing…` : c?.state === 'agent' ? (h('span', { class: 'online' }), `${c.agentName ?? 'The team'} is here`) : c?.state === 'queued' ? 'Connecting you to a person' : c?.state === 'ended' ? 'Chat ended' : 'We usually reply in a few minutes',
+      ...(ai ? [h('span', { class: 'ai', html: icons.sparkle, 'aria-hidden': 'true' })] : []),
+      s.agentTyping
+        ? `${s.agentTyping} is typing…`
+        : withRep
+          ? 'Online'
+          : c?.state === 'queued'
+            ? 'Connecting you to a person'
+            : c?.state === 'ended'
+              ? 'Chat ended'
+              : c?.state === 'bot'
+                ? 'AI assistant'
+                : 'We usually reply in a few minutes',
     );
-    if (c?.state === 'agent' && !s.agentTyping) sub.prepend(h('span', { class: 'online' }));
+    notifyBox.checked = s.notify !== false;
+    endItem.hidden = !c || c.state === 'ended';
     if (s.screen === 'asked') {
       void chat.answerScreenShare(false);
       noticeUntil = Date.now() + 6000;

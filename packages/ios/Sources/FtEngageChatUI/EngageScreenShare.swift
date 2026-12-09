@@ -108,7 +108,7 @@ private struct ShareOverlay: View {
 
     var body: some View {
         let s = chat.snapshot
-        let p = ChatPalette(hex: s.theme.accent, dark: scheme == .dark)
+        let p = ChatPalette(theme: s.theme, dark: scheme == .dark)
         let team = s.theme.teamName ?? "the team"
         GeometryReader { geo in
             ZStack(alignment: .top) {

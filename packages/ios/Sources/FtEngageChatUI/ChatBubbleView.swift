@@ -30,7 +30,7 @@ struct ChatBubbleView: View {
         let m = message
         VStack(alignment: .leading, spacing: 4) {
             if first && !m.mine {
-                Text(ChatWords.author(m)).font(.system(size: 12.5, weight: .bold)).foregroundStyle(palette.accent)
+                Text(ChatWords.author(m)).font(.system(size: 12.5, weight: .bold)).foregroundStyle(palette.link)
             }
             if let q = snapshot.message(m.replyTo) {
                 QuoteBox(message: q, palette: palette, onTap: { onJump(q.id) })
@@ -44,7 +44,7 @@ struct ChatBubbleView: View {
                     Label(a.name ?? "Document.pdf", systemImage: "doc.richtext").foregroundStyle(palette.ink)
                 }
                 if !m.body.isEmpty {
-                    Text(m.body).font(.system(size: 16)).foregroundStyle(palette.ink).textSelection(.enabled)
+                    Text(m.body).font(.system(size: 16)).foregroundStyle(m.mine ? palette.onMine : palette.ink).textSelection(.enabled)
                 }
             }
             HStack(spacing: 3) {
@@ -64,8 +64,11 @@ struct ChatBubbleView: View {
     }
 
     var body: some View {
-        HStack {
+        HStack(alignment: .top, spacing: 6) {
             if message.mine { Spacer(minLength: 56) }
+            if !message.mine && (message.author == "agent" || message.author == "bot") {
+                if first { RepAvatar(message: message, palette: palette).padding(.top, 2) } else { Color.clear.frame(width: 24, height: 1) }
+            }
             content
                 .fixedSize(horizontal: false, vertical: true)
                 .contextMenu {

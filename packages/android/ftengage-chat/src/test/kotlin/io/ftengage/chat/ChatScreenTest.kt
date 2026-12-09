@@ -3,6 +3,7 @@ package io.ftengage.chat
 import android.graphics.Bitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -98,7 +99,7 @@ class ChatScreenTest {
         compose.mainClock.autoAdvance = false
         compose.setContent { EngageChatScreen(chat, onBack = {}, dark = false) }
         settle()
-        compose.onNodeWithText("Acme Support").assertIsDisplayed()
+        compose.onAllNodesWithText("Ada")[0].assertIsDisplayed()
         compose.onNodeWithText("Ada is typing…").assertIsDisplayed()
         compose.onNodeWithText("You took a screenshot").assertIsDisplayed()
         compose.onNodeWithText("₦25,000. My card is •••• 1111").assertIsDisplayed()
@@ -111,7 +112,14 @@ class ChatScreenTest {
         compose.mainClock.autoAdvance = false
         compose.setContent { EngageChatScreen(chat, onBack = {}, dark = true) }
         settle()
-        compose.onNodeWithText("Ada is here").assertIsDisplayed()
+        compose.onAllNodesWithText("Ada")[0].assertIsDisplayed()
+        compose.onNodeWithText("Online").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More").performClick()
+        settle()
+        compose.onNodeWithText("Chat notifications").assertIsDisplayed()
+        compose.onNodeWithText("Chat notifications").performClick()
+        settle()
+        assertEquals(false, chat.snapshot.value.notify)
         shot("android_chat_dark")
         chat.dispose()
     }

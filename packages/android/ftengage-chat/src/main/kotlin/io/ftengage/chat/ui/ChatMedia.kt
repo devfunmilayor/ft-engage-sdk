@@ -146,7 +146,7 @@ internal fun VoiceNote(m: ChatMessage, chat: FtEngageChat, p: ChatPalette) {
             enabled = a.key.isNotEmpty(),
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = p.accent),
             modifier = Modifier.size(38.dp),
-        ) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play voice note", tint = Color.White) }
+        ) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play voice note", tint = p.onAccent) }
         Row(horizontalArrangement = Arrangement.spacedBy(1.6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(30.dp)) {
             bars.forEachIndexed { i, v ->
                 Box(Modifier.width(3.dp).height((4 + 24 * v / 100f).dp).background(if (at > 0 && i / 28f <= at) p.accent else p.faint, CircleShape))

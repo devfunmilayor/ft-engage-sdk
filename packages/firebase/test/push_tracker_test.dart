@@ -67,6 +67,34 @@ void main() {
     },
   );
 
+  test('a support chat push opens the chat instead of a link', () async {
+    final chats = <String>[];
+    final links = <String>[];
+    final t = PushTracker(
+      messages: messages,
+      track: (name, {props = const {}}) async => sent.add((name, props)),
+      onChat: chats.add,
+      onLink: links.add,
+    );
+    await t.start();
+    const chat = '0b5d2f6a-1c2d-4e3f-9a0b-1c2d3e4f5a6b';
+    messages.taps.add({
+      'stepId': 'chat:$send',
+      'ftengage_type': 'chat',
+      'conversationId': chat,
+      'deepLink': 'myapp://x',
+    });
+    messages.taps.add({
+      'stepId': send,
+      'ftengage_type': 'chat',
+      'conversationId': 'not-an-id',
+    });
+    await pumpEventQueue();
+    expect(chats, [chat]);
+    expect(links, isEmpty);
+    expect(PushTracker.chatOf({'conversationId': chat}), isNull);
+  });
+
   test('other senders and uninstall checks are ignored', () async {
     await tracker.start();
     messages.arrivals.add({'campaign': 'someone else'});

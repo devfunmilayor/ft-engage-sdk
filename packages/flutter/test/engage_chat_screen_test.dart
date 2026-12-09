@@ -5,8 +5,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ft_engage_flutter/ft_engage_flutter.dart';
 
+Map<String, String> _mode(String header, String onHeader) => {
+  'background': '#F5F6F8',
+  'header': header,
+  'onHeader': onHeader,
+  'accent': header,
+  'onAccent': onHeader,
+  'mine': '#F8E4EC',
+  'onMine': '#0A0B0E',
+  'theirs': '#FFFFFF',
+  'onTheirs': '#0A0B0E',
+  'muted': '#5A606B',
+  'tick': '#A1265A',
+  'link': '#A1265A',
+};
+
 class _Server implements ChatHttp {
   final messages = <Map<String, Object?>>[];
+  Map<String, Object?>? colors;
+  final sessions = <Map<String, dynamic>>[];
   Map<String, Object?>? conversation;
   final screen = <String>[];
 
@@ -22,6 +39,7 @@ class _Server implements ChatHttp {
         : jsonDecode(body) as Map<String, dynamic>;
     switch (url.path) {
       case '/v1/chat/session':
+        sessions.add(b);
         return (
           200,
           jsonEncode({
@@ -34,6 +52,7 @@ class _Server implements ChatHttp {
               'teamName': 'Acme Support',
               'accent': '#0E7C66',
               'greeting': 'Hi! How can we help?',
+              'colors': ?colors,
             },
             'options': {},
             'conversations': [if (conversation != null) conversation],
@@ -101,7 +120,105 @@ class _Server implements ChatHttp {
   ) async => 200;
 }
 
+Future<FtEngageChat> _start(WidgetTester tester, _Server server) async {
+  tester.view.physicalSize = const Size(1170, 2532);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  late FtEngageChat chat;
+  await tester.runAsync(() async {
+    chat = await FtEngageChat.start(
+      chatKey: 'ck_test_x',
+      endpoint: 'https://api.test',
+      http: server,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+  });
+  return chat;
+}
+
+Color _appBar(WidgetTester tester) =>
+    tester.widget<AppBar>(find.byType(AppBar)).backgroundColor!;
+
 void main() {
+  testWidgets(
+    'the server palette paints the header in light and dark; the AI shows with its badge, then the rep by name',
+    (tester) async {
+      final server = _Server()
+        ..colors = {
+          'light': _mode('#C02E6B', '#FFFFFF'),
+          'dark': _mode('#5A1532', '#FFFFFF'),
+        }
+        ..conversation = {
+          'id': 'c1',
+          'state': 'bot',
+          'lastSeq': 0,
+          'customerReadSeq': 0,
+          'agentReadSeq': 0,
+          'customerDeliveredSeq': 0,
+        };
+      final chat = await _start(tester, server);
+      await tester.pumpWidget(MaterialApp(home: EngageChatScreen(chat: chat)));
+      await tester.pump();
+      expect(_appBar(tester), const Color(0xFFC02E6B));
+      expect(find.byKey(const Key('chat-ai-badge')), findsOneWidget);
+      expect(find.text('AI assistant'), findsOneWidget);
+
+      chat.debugLiveEvent({
+        'type': 'typing',
+        'side': 'agent',
+        'name': null,
+        'on': true,
+      });
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('AI assistant is typing…'), findsOneWidget);
+
+      chat.debugLiveEvent({
+        'type': 'conversation',
+        'conversation': {
+          ...server.conversation!,
+          'state': 'agent',
+          'agentName': 'Tunde',
+        },
+      });
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Tunde'), findsOneWidget);
+      expect(find.text('Online'), findsOneWidget);
+      expect(find.byKey(const Key('chat-ai-badge')), findsNothing);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: Brightness.dark),
+          home: EngageChatScreen(chat: chat),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(_appBar(tester), const Color(0xFF5A1532), reason: 'dark mode');
+      await tester.runAsync(() => chat.dispose());
+    },
+  );
+
+  testWidgets(
+    'the chat notifications switch is in the menu, and turning it off tells the server',
+    (tester) async {
+      final server = _Server();
+      final chat = await _start(tester, server);
+      await tester.pumpWidget(MaterialApp(home: EngageChatScreen(chat: chat)));
+      await tester.pump();
+      expect(server.sessions.last['notify'], isTrue);
+      await tester.tap(find.byKey(const Key('chat-menu')));
+      await tester.pumpAndSettle();
+      expect(find.text('Chat notifications'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('chat-notifications')));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      await tester.pumpAndSettle();
+      expect(chat.snapshot.notify, isFalse);
+      expect(server.sessions.last['notify'], isFalse);
+      await tester.runAsync(() => chat.dispose());
+    },
+  );
+
   testWidgets(
     'the customer chats, ends the chat, it locks, and the rating sheet asks how it went',
     (tester) async {
@@ -132,7 +249,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('My transfer failed'), findsOneWidget);
       expect(server.messages, hasLength(1));
-      expect(find.text('Ada is here'), findsOneWidget);
+      expect(find.text('Ada'), findsOneWidget, reason: 'the rep is the header');
+      expect(find.text('Online'), findsOneWidget);
 
       await tester.runAsync(() => chat.end());
       await tester.pump(const Duration(milliseconds: 400));

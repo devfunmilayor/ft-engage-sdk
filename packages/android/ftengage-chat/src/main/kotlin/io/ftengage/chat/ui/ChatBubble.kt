@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -116,6 +117,10 @@ internal fun ChatBubble(
                 .semantics { if (canReply) customActions = listOf(CustomAccessibilityAction("Reply") { onReply(m); true }) },
             horizontalArrangement = if (m.mine) Arrangement.End else Arrangement.Start,
         ) {
+            if (!m.mine && (m.author == "agent" || m.author == "bot")) {
+                if (first) Photo(m.authorAvatarUrl, 24.dp, p, initial = (m.authorName ?: "T").take(1).uppercase(), ai = m.author == "bot", modifier = Modifier.padding(end = 6.dp))
+                else Spacer(Modifier.width(30.dp))
+            }
             Box {
                 Column(
                     Modifier.widthIn(max = maxWidth)
@@ -126,7 +131,7 @@ internal fun ChatBubble(
                         .padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    if (first && !m.mine) Text(ChatWords.author(m), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = p.accent)
+                    if (first && !m.mine) Text(ChatWords.author(m), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = p.link)
                     snap.message(m.replyTo)?.let { q -> QuoteBox(q, p, onTap = { onJump(q.id) }) }
                     if (m.deleted) {
                         Text("This message was deleted", fontStyle = FontStyle.Italic, color = p.faint)
@@ -137,7 +142,7 @@ internal fun ChatBubble(
                             Icon(Icons.Rounded.PictureAsPdf, null, tint = Color(0xFFE5484D))
                             Text(m.attachment.name ?: "Document.pdf", color = p.ink, modifier = Modifier.padding(start = 6.dp))
                         }
-                        if (m.body.isNotEmpty()) Text(m.body, fontSize = 15.5.sp, lineHeight = 21.sp, color = p.ink)
+                        if (m.body.isNotEmpty()) Text(m.body, fontSize = 15.5.sp, lineHeight = 21.sp, color = if (m.mine) p.onMine else p.ink)
                     }
                     Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         if (m.masked) Icon(Icons.Rounded.Shield, "Sensitive details hidden", tint = p.faint, modifier = Modifier.size(12.dp))

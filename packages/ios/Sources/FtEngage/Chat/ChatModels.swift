@@ -23,6 +23,8 @@ public struct ChatMeta: Codable, Sendable, Equatable {
     public var event: String
     public var by: String?
     public var name: String?
+    /// The rep's photo, on "joined" lines.
+    public var avatarUrl: String?
     public var rating: Int?
 }
 
@@ -32,6 +34,8 @@ public struct ChatMessage: Codable, Sendable, Identifiable, Equatable {
     public var kind: String
     public var author: String
     public var authorName: String?
+    /// The rep's photo, when they have one.
+    public var authorAvatarUrl: String?
     public var body: String
     public var replyTo: String?
     public var attachment: ChatAttachment?
@@ -57,6 +61,7 @@ public struct ChatMessage: Codable, Sendable, Identifiable, Equatable {
         kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "text"
         author = try c.decodeIfPresent(String.self, forKey: .author) ?? "agent"
         authorName = try c.decodeIfPresent(String.self, forKey: .authorName)
+        authorAvatarUrl = try c.decodeIfPresent(String.self, forKey: .authorAvatarUrl)
         body = try c.decodeIfPresent(String.self, forKey: .body) ?? ""
         replyTo = try c.decodeIfPresent(String.self, forKey: .replyTo)
         attachment = try c.decodeIfPresent(ChatAttachment.self, forKey: .attachment)
@@ -88,6 +93,8 @@ public struct ChatConversation: Codable, Sendable, Equatable {
     /// bot, queued, agent or ended. An ended chat is locked.
     public var state: String
     public var agentName: String?
+    /// The rep's photo, when they have one.
+    public var agentAvatarUrl: String?
     public var lastSeq: Int
     public var customerReadSeq: Int
     public var agentReadSeq: Int
@@ -103,6 +110,7 @@ public struct ChatConversation: Codable, Sendable, Equatable {
         id = try c.decode(String.self, forKey: .id)
         state = try c.decodeIfPresent(String.self, forKey: .state) ?? "bot"
         agentName = try c.decodeIfPresent(String.self, forKey: .agentName)
+        agentAvatarUrl = try c.decodeIfPresent(String.self, forKey: .agentAvatarUrl)
         lastSeq = try c.decodeIfPresent(Int.self, forKey: .lastSeq) ?? 0
         customerReadSeq = try c.decodeIfPresent(Int.self, forKey: .customerReadSeq) ?? 0
         agentReadSeq = try c.decodeIfPresent(Int.self, forKey: .agentReadSeq) ?? 0
@@ -113,11 +121,31 @@ public struct ChatConversation: Codable, Sendable, Equatable {
     }
 }
 
+/// Every colour a chat screen draws in one mode, from the server, already checked for readable contrast.
+public struct ChatColorSet: Codable, Sendable, Equatable {
+    public var background, header, onHeader, accent, onAccent, mine, onMine, theirs, onTheirs, muted, tick, link: String
+
+    /// True when every colour is a well-formed #RRGGBB, so a screen can trust it.
+    public var valid: Bool {
+        [background, header, onHeader, accent, onAccent, mine, onMine, theirs, onTheirs, muted, tick, link]
+            .allSatisfy { $0.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil }
+    }
+}
+
+public struct ChatThemeColors: Codable, Sendable, Equatable {
+    public var light: ChatColorSet
+    public var dark: ChatColorSet
+}
+
 public struct ChatTheme: Codable, Sendable, Equatable {
     public var accent: String?
     public var teamName: String?
     public var avatarUrl: String?
     public var greeting: String
+    /// The preset palette chosen in the console, or nil for one made from the accent.
+    public var palette: String?
+    /// The server's colours for light and dark mode; nil from older servers.
+    public var colors: ChatThemeColors?
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -125,10 +153,14 @@ public struct ChatTheme: Codable, Sendable, Equatable {
         teamName = try c.decodeIfPresent(String.self, forKey: .teamName)
         avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl)
         greeting = try c.decodeIfPresent(String.self, forKey: .greeting) ?? "Hi! How can we help?"
+        palette = try c.decodeIfPresent(String.self, forKey: .palette)
+        let colors = try? c.decodeIfPresent(ChatThemeColors.self, forKey: .colors)
+        self.colors = colors.flatMap { $0.light.valid && $0.dark.valid ? $0 : nil }
     }
 
-    public init(accent: String? = nil, teamName: String? = nil, avatarUrl: String? = nil, greeting: String = "Hi! How can we help?") {
+    public init(accent: String? = nil, teamName: String? = nil, avatarUrl: String? = nil, greeting: String = "Hi! How can we help?", palette: String? = nil, colors: ChatThemeColors? = nil) {
         self.accent = accent; self.teamName = teamName; self.avatarUrl = avatarUrl; self.greeting = greeting
+        self.palette = palette; self.colors = colors
     }
 }
 
@@ -156,6 +188,8 @@ public struct ChatSnapshot: Sendable, Equatable {
     public var screenAskedBy: String?
     /// Where the team last pointed on the shared screen, as fractions of its width and height.
     public var point: ChatPoint?
+    /// The customer's chat notification switch: when off, replies do not push to this phone.
+    public var notify = true
 
     public init() {}
 

@@ -100,7 +100,9 @@ class FtEngageChat {
       userHash: userHash,
       userHashExpiresAt: userHashExpiresAt,
     );
+    api.notify = await s.read('chat.notify') != '0';
     final chat = FtEngageChat._(api, s, liveEndpoint);
+    chat._snap = chat._snap.copyWith(notify: api.notify);
     await chat._loadCache();
     unawaited(chat.refresh());
     return chat;
@@ -303,7 +305,9 @@ class FtEngageChat {
         _set(
           _snap.copyWith(
             messages: mergeChatMessages(_snap.messages, [m]),
-            agentTyping: m.author == 'agent' ? () => null : null,
+            agentTyping: m.author == 'agent' || m.author == 'bot'
+                ? () => null
+                : null,
             conversation: c != null && m.seq > c.lastSeq
                 ? () => c.copyWith(lastSeq: m.seq)
                 : null,
@@ -329,7 +333,10 @@ class FtEngageChat {
         _set(
           _snap.copyWith(
             agentTyping: () => on
-                ? (e['name'] as String? ?? c?.agentName ?? 'The team')
+                ? (e['name'] as String? ??
+                      (c == null || c.state == 'bot'
+                          ? 'AI assistant'
+                          : c.agentName ?? 'The team'))
                 : null,
           ),
         );
@@ -343,7 +350,13 @@ class FtEngageChat {
         final next = ChatConversation.fromJson(
           (e['conversation'] as Map).cast<String, dynamic>(),
         );
-        _set(_snap.copyWith(conversation: () => next));
+        final handedOver = c != null && c.state != next.state;
+        _set(
+          _snap.copyWith(
+            conversation: () => next,
+            agentTyping: handedOver ? () => null : null,
+          ),
+        );
         if (next.ended) {
           _set(_snap.copyWith(screen: () => null));
           hide();
@@ -573,6 +586,16 @@ class FtEngageChat {
     } finally {
       _flushing = false;
     }
+  }
+
+  /// The customer's "Chat notifications" switch, kept on this device. Off: replies do not push to this phone.
+  Future<void> setNotifications(bool on) async {
+    await _store.write('chat.notify', on ? '1' : '0');
+    _api.notify = on;
+    _set(_snap.copyWith(notify: on));
+    try {
+      await _api.open(force: true);
+    } catch (_) {}
   }
 
   /// Call as the person types; at most one signal every 3 seconds.

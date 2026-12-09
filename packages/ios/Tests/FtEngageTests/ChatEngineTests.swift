@@ -11,6 +11,8 @@ final class FakeChatServer: ChatHttp, @unchecked Sendable {
     var puts = 0
     var calls: [String] = []
     var screenCalls: [String] = []
+    var colors: [String: Any]?
+    var sessionBodies: [[String: Any]] = []
 
     private func json(_ o: Any) -> Data { try! JSONSerialization.data(withJSONObject: o) }
 
@@ -25,7 +27,10 @@ final class FakeChatServer: ChatHttp, @unchecked Sendable {
         if paused { return (402, json(["error": "chat_paused", "state": "paused"])) }
         switch (method, url.path) {
         case ("POST", "/v1/chat/session"):
-            return (200, json(["token": "cs1.t", "expiresAt": ChatMessage.iso.string(from: Date().addingTimeInterval(3600)), "state": "trial", "theme": ["teamName": "Acme Support", "greeting": "Hi!"], "options": ["dataSaver": false], "conversations": conversation.map { [$0] } ?? []]))
+            sessionBodies.append(b)
+            var theme: [String: Any] = ["teamName": "Acme Support", "greeting": "Hi!"]
+            if let colors { theme["colors"] = colors; theme["palette"] = "berry" }
+            return (200, json(["token": "cs1.t", "expiresAt": ChatMessage.iso.string(from: Date().addingTimeInterval(3600)), "state": "trial", "theme": theme, "options": ["dataSaver": false], "conversations": conversation.map { [$0] } ?? []]))
         case ("POST", "/v1/chat/messages"):
             if b["body"] as? String == String(repeating: "x", count: 10) { return (400, json(["error": "too_long"])) }
             if let dup = messages.first(where: { $0["clientId"] as? String == b["clientId"] as? String }) {
@@ -129,6 +134,50 @@ final class ChatEngineTests: XCTestCase {
         let chat = await FtEngageChat.start(chatKey: "ck_test_x", endpoint: endpoint, storage: MemoryStorage(), http: server)
         defer { chat.dispose() }
         XCTAssertEqual(chat.snapshot.status, "paused")
+    }
+
+    static func mode(_ header: String) -> [String: String] {
+        ["background": "#F5F6F8", "header": header, "onHeader": "#FFFFFF", "accent": header, "onAccent": "#FFFFFF", "mine": "#F8E4EC", "onMine": "#0A0B0E",
+         "theirs": "#FFFFFF", "onTheirs": "#0A0B0E", "muted": "#5A606B", "tick": "#A1265A", "link": "#A1265A"]
+    }
+
+    func testServerPaletteAndTheNotificationSwitchIsSentAndRemembered() async {
+        let server = FakeChatServer()
+        server.colors = ["light": Self.mode("#C02E6B"), "dark": Self.mode("#5A1532")]
+        let storage = MemoryStorage()
+        let chat = await FtEngageChat.start(chatKey: "ck_test_x", endpoint: endpoint, storage: storage, http: server)
+        XCTAssertEqual(chat.snapshot.theme.palette, "berry")
+        XCTAssertEqual(chat.snapshot.theme.colors?.light.header, "#C02E6B")
+        XCTAssertEqual(chat.snapshot.theme.colors?.dark.header, "#5A1532")
+        XCTAssertEqual(server.sessionBodies.last?["notify"] as? Bool, true)
+        await chat.setNotifications(false)
+        XCTAssertFalse(chat.snapshot.notify)
+        XCTAssertEqual(server.sessionBodies.last?["notify"] as? Bool, false)
+        chat.dispose()
+        let again = await FtEngageChat.start(chatKey: "ck_test_x", endpoint: endpoint, storage: storage, http: server)
+        XCTAssertFalse(again.snapshot.notify, "remembered on the device")
+        again.dispose()
+        let bad = try? JSONDecoder().decode(ChatTheme.self, from: try! JSONSerialization.data(withJSONObject: ["colors": ["light": ["header": "red"], "dark": Self.mode("#111111")]]))
+        XCTAssertNil(bad?.colors, "a half-formed palette is ignored")
+    }
+
+    func testTheAITypesAsAIAssistantAndRepPhotosArrive() async {
+        let server = FakeChatServer()
+        let chat = await FtEngageChat.start(chatKey: "ck_test_x", endpoint: endpoint, storage: MemoryStorage(), http: server)
+        defer { chat.dispose() }
+        chat.send("Hi")
+        await waitFor { chat.snapshot.conversation != nil }
+        func event(_ e: [String: Any]) { chat.onEvent(e, try! JSONSerialization.data(withJSONObject: e)) }
+        event(["type": "typing", "on": true, "name": NSNull()])
+        XCTAssertEqual(chat.snapshot.agentTyping, "AI assistant")
+        event(["type": "message", "message": ["id": "m2", "seq": 2, "kind": "text", "author": "bot", "body": "Hello", "at": ChatMessage.iso.string(from: Date())]])
+        XCTAssertNil(chat.snapshot.agentTyping)
+        event(["type": "conversation", "conversation": ["id": "c1", "state": "agent", "agentName": "Ada", "agentAvatarUrl": "https://api.test/v1/chat/avatar/p/u?v=1", "lastSeq": 2]])
+        XCTAssertEqual(chat.snapshot.conversation?.agentAvatarUrl, "https://api.test/v1/chat/avatar/p/u?v=1")
+        event(["type": "message", "message": ["id": "m3", "seq": 3, "kind": "system", "author": "system", "body": "Ada joined the chat", "meta": ["event": "joined", "name": "Ada", "avatarUrl": "https://api.test/a"], "at": ChatMessage.iso.string(from: Date())]])
+        XCTAssertEqual(chat.snapshot.messages.last?.meta?.avatarUrl, "https://api.test/a")
+        XCTAssertEqual(chatPushConversation(["ftengage_type": "chat", "conversationId": "0b5d2f6a-1c2d-4e3f-9a0b-1c2d3e4f5a6b"]), "0b5d2f6a-1c2d-4e3f-9a0b-1c2d3e4f5a6b")
+        XCTAssertNil(chatPushConversation(["conversationId": "0b5d2f6a-1c2d-4e3f-9a0b-1c2d3e4f5a6b"]))
     }
 
     func testLiveEventsUpdateTypingTicksAndMessages() async {

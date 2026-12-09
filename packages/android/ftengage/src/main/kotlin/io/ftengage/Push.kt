@@ -13,7 +13,19 @@ fun pushSend(data: Map<String, String?>): String? {
     return data["stepId"]?.takeIf { it.isNotEmpty() && it.length <= 64 }
 }
 
+/** The support chat a notification is about (a reply while the chat screen was closed), or null. */
+fun chatPushConversation(data: Map<String, String?>): String? =
+    data["conversationId"]?.takeIf { data["ftengage_type"] == "chat" && Regex("^[0-9a-fA-F-]{36}$").matches(it) }
+
 object FtEngagePush {
+    /**
+     * Called with the chat's id when the person taps a support chat reply, so the app can show its chat screen, for
+     * example `EngageChatScreen(chat)` from the ft-engage-android-chat module. Set it once, in `Application.onCreate`.
+     */
+    @Volatile
+    @JvmStatic
+    var onChatOpened: ((String) -> Unit)? = null
+
     /** Reads whether the app may show notifications. */
     fun status(context: Context): PushStatus {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return PushStatus.UNKNOWN
@@ -30,7 +42,12 @@ object FtEngagePush {
     fun openedFrom(engage: FtEngage, intent: Intent?): String? {
         val extras = intent?.extras ?: return null
         val data = extras.keySet().filter { it != BUTTON_EXTRA }.associateWith { extras.getString(it) }
-        return engage.pushOpened(data, extras.getString(BUTTON_EXTRA))
+        val link = engage.pushOpened(data, extras.getString(BUTTON_EXTRA))
+        chatPushConversation(data)?.let { chat ->
+            onChatOpened?.invoke(chat)
+            return null
+        }
+        return link
     }
 
     /**
