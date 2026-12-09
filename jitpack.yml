@@ -1,4 +1,4 @@
 jdk:
   - openjdk17
 install:
-  - cd packages/android && ./gradlew :ftengage:publishToMavenLocal :ftengage-calls:publishToMavenLocal -PftEngageVersion=$VERSION
+  - cd packages/android && ./gradlew :ftengage:publishToMavenLocal :ftengage-calls:publishToMavenLocal :ftengage-chat:publishToMavenLocal -PftEngageVersion=$VERSION
