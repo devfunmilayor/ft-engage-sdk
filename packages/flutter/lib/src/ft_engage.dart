@@ -209,6 +209,22 @@ class FtEngage with WidgetsBindingObserver {
 
   void screen(String name) => insights?.screenViewed(name);
 
+  /// Tells FT.Engage which screens your app can open, so the console offers
+  /// them as destinations for in-app buttons, push messages and links:
+  ///
+  /// ```dart
+  /// await engage.registerScreens(const [
+  ///   EngageScreen(route: '/cards', name: 'Cards'),
+  ///   EngageScreen(route: '/transfer/:id', name: 'Transfer'),
+  /// ]);
+  /// ```
+  ///
+  /// Safe to call on every start: an unchanged list is not sent again for a
+  /// week, and offline it is kept and sent when the app is next opened.
+  /// Returns true when the server has the list.
+  Future<bool> registerScreens(List<EngageScreen> screens) =>
+      client.registerScreens(screens);
+
   IntegrityTokenProvider? _integrityToken;
 
   /// Records the choices a person made about how their data is used, such
@@ -399,6 +415,7 @@ class FtEngage with WidgetsBindingObserver {
         client.track('app.foregrounded');
         unawaited(sessions?.foreground() ?? Future<void>.value());
         unawaited(inApp?.refresh() ?? Future<void>.value());
+        unawaited(client.retryScreens());
         _syncRegistration();
       case AppLifecycleState.paused:
         insights?.leaveScreen();

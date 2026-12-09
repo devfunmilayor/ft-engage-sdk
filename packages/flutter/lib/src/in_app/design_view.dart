@@ -1,0 +1,320 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:ft_engage_core/ft_engage_core.dart';
+
+import 'design_actions.dart';
+import 'design_blocks.dart';
+import 'in_app_card.dart' show InAppStyle;
+
+/// Draws a version 2 message: its layout, pages, style and animation.
+///
+/// Reports through [onClose]: `acted` is true when the person did something
+/// more than close it.
+class InAppDesignView extends StatefulWidget {
+  const InAppDesignView({
+    super.key,
+    required this.message,
+    required this.design,
+    required this.style,
+    required this.actions,
+    required this.onClose,
+    required this.onRate,
+  });
+
+  final InAppMessage message;
+  final InAppDesign design;
+  final InAppStyle style;
+  final InAppActionRunner Function(void Function(int) goTo, VoidCallback close)
+  actions;
+  final void Function({required bool acted}) onClose;
+  final OnRate onRate;
+
+  @override
+  State<InAppDesignView> createState() => _InAppDesignViewState();
+}
+
+class _InAppDesignViewState extends State<InAppDesignView> {
+  int _page = 0;
+  bool _forward = true;
+  late final InAppActionRunner _runner;
+  bool _acted = false;
+
+  InAppDesign get _d => widget.design;
+  InAppDesignStyle get _s => _d.style;
+
+  @override
+  void initState() {
+    super.initState();
+    _runner = widget.actions(_goTo, _closeNow);
+  }
+
+  void _goTo(int page) {
+    final next = page.clamp(0, _d.pages.length - 1);
+    if (next == _page) return;
+    setState(() {
+      _forward = next > _page;
+      _page = next;
+    });
+  }
+
+  void _closeNow() => widget.onClose(acted: _acted);
+
+  Future<void> _run(List<EngageAction> actions) async {
+    final result = await _runner.run(actions);
+    if (result.acted) _acted = true;
+    if (result.close && mounted) widget.onClose(acted: _acted);
+  }
+
+  DesignTheme _theme(BuildContext context, Color background) {
+    final scheme = Theme.of(context).colorScheme;
+    final accent = _s.accent != null
+        ? Color(_s.accent!)
+        : widget.style.button ?? scheme.primary;
+    final text = _s.text != null
+        ? Color(_s.text!)
+        : widget.style.text ?? scheme.onSurface;
+    return DesignTheme(
+      text: text,
+      muted: _s.text != null
+          ? Color(_s.text!).withValues(alpha: 0.75)
+          : widget.style.muted ?? scheme.onSurfaceVariant,
+      accent: accent,
+      onAccent: _s.buttonText != null
+          ? Color(_s.buttonText!)
+          : widget.style.buttonText ??
+                (ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
+                    ? Colors.white
+                    : Colors.black),
+      radius: (_s.radius ?? widget.style.radius.round()).toDouble(),
+      textTheme: Theme.of(context).textTheme,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final background = _s.background != null
+        ? Color(_s.background!)
+        : widget.style.background ?? scheme.surfaceContainerHigh;
+    final theme = _theme(context, background);
+    final layout = _d.layout;
+    final fullscreen = layout == InAppDesignLayout.fullscreen;
+    final sheet = layout == InAppDesignLayout.sheet;
+    final banner = layout == InAppDesignLayout.banner;
+    final position = _position();
+    final dim = !banner;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+
+    Widget page = KeyedSubtree(
+      key: ValueKey(_page),
+      child: DesignBlocks(
+        blocks: _d.pages[_page].blocks,
+        theme: theme,
+        run: _run,
+        onRate: widget.onRate,
+        stretch: !banner,
+      ),
+    );
+    if (_d.pages.length > 1) {
+      page = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragEnd: (d) {
+          final v = d.primaryVelocity ?? 0;
+          if (v < -200) _goTo(_page + 1);
+          if (v > 200) _goTo(_page - 1);
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedSwitcher(
+              duration: reduce
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              transitionBuilder: (child, anim) => SlideTransition(
+                position: Tween(
+                  begin: Offset(_forward ? 0.25 : -0.25, 0),
+                  end: Offset.zero,
+                ).animate(anim),
+                child: FadeTransition(opacity: anim, child: child),
+              ),
+              child: page,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              key: const Key('ft-in-app-dots'),
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 0; i < _d.pages.length; i++)
+                  Semantics(
+                    label: 'Page ${i + 1} of ${_d.pages.length}',
+                    selected: i == _page,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: i == _page
+                            ? theme.accent
+                            : theme.muted.withValues(alpha: 0.35),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    final close = _s.closeButton
+        ? Align(
+            alignment: Alignment.topRight,
+            child: Semantics(
+              button: true,
+              label: MaterialLocalizations.of(context).closeButtonLabel,
+              child: IconButton(
+                key: const Key('ft-in-app-close'),
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.close, size: 18, color: theme.muted),
+                onPressed: () => widget.onClose(acted: _acted),
+              ),
+            ),
+          )
+        : const SizedBox(height: 8);
+
+    final radius = theme.radius;
+    final card = Material(
+      key: Key('ft-in-app-${widget.message.id}'),
+      color: background,
+      elevation: banner ? 8 : 12,
+      borderRadius: fullscreen
+          ? BorderRadius.zero
+          : sheet
+          ? BorderRadius.vertical(top: Radius.circular(radius))
+          : BorderRadius.circular(banner ? radius.clamp(8, 20) : radius),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          banner ? 12 : 20,
+          4,
+          banner ? 12 : 20,
+          banner ? 12 : 20,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [close, page],
+          ),
+        ),
+      ),
+    );
+
+    Widget body;
+    if (fullscreen) {
+      body = SafeArea(top: false, bottom: false, child: card);
+    } else {
+      body = SafeArea(
+        child: Align(
+          alignment: sheet
+              ? Alignment.bottomCenter
+              : switch (position) {
+                  InAppPosition.top => Alignment.topCenter,
+                  InAppPosition.center => Alignment.center,
+                  InAppPosition.bottom => Alignment.bottomCenter,
+                },
+          child: Padding(
+            padding: sheet ? EdgeInsets.zero : const EdgeInsets.all(16),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: sheet ? 560 : 420,
+                maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+              ),
+              child: card,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Stack(
+      children: [
+        if (dim && !fullscreen)
+          Positioned.fill(
+            child: GestureDetector(
+              key: const Key('ft-in-app-barrier'),
+              onTap: _s.dismissOnTapOutside
+                  ? () => widget.onClose(acted: _acted)
+                  : null,
+              child: ColoredBox(
+                color: Colors.black.withValues(alpha: _s.overlay ?? 0.54),
+              ),
+            ),
+          ),
+        Positioned.fill(
+          child: _Entrance(
+            animation: reduce ? InAppAnimation.none : _s.animation,
+            position: sheet || fullscreen ? InAppPosition.bottom : position,
+            child: body,
+          ),
+        ),
+      ],
+    );
+  }
+
+  InAppPosition _position() {
+    final p = InAppPosition.values
+        .where((x) => x.name == _d.position)
+        .firstOrNull;
+    if (p != null) return p;
+    return _d.layout == InAppDesignLayout.banner
+        ? InAppPosition.top
+        : InAppPosition.center;
+  }
+}
+
+class _Entrance extends StatelessWidget {
+  const _Entrance({
+    required this.animation,
+    required this.position,
+    required this.child,
+  });
+
+  final InAppAnimation animation;
+  final InAppPosition position;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (animation == InAppAnimation.none) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 240),
+      curve: animation == InAppAnimation.pop
+          ? Curves.easeOutBack
+          : Curves.easeOutCubic,
+      builder: (context, t, child) {
+        final o = t.clamp(0.0, 1.0);
+        return switch (animation) {
+          InAppAnimation.fade => Opacity(opacity: o, child: child),
+          InAppAnimation.slide => Opacity(
+            opacity: o,
+            child: Transform.translate(
+              offset: Offset(
+                0,
+                (position == InAppPosition.top ? -40 : 40) * (1 - t),
+              ),
+              child: child,
+            ),
+          ),
+          _ => Opacity(
+            opacity: o,
+            child: Transform.scale(scale: 0.92 + 0.08 * t, child: child),
+          ),
+        };
+      },
+      child: child,
+    );
+  }
+}
