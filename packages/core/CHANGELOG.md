@@ -3,6 +3,7 @@
 ## 0.25.0
 
 - Chat v2: `FtEngageChat.start(chatKey:)`, with its own chat key and an hour-long session. Offline-first (history cached, messages queued and sent once), live while the screen is shown (`show`/`hide`), photos and voice notes uploaded straight to storage, replies, read ticks, typing, end, rating, and capture reports. `snapshot` and `changes` give everything a screen draws.
+- Screen sharing: `snapshot.screen`, `screenAskedBy` and `point`; `answerScreenShare`, `stopScreenShare` and `sendScreenFrame`. The live socket stays open while sharing.
 - A reply to a message that is still sending points at its stored copy, and a message the server refuses for good leaves the queue with the reason in `snapshot.error`.
 
 ## 0.24.0
