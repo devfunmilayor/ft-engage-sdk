@@ -13,6 +13,7 @@ class FakeChatServer implements ChatHttp {
   final puts = <String>[];
   Map<String, Object?>? conversation;
   int sessions = 0;
+  final screenCalls = <String>[];
 
   Map<String, Object?> _conv() => conversation ??= {
     'id': 'c1',
@@ -109,6 +110,9 @@ class FakeChatServer implements ChatHttp {
             'url': 'https://storage.test/put',
           }),
         );
+      case '/v1/chat/screen' || '/v1/chat/screen/frame':
+        screenCalls.add('${url.path} ${b['action'] ?? b['frame']}');
+        return (200, jsonEncode({'ok': true}));
       case '/v1/chat/end':
         conversation = {..._conv(), 'state': 'ended', 'endedBy': 'customer'};
         return (200, jsonEncode({'conversation': conversation}));
@@ -268,6 +272,46 @@ void main() {
       ]);
       expect(chat.snapshot.error, 'too_long');
       expect(chat.snapshot.messages.every((m) => !m.pending), isTrue);
+      chat.dispose();
+    },
+  );
+
+  test(
+    'screen sharing: the ask shows, agreeing sends frames, pointing shows, and stopping ends it',
+    () async {
+      final server = FakeChatServer();
+      final chat = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        http: server,
+      );
+      chat.send('The pay button does nothing');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(await chat.sendScreenFrame('data:image/png;base64,AA=='), isFalse);
+      chat.debugLiveEvent({'type': 'screen', 'action': 'ask', 'data': 'Ada'});
+      expect(chat.snapshot.screen, 'asked');
+      expect(chat.snapshot.screenAskedBy, 'Ada');
+      await chat.answerScreenShare(accept: true);
+      expect(chat.snapshot.screen, 'on');
+      expect(await chat.sendScreenFrame('data:image/png;base64,AA=='), isTrue);
+      chat.debugLiveEvent({
+        'type': 'screen',
+        'action': 'point',
+        'data': '0.5000,0.2500',
+      });
+      expect(chat.snapshot.point?.x, 0.5);
+      expect(chat.snapshot.point?.y, 0.25);
+      await chat.stopScreenShare();
+      expect(chat.snapshot.screen, isNull);
+      expect(server.screenCalls, [
+        '/v1/chat/screen accept',
+        '/v1/chat/screen/frame data:image/png;base64,AA==',
+        '/v1/chat/screen stop',
+      ]);
+      chat.debugLiveEvent({'type': 'screen', 'action': 'ask', 'data': ''});
+      await chat.answerScreenShare(accept: false);
+      expect(chat.snapshot.screen, isNull);
+      expect(server.screenCalls.last, '/v1/chat/screen decline');
       chat.dispose();
     },
   );

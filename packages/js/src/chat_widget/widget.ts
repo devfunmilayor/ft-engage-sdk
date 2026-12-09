@@ -99,6 +99,7 @@ export const mountChatWidget = (chat: FtEngageChat, options: WidgetOptions = {})
     if (stick) list.scrollTop = list.scrollHeight;
   };
 
+  let noticeUntil = 0;
   const render = (s: ChatSnapshot) => {
     const before = snap;
     snap = s;
@@ -110,10 +111,19 @@ export const mountChatWidget = (chat: FtEngageChat, options: WidgetOptions = {})
       s.agentTyping ? `${s.agentTyping} is typing…` : c?.state === 'agent' ? (h('span', { class: 'online' }), `${c.agentName ?? 'The team'} is here`) : c?.state === 'queued' ? 'Connecting you to a person' : c?.state === 'ended' ? 'Chat ended' : 'We usually reply in a few minutes',
     );
     if (c?.state === 'agent' && !s.agentTyping) sub.prepend(h('span', { class: 'online' }));
-    banner.hidden = !(s.status === 'offline' || (before.status === 'offline' && s.status === 'ready'));
-    banner.className = `banner${s.status === 'ready' ? ' ok' : ''}`;
-    banner.textContent = s.status === 'offline' ? "You're offline. Messages will send when you're back." : 'Back online';
-    if (s.status === 'ready' && before.status === 'offline') setTimeout(() => (banner.hidden = true), 2000);
+    if (s.screen === 'asked') {
+      void chat.answerScreenShare(false);
+      noticeUntil = Date.now() + 6000;
+      banner.hidden = false;
+      banner.className = 'banner';
+      banner.textContent = `${s.screenAskedBy ?? 'The team'} asked to see your screen. Screen sharing works in our mobile app.`;
+      setTimeout(() => Date.now() >= noticeUntil && (banner.hidden = true), 6000);
+    } else if (Date.now() >= noticeUntil) {
+      banner.hidden = !(s.status === 'offline' || (before.status === 'offline' && s.status === 'ready'));
+      banner.className = `banner${s.status === 'ready' ? ' ok' : ''}`;
+      banner.textContent = s.status === 'offline' ? "You're offline. Messages will send when you're back." : 'Back online';
+      if (s.status === 'ready' && before.status === 'offline') setTimeout(() => (banner.hidden = true), 2000);
+    }
     reconcile();
     footer.replaceChildren(
       s.status === 'paused' || s.status === 'off'

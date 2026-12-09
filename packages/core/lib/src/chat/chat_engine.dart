@@ -256,9 +256,12 @@ class FtEngageChat {
   /// The chat screen went away: the socket closes; push brings the person back.
   void hide() {
     _visible = false;
+    if (_snap.screen == 'on') return;
     _stopLive?.call();
     _stopLive = null;
   }
+
+  bool get _wantLive => _visible || _snap.screen == 'on';
 
   Future<void> _goLive() async {
     final c = _snap.conversation;
@@ -267,8 +270,8 @@ class FtEngageChat {
     _socket ??= ChatSocket(url, () => _api.token)
       ..onClosed = () {
         _stopLive = null;
-        if (_visible) {
-          Timer(const Duration(seconds: 3), () => _visible ? _goLive() : null);
+        if (_wantLive) {
+          Timer(const Duration(seconds: 3), () => _wantLive ? _goLive() : null);
         }
       };
     try {
@@ -341,7 +344,12 @@ class FtEngageChat {
           (e['conversation'] as Map).cast<String, dynamic>(),
         );
         _set(_snap.copyWith(conversation: () => next));
-        if (next.ended) hide();
+        if (next.ended) {
+          _set(_snap.copyWith(screen: () => null));
+          hide();
+        }
+      case 'screen':
+        _onScreen(e['action'] as String? ?? '', e['data'] as String? ?? '');
     }
   }
 
@@ -389,6 +397,85 @@ class FtEngageChat {
         extra: extra,
       ),
     );
+  }
+
+  /// Feeds one live event as the socket would. For tests.
+  void debugLiveEvent(Map<String, dynamic> event) => _onEvent(event);
+
+  void _onScreen(String action, String data) {
+    switch (action) {
+      case 'ask':
+        _set(
+          _snap.copyWith(
+            screen: () => 'asked',
+            screenAskedBy: () => data.isEmpty ? null : data,
+          ),
+        );
+      case 'on':
+        _set(_snap.copyWith(screen: () => 'on'));
+      case 'declined' || 'stopped':
+        _set(_snap.copyWith(screen: () => null, point: () => null));
+        if (!_visible) hide();
+      case 'point':
+        final xy = data.split(',').map(double.tryParse).toList();
+        if (xy.length == 2 && xy[0] != null && xy[1] != null) {
+          _set(
+            _snap.copyWith(
+              point: () => (x: xy[0]!, y: xy[1]!, at: DateTime.now()),
+            ),
+          );
+        }
+    }
+  }
+
+  /// Answers the team's ask to see this app's screen. Only the app is shared, masked like replay, never the phone.
+  Future<void> answerScreenShare({required bool accept}) async {
+    final c = _snap.conversation;
+    if (c == null || _snap.screen != 'asked') return;
+    _set(_snap.copyWith(screen: () => accept ? 'on' : null));
+    try {
+      await _api.call('POST', '/v1/chat/screen', {
+        'conversationId': c.id,
+        'action': accept ? 'accept' : 'decline',
+      });
+      if (accept) unawaited(_goLive());
+    } on Object {
+      _set(_snap.copyWith(screen: () => null));
+    }
+  }
+
+  /// Stops sharing the screen; the team sees how long it lasted.
+  Future<void> stopScreenShare() async {
+    final c = _snap.conversation;
+    if (c == null || _snap.screen == null) return;
+    _set(_snap.copyWith(screen: () => null, point: () => null));
+    if (!_visible) hide();
+    try {
+      await _api.call('POST', '/v1/chat/screen', {
+        'conversationId': c.id,
+        'action': 'stop',
+      });
+    } on Object {
+      return;
+    }
+  }
+
+  /// Sends one masked frame while sharing (`data:image/png;base64,…`). Never throws; false when it was not taken.
+  Future<bool> sendScreenFrame(String dataUrl) async {
+    final c = _snap.conversation;
+    if (c == null || _snap.screen != 'on') return false;
+    try {
+      await _api.call('POST', '/v1/chat/screen/frame', {
+        'conversationId': c.id,
+        'frame': dataUrl,
+      });
+      return true;
+    } on ChatProblem catch (e) {
+      if (e.status == 409) _set(_snap.copyWith(screen: () => null));
+      return false;
+    } on Object {
+      return false;
+    }
   }
 
   /// The server will never take this message (too long, chat ended, bad reply): drop it rather than retry forever.

@@ -79,6 +79,12 @@ export interface ChatSnapshot {
   agentTyping: string | null;
   hasOlder: boolean;
   error: string | null;
+  /** Screen sharing: `asked` (the team asked to see this app's screen) or `on` (sharing). */
+  screen?: 'asked' | 'on' | null;
+  /** Who asked to see the screen. */
+  screenAskedBy?: string | null;
+  /** Where the team last pointed on the shared screen, as fractions of its width and height. */
+  point?: { x: number; y: number; at: number } | null;
 }
 
 export interface ChatUser {

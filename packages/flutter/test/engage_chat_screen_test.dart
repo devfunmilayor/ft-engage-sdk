@@ -8,6 +8,7 @@ import 'package:ft_engage_flutter/ft_engage_flutter.dart';
 class _Server implements ChatHttp {
   final messages = <Map<String, Object?>>[];
   Map<String, Object?>? conversation;
+  final screen = <String>[];
 
   @override
   Future<(int, String)> send(
@@ -79,6 +80,12 @@ class _Server implements ChatHttp {
           'endedBy': 'customer',
         };
         return (200, jsonEncode({'conversation': conversation}));
+      case '/v1/chat/screen' || '/v1/chat/screen/frame':
+        screen.add(
+          b['action'] as String? ??
+              'frame:${(b['frame'] as String).substring(0, 15)}',
+        );
+        return (200, '{}');
       case '/v1/chat/rating':
         conversation = {...?conversation, 'rating': b['rating']};
         return (200, jsonEncode({'conversation': conversation}));
@@ -99,9 +106,9 @@ void main() {
     'the customer chats, ends the chat, it locks, and the rating sheet asks how it went',
     (tester) async {
       tester.view.physicalSize = const Size(1170, 2532);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-    final server = _Server();
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final server = _Server();
       late FtEngageChat chat;
       await tester.runAsync(() async {
         chat = await FtEngageChat.start(
@@ -140,6 +147,66 @@ void main() {
       expect(find.text('Loved it'), findsOneWidget);
 
       await tester.runAsync(() => chat.dispose());
+    },
+  );
+
+  testWidgets(
+    'screen sharing: the customer is asked, agrees, frames are sent, and the bar stops it',
+    (tester) async {
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final server = _Server();
+      late FtEngageChat chat;
+      await tester.runAsync(() async {
+        chat = await FtEngageChat.start(
+          chatKey: 'ck_test_x',
+          endpoint: 'https://api.test',
+          http: server,
+        );
+        chat.send('The pay button does nothing');
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) =>
+              EngageScreenShare(chat: chat, child: child!),
+          home: const Scaffold(body: Center(child: Text('Checkout'))),
+        ),
+      );
+      chat.debugLiveEvent({'type': 'screen', 'action': 'ask', 'data': 'Ada'});
+      await tester.pumpAndSettle();
+      expect(find.text("Ada wants to see this app's screen"), findsOneWidget);
+      await tester.tap(find.text('Share'));
+      for (var i = 0; i < 12; i++) {
+        if (server.screen.any((s) => s.startsWith('frame'))) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(server.screen.first, 'accept');
+      expect(
+        server.screen.any((s) => s.startsWith('frame:data:image/png')),
+        isTrue,
+        reason: 'a masked frame was sent',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Sharing this app with Acme Support'), findsOneWidget);
+      chat.debugLiveEvent({
+        'type': 'screen',
+        'action': 'point',
+        'data': '0.5000,0.5000',
+      });
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Stop'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+      expect(server.screen.last, 'stop');
+      expect(chat.snapshot.screen, isNull);
+      await tester.runAsync(() async => chat.dispose());
     },
   );
 }

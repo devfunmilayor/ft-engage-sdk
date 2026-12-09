@@ -140,8 +140,13 @@ export class FtEngageChat {
   /** Call when the chat screen goes away: the socket closes; push brings the person back. */
   hide(): void {
     this.visible = false;
+    if (this.snap.screen === 'on') return;
     this.stopLive?.();
     this.stopLive = null;
+  }
+
+  private get wantLive(): boolean {
+    return this.visible || this.snap.screen === 'on';
   }
 
   private goLive() {
@@ -150,7 +155,7 @@ export class FtEngageChat {
     this.link ??= new ChatLink(this.opts.liveEndpoint, () => this.api.token, this.opts.openSocket);
     this.stopLive = this.link.subscribe(EVENTS, { c: c.id, s: c.lastSeq }, (d) => this.onEvent(d.chatEvents as Record<string, unknown>), () => {
       this.stopLive = null;
-      if (this.visible && !this.disposed) setTimeout(() => this.visible && this.goLive(), 3000);
+      if (this.wantLive && !this.disposed) setTimeout(() => this.wantLive && this.goLive(), 3000);
     });
   }
 
@@ -176,7 +181,13 @@ export class FtEngageChat {
         break;
       case 'conversation':
         this.set({ conversation: e.conversation as ChatConversation });
-        if ((e.conversation as ChatConversation).state === 'ended') this.hide();
+        if ((e.conversation as ChatConversation).state === 'ended') {
+          this.set({ screen: null, point: null });
+          this.hide();
+        }
+        break;
+      case 'screen':
+        this.onScreen(String(e.action ?? ''), String(e.data ?? ''));
         break;
     }
   }
@@ -241,6 +252,58 @@ export class FtEngageChat {
       }
     } finally {
       this.flushing = false;
+    }
+  }
+
+  /** Feeds one live event as the socket would. For tests. */
+  debugLiveEvent(e: Record<string, unknown>): void {
+    this.onEvent(e);
+  }
+
+  private onScreen(action: string, data: string) {
+    if (action === 'ask') this.set({ screen: 'asked', screenAskedBy: data || null });
+    else if (action === 'on') this.set({ screen: 'on' });
+    else if (action === 'declined' || action === 'stopped') {
+      this.set({ screen: null, point: null });
+      if (!this.visible) this.hide();
+    } else if (action === 'point') {
+      const [x, y] = data.split(',').map(Number);
+      if (Number.isFinite(x) && Number.isFinite(y)) this.set({ point: { x: x!, y: y!, at: Date.now() } });
+    }
+  }
+
+  /** Answers the team's ask to see this app's screen. Only the app is shared, masked like replay, never the device. */
+  async answerScreenShare(accept: boolean): Promise<void> {
+    const c = this.snap.conversation;
+    if (!c || this.snap.screen !== 'asked') return;
+    this.set({ screen: accept ? 'on' : null });
+    try {
+      await this.api.call('POST', '/v1/chat/screen', { conversationId: c.id, action: accept ? 'accept' : 'decline' });
+      if (accept) this.goLive();
+    } catch {
+      this.set({ screen: null });
+    }
+  }
+
+  /** Stops sharing the screen; the team sees how long it lasted. */
+  async stopScreenShare(): Promise<void> {
+    const c = this.snap.conversation;
+    if (!c || !this.snap.screen) return;
+    this.set({ screen: null, point: null });
+    if (!this.visible) this.hide();
+    await this.api.call('POST', '/v1/chat/screen', { conversationId: c.id, action: 'stop' }).catch(() => undefined);
+  }
+
+  /** Sends one masked frame while sharing (`data:image/png;base64,…`). Never throws; false when it was not taken. */
+  async sendScreenFrame(dataUrl: string): Promise<boolean> {
+    const c = this.snap.conversation;
+    if (!c || this.snap.screen !== 'on') return false;
+    try {
+      await this.api.call('POST', '/v1/chat/screen/frame', { conversationId: c.id, frame: dataUrl });
+      return true;
+    } catch (e) {
+      if (e instanceof ChatProblem && e.status === 409) this.set({ screen: null });
+      return false;
     }
   }
 

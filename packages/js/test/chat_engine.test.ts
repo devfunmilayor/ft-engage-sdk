@@ -207,3 +207,34 @@ test('a reply to a message still sending points at its stored copy, and a messag
   assert.ok(chat.snapshot.messages.every((m) => !m.pending));
   chat.dispose();
 });
+
+test('screen sharing in the engine: an ask, agreeing, a frame, a point and stopping', async () => {
+  const calls: string[] = [];
+  const conv = { id: 'c1', state: 'agent', lastSeq: 1, customerReadSeq: 0, agentReadSeq: 0, customerDeliveredSeq: 0 };
+  const chat = await FtEngageChat.start({
+    chatKey: 'ck_test_x',
+    endpoint: 'https://api.test',
+    fetch: async (url, init) => {
+      const path = new URL(url).pathname;
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      if (path.startsWith('/v1/chat/screen')) calls.push(`${path} ${body.action ?? body.frame}`);
+      if (path === '/v1/chat/session') return { status: 200, text: async () => JSON.stringify({ token: 't', expiresAt: new Date(Date.now() + 3600_000).toISOString(), state: 'trial', theme: {}, options: {}, conversations: [conv] }) };
+      if (path === '/v1/chat/messages') return { status: 200, text: async () => JSON.stringify({ conversation: conv, messages: [] }) };
+      return { status: 200, text: async () => '{}' };
+    },
+  });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(await chat.sendScreenFrame('data:image/png;base64,AA=='), false, 'nothing is sent before the customer agrees');
+  chat.debugLiveEvent({ type: 'screen', action: 'ask', data: 'Ada' });
+  assert.equal(chat.snapshot.screen, 'asked');
+  assert.equal(chat.snapshot.screenAskedBy, 'Ada');
+  await chat.answerScreenShare(true);
+  assert.equal(chat.snapshot.screen, 'on');
+  assert.equal(await chat.sendScreenFrame('data:image/png;base64,AA=='), true);
+  chat.debugLiveEvent({ type: 'screen', action: 'point', data: '0.5000,0.2500' });
+  assert.deepEqual([chat.snapshot.point?.x, chat.snapshot.point?.y], [0.5, 0.25]);
+  await chat.stopScreenShare();
+  assert.equal(chat.snapshot.screen, null);
+  assert.deepEqual(calls, ['/v1/chat/screen accept', '/v1/chat/screen/frame data:image/png;base64,AA==', '/v1/chat/screen stop']);
+  chat.dispose();
+});

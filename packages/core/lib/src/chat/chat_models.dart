@@ -281,6 +281,9 @@ class ChatSnapshot {
     this.agentTyping,
     this.hasOlder = false,
     this.error,
+    this.screen,
+    this.screenAskedBy,
+    this.point,
   });
 
   final String status;
@@ -293,6 +296,15 @@ class ChatSnapshot {
   final String? agentTyping;
   final bool hasOlder;
   final String? error;
+
+  /// Screen sharing: `asked` (the team asked to see this app's screen; show the consent sheet) or `on` (sharing).
+  final String? screen;
+
+  /// Who asked to see the screen.
+  final String? screenAskedBy;
+
+  /// Where the team last pointed on the shared screen, as fractions of its width and height, and when.
+  final ({double x, double y, DateTime at})? point;
 
   ChatMessage? byId(String? id) {
     if (id == null) return null;
@@ -313,6 +325,9 @@ class ChatSnapshot {
     String? Function()? agentTyping,
     bool? hasOlder,
     String? Function()? error,
+    String? Function()? screen,
+    String? Function()? screenAskedBy,
+    ({double x, double y, DateTime at})? Function()? point,
   }) => ChatSnapshot(
     status: status ?? this.status,
     theme: theme ?? this.theme,
@@ -324,6 +339,9 @@ class ChatSnapshot {
     agentTyping: agentTyping == null ? this.agentTyping : agentTyping(),
     hasOlder: hasOlder ?? this.hasOlder,
     error: error == null ? this.error : error(),
+    screen: screen == null ? this.screen : screen(),
+    screenAskedBy: screenAskedBy == null ? this.screenAskedBy : screenAskedBy(),
+    point: point == null ? this.point : point(),
   );
 }
 

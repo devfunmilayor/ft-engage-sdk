@@ -29,6 +29,7 @@ export 'src/text_redactor.dart';
 export 'src/timezone.dart';
 export 'src/trail.dart';
 export 'src/transport.dart';
-export 'src/chat/chat_api.dart' show ChatHttp, DefaultChatHttp, ChatPaused, ChatProblem;
+export 'src/chat/chat_api.dart'
+    show ChatHttp, DefaultChatHttp, ChatPaused, ChatProblem;
 export 'src/chat/chat_engine.dart' show FtEngageChat;
 export 'src/chat/chat_models.dart';

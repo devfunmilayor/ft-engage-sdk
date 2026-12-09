@@ -9,6 +9,9 @@ export const useFrameCapture = (fn: FrameCapture | null) => {
   capture = fn;
 };
 
+/** The native masked capture, when this package's native module is installed. */
+export const frameCapture = (): FrameCapture | null => capture;
+
 /** Takes a masked frame through the native module and records it. Does nothing when replay is off. */
 export const takeFrame = async (engage: FtEngage, why: FrameReason, error?: string, delayMs = 0): Promise<void> => {
   const frames = engage.config.frames;

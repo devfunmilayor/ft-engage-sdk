@@ -9,6 +9,7 @@ export 'src/in_app/engage_in_app.dart';
 export 'src/inbox/engage_inbox.dart';
 export 'src/support/engage_support_chat.dart';
 export 'src/chat/engage_chat_screen.dart' show EngageChatScreen;
+export 'src/chat/engage_screen_share.dart' show EngageScreenShare;
 export 'src/in_app/in_app_card.dart' show InAppStyle;
 export 'src/insights/engage_insights.dart' show EngageInsights;
 export 'src/insights/engage_marker.dart' show EngageSensitive, EngageTarget;
