@@ -1,0 +1,260 @@
+#if os(iOS)
+import FtEngage
+import SwiftUI
+import UIKit
+
+/// The ready-made chat screen: replies, photos, voice notes, read ticks, typing, offline sending, locked endings and an
+/// animated rating. Present it in a sheet or push it: `EngageChatView(chat: chat)`.
+@available(iOS 16.0, *)
+public struct EngageChatView: View {
+    @ObservedObject private var chat: FtEngageChat
+    private let emojiBase: String
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
+    @State private var replyTo: ChatMessage?
+    @State private var flash: String?
+    @State private var rating = false
+    @State private var asked: Set<String> = []
+    @State private var backOnline = false
+    @State private var observers: [NSObjectProtocol] = []
+
+    /// `emojiBase`: where the animated rating emoji come from (your own copy of Noto Animated Emoji, for example).
+    public init(chat: FtEngageChat, emojiBase: String = "https://fonts.gstatic.com/s/e/notoemoji/latest") {
+        self.chat = chat
+        self.emojiBase = emojiBase
+    }
+
+    private var snap: ChatSnapshot { chat.snapshot }
+    private var palette: ChatPalette { ChatPalette(hex: snap.theme.accent, dark: scheme == .dark) }
+
+    private var status: String {
+        if let t = snap.agentTyping { return "\(t) is typing…" }
+        switch snap.conversation?.state {
+        case "agent": return "\(snap.conversation?.agentName ?? "The team") is here"
+        case "queued": return "Connecting you to a person"
+        case "ended": return "Chat ended"
+        default: return "We usually reply in a few minutes"
+        }
+    }
+
+    public var body: some View {
+        let p = palette
+        Group {
+            if snap.blockScreenshots {
+                SecureContainer { screen(p) }.ignoresSafeArea()
+            } else {
+                screen(p)
+            }
+        }
+        .onAppear(perform: appear)
+        .onDisappear(perform: disappear)
+        .onChange(of: snap.status) { [old = snap.status] new in
+            if old == "offline", new == "ready" {
+                withAnimation { backOnline = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { withAnimation { backOnline = false } }
+            }
+        }
+        .onChange(of: snap.conversation?.ended ?? false) { ended in
+            guard ended, let c = snap.conversation, c.rating == nil, !asked.contains(c.id) else { return }
+            asked.insert(c.id)
+            rating = true
+        }
+        .sheet(isPresented: $rating) {
+            ChatRatingSheet(palette: p, emojiBase: emojiBase) { r, comment in Task { await chat.rate(r, comment: comment) } }
+        }
+    }
+
+    private func screen(_ p: ChatPalette) -> some View {
+        VStack(spacing: 0) {
+            header(p)
+            banner
+            thread(p)
+            footer(p)
+        }
+        .background(p.bg.ignoresSafeArea())
+    }
+
+    private func header(_ p: ChatPalette) -> some View {
+        HStack(spacing: 10) {
+            Button { dismiss() } label: { Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)) }
+                .accessibilityLabel("Back")
+            let name = snap.theme.teamName ?? "Support"
+            ZStack {
+                Circle().fill(.white.opacity(0.22))
+                if let a = snap.theme.avatarUrl, let url = URL(string: a) {
+                    AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Text(String(name.prefix(1))) }.clipShape(Circle())
+                } else {
+                    Text(String(name.prefix(1))).font(.system(size: 16, weight: .bold))
+                }
+            }
+            .frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.system(size: 16, weight: .bold))
+                Text(status).font(.system(size: 12.5)).opacity(0.8).id(status).transition(.opacity)
+            }
+            .animation(.easeOut(duration: 0.2), value: status)
+            Spacer()
+            if let c = snap.conversation, !c.ended {
+                if c.state != "agent" {
+                    Button { Task { await chat.talkToPerson() } } label: { Image(systemName: "person.wave.2") }
+                        .accessibilityLabel("Talk to a person")
+                }
+                Menu {
+                    Button(role: .destructive) { Task { await chat.end() } } label: { Label("End chat", systemImage: "xmark.circle") }
+                } label: { Image(systemName: "ellipsis.circle") }
+                    .accessibilityLabel("More")
+            }
+        }
+        .font(.system(size: 19))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(p.accent.ignoresSafeArea(edges: .top))
+    }
+
+    @ViewBuilder private var banner: some View {
+        if snap.status == "offline" || backOnline {
+            Text(backOnline ? "Back online" : "You're offline. Messages will send when you're back.")
+                .font(.system(size: 12.5))
+                .foregroundStyle(backOnline ? Color(red: 0.05, green: 0.36, blue: 0.21) : Color(red: 0.42, green: 0.31, blue: 0))
+                .frame(maxWidth: .infinity).padding(8)
+                .background(backOnline ? Color(red: 0.87, green: 0.96, blue: 0.91) : Color(red: 1, green: 0.96, blue: 0.84))
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+
+    private func thread(_ p: ChatPalette) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if snap.hasOlder {
+                        ProgressView().padding().onAppear { Task { await chat.loadOlder() } }
+                    }
+                    if snap.messages.isEmpty {
+                        Text(snap.theme.greeting).font(.system(size: 17, weight: .semibold)).foregroundStyle(p.ink)
+                            .multilineTextAlignment(.center).padding(40)
+                    }
+                    ForEach(Array(snap.messages.enumerated()), id: \.element.id) { i, m in
+                        row(m, prev: i > 0 ? snap.messages[i - 1] : nil, p).id(m.pending == true ? "c:\(m.clientId ?? m.id)" : m.id)
+                    }
+                    if snap.agentTyping != nil {
+                        HStack {
+                            TypingDots(color: p.faint).padding(.horizontal, 14).padding(.vertical, 13)
+                                .background(p.card, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(p.line))
+                            Spacer()
+                        }
+                        .padding(.top, 8).transition(.opacity.combined(with: .move(edge: .bottom)))
+                    }
+                    Color.clear.frame(height: 1).id("bottom").onAppear { chat.seen() }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 10)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
+            .onChange(of: snap.messages.last?.id) { _ in withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("bottom", anchor: .bottom) } }
+            .onChange(of: flash) { id in if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } } }
+        }
+    }
+
+    @ViewBuilder private func row(_ m: ChatMessage, prev: ChatMessage?, _ p: ChatPalette) -> some View {
+        let cal = Calendar.current
+        if prev == nil || !cal.isDate(prev!.date, inSameDayAs: m.date) {
+            ChatChip(text: m.date.formatted(date: .abbreviated, time: .omitted), palette: p)
+        }
+        if m.isSystem {
+            ChatChip(text: ChatWords.system(m), palette: p, warn: m.meta?.event == "screenshot" || m.meta?.event == "recording_started")
+        } else {
+            let first = prev == nil || prev!.author != m.author || prev!.isSystem || m.date.timeIntervalSince(prev!.date) > 180
+            ChatBubbleView(message: m, first: first, snapshot: snap, chat: chat, palette: p, highlight: flash == m.id, onReply: { r in
+                withAnimation(.easeOut(duration: 0.2)) { replyTo = r }
+            }, onJump: { id in
+                flash = id
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { if flash == id { flash = nil } }
+            })
+            .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
+        }
+    }
+
+    @ViewBuilder private func footer(_ p: ChatPalette) -> some View {
+        if snap.status == "paused" || snap.status == "off" {
+            Text("Chat is unavailable right now. Please try again later.").foregroundStyle(p.muted).multilineTextAlignment(.center).padding(18)
+        } else if let c = snap.conversation, c.ended {
+            VStack(spacing: 10) {
+                Label("This chat has ended.", systemImage: "lock.fill").font(.system(size: 14)).foregroundStyle(p.muted)
+                Button { withAnimation { chat.startNewChat() } } label: {
+                    Text("Start a new chat").font(.system(size: 15, weight: .semibold)).padding(.horizontal, 22).padding(.vertical, 12)
+                        .foregroundStyle(p.bg).background(p.ink, in: Capsule())
+                }
+            }
+            .padding(14)
+        } else {
+            ChatComposerView(chat: chat, palette: p, replyTo: $replyTo)
+        }
+    }
+
+    private func appear() {
+        chat.show()
+        let center = NotificationCenter.default
+        let chat = self.chat
+        observers = [
+            center.addObserver(forName: UIApplication.userDidTakeScreenshotNotification, object: nil, queue: .main) { _ in
+                Task { @MainActor in await chat.captured("screenshot") }
+            },
+            center.addObserver(forName: UIScreen.capturedDidChangeNotification, object: nil, queue: .main) { note in
+                let on = (note.object as? UIScreen)?.isCaptured ?? false
+                Task { @MainActor in await chat.captured(on ? "recording_started" : "recording_stopped") }
+            },
+        ]
+    }
+
+    private func disappear() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        chat.hide()
+    }
+}
+
+/// When the company turns on "Block screenshots in chat", the chat is drawn inside a secure text field's layer, which
+/// iOS leaves blank in screenshots and recordings. If iOS ever changes that layer, the chat simply shows as normal.
+@available(iOS 16.0, *)
+struct SecureContainer<Content: View>: UIViewRepresentable {
+    @ViewBuilder let content: () -> Content
+
+    final class Coordinator {
+        var host: UIHostingController<Content>?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    private static func pin(_ v: UIView, to o: UIView) {
+        v.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            v.leadingAnchor.constraint(equalTo: o.leadingAnchor), v.trailingAnchor.constraint(equalTo: o.trailingAnchor),
+            v.topAnchor.constraint(equalTo: o.topAnchor), v.bottomAnchor.constraint(equalTo: o.bottomAnchor),
+        ])
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let box = UIView()
+        let field = UITextField()
+        field.isSecureTextEntry = true
+        box.addSubview(field)
+        Self.pin(field, to: box)
+        let host = UIHostingController(rootView: content())
+        host.view.backgroundColor = .clear
+        context.coordinator.host = host
+        let canvas = field.subviews.first ?? box
+        canvas.isUserInteractionEnabled = true
+        canvas.addSubview(host.view)
+        Self.pin(host.view, to: box)
+        return box
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        context.coordinator.host?.rootView = content()
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+}
+#endif

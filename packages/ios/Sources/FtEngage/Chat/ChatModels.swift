@@ -1,0 +1,162 @@
+import Foundation
+
+/// A picture, voice note or PDF in a chat. `key` is empty while it is still uploading.
+public struct ChatAttachment: Codable, Sendable, Equatable {
+    public var key: String
+    public var mime: String
+    public var size: Int?
+    public var w: Int?
+    public var h: Int?
+    public var durationMs: Int?
+    public var waveform: [Int]?
+    public var thumb: String?
+    public var name: String?
+
+    public init(key: String = "", mime: String, size: Int? = nil, w: Int? = nil, h: Int? = nil, durationMs: Int? = nil, waveform: [Int]? = nil, thumb: String? = nil, name: String? = nil) {
+        self.key = key; self.mime = mime; self.size = size; self.w = w; self.h = h
+        self.durationMs = durationMs; self.waveform = waveform; self.thumb = thumb; self.name = name
+    }
+}
+
+/// What a system line is about, so each side words it for itself.
+public struct ChatMeta: Codable, Sendable, Equatable {
+    public var event: String
+    public var by: String?
+    public var name: String?
+    public var rating: Int?
+}
+
+public struct ChatMessage: Codable, Sendable, Identifiable, Equatable {
+    public var id: String
+    public var seq: Int
+    public var kind: String
+    public var author: String
+    public var authorName: String?
+    public var body: String
+    public var replyTo: String?
+    public var attachment: ChatAttachment?
+    public var masked: Bool?
+    public var deleted: Bool?
+    public var meta: ChatMeta?
+    public var clientId: String?
+    public var at: String
+    /// Not on the server yet: queued while offline, or uploading.
+    public var pending: Bool?
+    public var failed: Bool?
+
+    public init(id: String, seq: Int = 0, kind: String, author: String, authorName: String? = nil, body: String, replyTo: String? = nil, attachment: ChatAttachment? = nil, masked: Bool? = nil, deleted: Bool? = nil, meta: ChatMeta? = nil, clientId: String? = nil, at: String, pending: Bool? = nil, failed: Bool? = nil) {
+        self.id = id; self.seq = seq; self.kind = kind; self.author = author; self.authorName = authorName; self.body = body
+        self.replyTo = replyTo; self.attachment = attachment; self.masked = masked; self.deleted = deleted; self.meta = meta
+        self.clientId = clientId; self.at = at; self.pending = pending; self.failed = failed
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        seq = try c.decodeIfPresent(Int.self, forKey: .seq) ?? 0
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "text"
+        author = try c.decodeIfPresent(String.self, forKey: .author) ?? "agent"
+        authorName = try c.decodeIfPresent(String.self, forKey: .authorName)
+        body = try c.decodeIfPresent(String.self, forKey: .body) ?? ""
+        replyTo = try c.decodeIfPresent(String.self, forKey: .replyTo)
+        attachment = try c.decodeIfPresent(ChatAttachment.self, forKey: .attachment)
+        masked = try c.decodeIfPresent(Bool.self, forKey: .masked)
+        deleted = try c.decodeIfPresent(Bool.self, forKey: .deleted)
+        meta = try c.decodeIfPresent(ChatMeta.self, forKey: .meta)
+        clientId = try c.decodeIfPresent(String.self, forKey: .clientId)
+        at = try c.decodeIfPresent(String.self, forKey: .at) ?? ChatMessage.iso.string(from: Date())
+        pending = try c.decodeIfPresent(Bool.self, forKey: .pending)
+        failed = try c.decodeIfPresent(Bool.self, forKey: .failed)
+    }
+
+    public var mine: Bool { author == "customer" }
+    public var isSystem: Bool { kind == "system" || kind == "rating" }
+    public var date: Date { ChatMessage.iso.date(from: at) ?? ChatMessage.isoShort.date(from: at) ?? Date() }
+
+    nonisolated(unsafe) static let iso: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
+    nonisolated(unsafe) static let isoShort = ISO8601DateFormatter()
+}
+
+public struct ChatCall: Codable, Sendable, Equatable {
+    public var id: String
+    public var status: String
+    public var startedBy: String
+}
+
+public struct ChatConversation: Codable, Sendable, Equatable {
+    public var id: String
+    /// bot, queued, agent or ended. An ended chat is locked.
+    public var state: String
+    public var agentName: String?
+    public var lastSeq: Int
+    public var customerReadSeq: Int
+    public var agentReadSeq: Int
+    public var customerDeliveredSeq: Int
+    public var endedBy: String?
+    public var rating: Int?
+    public var call: ChatCall?
+
+    public var ended: Bool { state == "ended" }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        state = try c.decodeIfPresent(String.self, forKey: .state) ?? "bot"
+        agentName = try c.decodeIfPresent(String.self, forKey: .agentName)
+        lastSeq = try c.decodeIfPresent(Int.self, forKey: .lastSeq) ?? 0
+        customerReadSeq = try c.decodeIfPresent(Int.self, forKey: .customerReadSeq) ?? 0
+        agentReadSeq = try c.decodeIfPresent(Int.self, forKey: .agentReadSeq) ?? 0
+        customerDeliveredSeq = try c.decodeIfPresent(Int.self, forKey: .customerDeliveredSeq) ?? 0
+        endedBy = try c.decodeIfPresent(String.self, forKey: .endedBy)
+        rating = try c.decodeIfPresent(Int.self, forKey: .rating)
+        call = try c.decodeIfPresent(ChatCall.self, forKey: .call)
+    }
+}
+
+public struct ChatTheme: Codable, Sendable, Equatable {
+    public var accent: String?
+    public var teamName: String?
+    public var avatarUrl: String?
+    public var greeting: String
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        accent = try c.decodeIfPresent(String.self, forKey: .accent)
+        teamName = try c.decodeIfPresent(String.self, forKey: .teamName)
+        avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl)
+        greeting = try c.decodeIfPresent(String.self, forKey: .greeting) ?? "Hi! How can we help?"
+    }
+
+    public init(accent: String? = nil, teamName: String? = nil, avatarUrl: String? = nil, greeting: String = "Hi! How can we help?") {
+        self.accent = accent; self.teamName = teamName; self.avatarUrl = avatarUrl; self.greeting = greeting
+    }
+}
+
+/// Everything a chat screen draws. `status`: loading, ready, paused (trial over, unpaid), off, or offline.
+public struct ChatSnapshot: Sendable, Equatable {
+    public var status = "loading"
+    public var theme = ChatTheme()
+    public var dataSaver = false
+    public var blockScreenshots = false
+    public var conversation: ChatConversation?
+    public var messages: [ChatMessage] = []
+    public var earlier: [ChatConversation] = []
+    public var agentTyping: String?
+    public var hasOlder = false
+    public var error: String?
+
+    public init() {}
+
+    public func message(_ id: String?) -> ChatMessage? { id.flatMap { id in messages.first { $0.id == id } } }
+}
+
+/// Merges by id, swapping a pending copy for the stored one with the same clientId; stored first, by seq.
+public func mergeChatMessages(_ a: [ChatMessage], _ b: [ChatMessage]) -> [ChatMessage] {
+    var stored: [String: ChatMessage] = [:]
+    var pending: [String: ChatMessage] = [:]
+    for m in a + b {
+        if m.pending == true { if let c = m.clientId { pending[c] = m } } else { stored[m.id] = m }
+    }
+    for m in stored.values { if let c = m.clientId { pending[c] = nil } }
+    return stored.values.sorted { $0.seq < $1.seq } + pending.values.sorted { $0.at < $1.at }
+}

@@ -1,22 +1,26 @@
 import Foundation
 
 /// A minimal GraphQL-over-WebSocket (graphql-ws) client for one device: subscriptions and mutations on one socket,
-/// connected with the public key and install id, closed when the last operation ends.
+/// connected with the public key and install id (or a chat session token), closed when the last operation ends.
 public final class LiveLink: @unchecked Sendable {
     private let url: URL
-    private let publicKey: String
-    private let installId: String
+    private let payload: () -> [String: Any]
     private var task: URLSessionWebSocketTask?
     private var ready = false
     private var queued: [String] = []
     private var next = 0
-    private var handlers: [String: (data: ([String: Any]) -> Void, once: Bool)] = [:]
+    private var handlers: [String: (data: ([String: Any]) -> Void, once: Bool, end: (() -> Void)?)] = [:]
     private let lock = NSLock()
 
     public init(url: URL, publicKey: String, installId: String) {
         self.url = url
-        self.publicKey = publicKey
-        self.installId = installId
+        self.payload = { ["authorization": "Bearer \(publicKey)", "installId": installId] }
+    }
+
+    /// Signs in with whatever `payload` returns at connect time, such as a chat session token.
+    public init(url: URL, payload: @escaping () -> [String: Any]) {
+        self.url = url
+        self.payload = payload
     }
 
     private func raw(_ object: [String: Any]) {
@@ -38,14 +42,18 @@ public final class LiveLink: @unchecked Sendable {
         let t = URLSession.shared.webSocketTask(with: request)
         task = t
         t.resume()
-        raw(["type": "connection_init", "payload": ["authorization": "Bearer \(publicKey)", "installId": installId]])
+        raw(["type": "connection_init", "payload": payload()])
         receive()
     }
 
     private func receive() {
         task?.receive { [weak self] result in
-            guard let self, case .success(.string(let text)) = result,
-                  let m = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return }
+            guard let self else { return }
+            guard case .success(.string(let text)) = result,
+                  let m = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
+                if case .failure = result { self.dropped() }
+                return
+            }
             switch m["type"] as? String {
             case "connection_ack":
                 self.lock.lock()
@@ -69,6 +77,17 @@ public final class LiveLink: @unchecked Sendable {
         }
     }
 
+    private func dropped() {
+        lock.lock()
+        let ends = handlers.values.compactMap(\.end)
+        handlers = [:]
+        ready = false
+        queued = []
+        lock.unlock()
+        task = nil
+        ends.forEach { $0() }
+    }
+
     private func done(_ id: String) {
         lock.lock()
         handlers[id] = nil
@@ -81,20 +100,20 @@ public final class LiveLink: @unchecked Sendable {
         }
     }
 
-    private func start(_ query: String, _ variables: [String: Any], once: Bool, _ onData: @escaping ([String: Any]) -> Void) -> String {
+    private func start(_ query: String, _ variables: [String: Any], once: Bool, end: (() -> Void)? = nil, _ onData: @escaping ([String: Any]) -> Void) -> String {
         lock.lock()
         next += 1
         let id = String(next)
-        handlers[id] = (onData, once)
+        handlers[id] = (onData, once, end)
         lock.unlock()
         open()
         raw(["id": id, "type": "subscribe", "payload": ["query": query, "variables": variables]])
         return id
     }
 
-    /// Runs a subscription; call the returned closure to stop it.
-    public func subscribe(_ query: String, _ variables: [String: Any], _ onData: @escaping ([String: Any]) -> Void) -> () -> Void {
-        let id = start(query, variables, once: false, onData)
+    /// Runs a subscription; call the returned closure to stop it. `onEnd` runs if the socket drops.
+    public func subscribe(_ query: String, _ variables: [String: Any], onEnd: (() -> Void)? = nil, _ onData: @escaping ([String: Any]) -> Void) -> () -> Void {
+        let id = start(query, variables, once: false, end: onEnd, onData)
         return { [weak self] in
             self?.raw(["id": id, "type": "complete"])
             self?.done(id)
