@@ -33,14 +33,31 @@ public func pushTarget(_ payload: [AnyHashable: Any], button: String? = nil) -> 
 }
 
 #if canImport(UserNotifications) && os(iOS)
+@MainActor
+private var chatOpener: ((String) -> Void)?
+
 public extension FtEngagePush {
+    /// Called with the chat's id when the person taps a support chat reply, so the app can show its chat screen, for
+    /// example by presenting `EngageChatView(chat: chat)`. Set it once at launch.
+    @MainActor static var onChatOpened: ((String) -> Void)? {
+        get { chatOpener }
+        set { chatOpener = newValue }
+    }
+
     /// Reports a tap from `userNotificationCenter(_:didReceive:)`, including the button tapped, and returns where to
-    /// go: the button's link or the campaign's deep link. Buttons need the `FtEngageNotifications` extension.
+    /// go: the button's link or the campaign's deep link. Buttons need the `FtEngageNotifications` extension. A support
+    /// chat reply goes to `onChatOpened` instead and returns nil.
     @discardableResult
     static func opened(_ engage: FtEngage, response: UNNotificationResponse) async -> String? {
         let action = response.actionIdentifier
         let button = action == UNNotificationDefaultActionIdentifier || action == UNNotificationDismissActionIdentifier ? nil : action
-        return await engage.pushOpened(response.notification.request.content.userInfo, button: button)
+        let payload = response.notification.request.content.userInfo
+        let link = await engage.pushOpened(payload, button: button)
+        if let chat = chatPushConversation(payload) {
+            await MainActor.run { chatOpener?(chat) }
+            return nil
+        }
+        return link
     }
 }
 #endif

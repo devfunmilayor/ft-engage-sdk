@@ -238,3 +238,41 @@ test('screen sharing in the engine: an ask, agreeing, a frame, a point and stopp
   assert.deepEqual(calls, ['/v1/chat/screen accept', '/v1/chat/screen/frame data:image/png;base64,AA==', '/v1/chat/screen stop']);
   chat.dispose();
 });
+
+test('the notification switch is sent with the session and remembered; the AI types as "AI assistant"', async () => {
+  const bodies: any[] = [];
+  const s = server();
+  const fetch = async (url: string, init: any = {}) => {
+    if (url.endsWith('/v1/chat/session')) bodies.push(JSON.parse(init.body));
+    return s.fetch(url, init);
+  };
+  const storage = new MemoryStorage();
+  const chat = await FtEngageChat.start({ chatKey: 'ck_test_x', endpoint: 'https://api.test', storage, fetch: fetch as any });
+  await tick(5);
+  assert.equal(chat.snapshot.notify, true);
+  assert.equal(bodies.at(-1).notify, true);
+  await chat.setNotifications(false);
+  assert.equal(chat.snapshot.notify, false);
+  assert.equal(bodies.at(-1).notify, false);
+  chat.send('Hello');
+  await tick(5);
+  chat.debugLiveEvent({ type: 'typing', side: 'agent', name: null, on: true });
+  assert.equal(chat.snapshot.agentTyping, 'AI assistant');
+  chat.debugLiveEvent({ type: 'message', message: { id: 'm9', seq: 9, kind: 'text', author: 'bot', authorName: null, body: 'Hi', replyTo: null, attachment: null, masked: false, deleted: false, meta: null, clientId: null, at: new Date().toISOString() } });
+  assert.equal(chat.snapshot.agentTyping, null, 'the answer clears it');
+  chat.dispose();
+  const again = await FtEngageChat.start({ chatKey: 'ck_test_x', endpoint: 'https://api.test', storage, fetch: fetch as any });
+  assert.equal(again.snapshot.notify, false, 'remembered on the device');
+  again.dispose();
+});
+
+test('the widget styles take every colour from the server palette, and ignore a malformed one', async () => {
+  const { css } = await import('../src/chat_widget/styles.ts');
+  const mode = (header: string) => ({ background: '#F5F6F8', header, onHeader: '#FFFFFF', accent: header, onAccent: '#FFFFFF', mine: '#F8E4EC', onMine: '#0A0B0E', theirs: '#FFFFFF', onTheirs: '#0A0B0E', muted: '#5A606B', tick: '#A1265A', link: '#A1265A' });
+  const out = css({ accent: '#C02E6B', colors: { light: mode('#C02E6B'), dark: mode('#5A1532') } });
+  assert.match(out, /--header: #C02E6B; --on-header: #FFFFFF;/);
+  assert.match(out, /prefers-color-scheme: dark\) \{ :host \{[^}]*--header: #5A1532/);
+  const bad = css({ accent: '#C02E6B', colors: { light: { ...mode('#C02E6B'), header: 'red;}*{x:y' }, dark: mode('#5A1532') } as any });
+  assert.ok(!bad.includes('red;}'), 'nothing unsafe reaches the stylesheet');
+  assert.match(css({ accent: null }), /--accent: #0e7c66/);
+});

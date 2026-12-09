@@ -25,14 +25,15 @@ public struct EngageChatView: View {
     }
 
     private var snap: ChatSnapshot { chat.snapshot }
-    private var palette: ChatPalette { ChatPalette(hex: snap.theme.accent, dark: scheme == .dark) }
+    private var palette: ChatPalette { ChatPalette(theme: snap.theme, dark: scheme == .dark) }
 
     private var status: String {
         if let t = snap.agentTyping { return "\(t) is typing…" }
         switch snap.conversation?.state {
-        case "agent": return "\(snap.conversation?.agentName ?? "The team") is here"
+        case "agent": return "Online"
         case "queued": return "Connecting you to a person"
         case "ended": return "Chat ended"
+        case "bot": return "AI assistant"
         default: return "We usually reply in a few minutes"
         }
     }
@@ -78,37 +79,55 @@ public struct EngageChatView: View {
         HStack(spacing: 10) {
             Button { dismiss() } label: { Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)) }
                 .accessibilityLabel("Back")
-            let name = snap.theme.teamName ?? "Support"
-            ZStack {
-                Circle().fill(.white.opacity(0.22))
-                if let a = snap.theme.avatarUrl, let url = URL(string: a) {
-                    AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Text(String(name.prefix(1))) }.clipShape(Circle())
-                } else {
-                    Text(String(name.prefix(1))).font(.system(size: 16, weight: .bold))
+            let team = snap.theme.teamName ?? "Support"
+            let withRep = snap.conversation?.state == "agent"
+            let name = withRep ? (snap.conversation?.agentName ?? team) : team
+            let photo = withRep ? (snap.conversation?.agentAvatarUrl ?? snap.theme.avatarUrl) : snap.theme.avatarUrl
+            ZStack(alignment: .bottomTrailing) {
+                ZStack {
+                    Circle().fill(p.onHeader.opacity(0.18))
+                    if let a = photo, let url = URL(string: a) {
+                        AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Text(String(name.prefix(1))) }.clipShape(Circle())
+                    } else {
+                        Text(String(name.prefix(1))).font(.system(size: 16, weight: .bold))
+                    }
+                }
+                .frame(width: 36, height: 36)
+                if withRep {
+                    Circle().fill(Color(red: 0.13, green: 0.77, blue: 0.37)).frame(width: 11, height: 11)
+                        .overlay(Circle().stroke(p.header, lineWidth: 2)).accessibilityLabel("Online")
                 }
             }
-            .frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 1) {
-                Text(name).font(.system(size: 16, weight: .bold))
-                Text(status).font(.system(size: 12.5)).opacity(0.8).id(status).transition(.opacity)
+                Text(name).font(.system(size: 16, weight: .bold)).lineLimit(1)
+                HStack(spacing: 4) {
+                    if snap.conversation?.state == "bot", snap.agentTyping == nil {
+                        Image(systemName: "sparkles").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
+                    }
+                    Text(status).font(.system(size: 12.5)).lineLimit(1)
+                }
+                .opacity(0.85).id(status).transition(.opacity)
             }
             .animation(.easeOut(duration: 0.2), value: status)
             Spacer()
-            if let c = snap.conversation, !c.ended {
-                if c.state != "agent" {
-                    Button { Task { await chat.talkToPerson() } } label: { Image(systemName: "person.wave.2") }
-                        .accessibilityLabel("Talk to a person")
-                }
-                Menu {
-                    Button(role: .destructive) { Task { await chat.end() } } label: { Label("End chat", systemImage: "xmark.circle") }
-                } label: { Image(systemName: "ellipsis.circle") }
-                    .accessibilityLabel("More")
+            if let c = snap.conversation, !c.ended, c.state != "agent" {
+                Button { Task { await chat.talkToPerson() } } label: { Image(systemName: "person.wave.2") }
+                    .accessibilityLabel("Talk to a person")
             }
+            Menu {
+                Toggle(isOn: Binding(get: { snap.notify }, set: { on in Task { await chat.setNotifications(on) } })) {
+                    Label("Chat notifications", systemImage: "bell")
+                }
+                if let c = snap.conversation, !c.ended {
+                    Button(role: .destructive) { Task { await chat.end() } } label: { Label("End chat", systemImage: "xmark.circle") }
+                }
+            } label: { Image(systemName: "ellipsis.circle") }
+                .accessibilityLabel("More")
         }
         .font(.system(size: 19))
-        .foregroundStyle(.white)
+        .foregroundStyle(p.onHeader)
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(p.accent.ignoresSafeArea(edges: .top))
+        .background(p.header.ignoresSafeArea(edges: .top))
     }
 
     @ViewBuilder private var banner: some View {
@@ -161,7 +180,8 @@ public struct EngageChatView: View {
             ChatChip(text: m.date.formatted(date: .abbreviated, time: .omitted), palette: p)
         }
         if m.isSystem {
-            ChatChip(text: ChatWords.system(m), palette: p, warn: m.meta?.event == "screenshot" || m.meta?.event == "recording_started")
+            ChatChip(text: ChatWords.system(m), palette: p, warn: m.meta?.event == "screenshot" || m.meta?.event == "recording_started",
+                     photo: m.meta?.event == "joined" ? m.meta?.avatarUrl : nil)
         } else {
             let first = prev == nil || prev!.author != m.author || prev!.isSystem || m.date.timeIntervalSince(prev!.date) > 180
             ChatBubbleView(message: m, first: first, snapshot: snap, chat: chat, palette: p, highlight: flash == m.id, onReply: { r in

@@ -200,7 +200,7 @@ object EngageScreenShare {
 }
 
 @Composable
-private fun palette(s: ChatSnapshot) = ChatPalette(s.theme.accent, isSystemInDarkTheme())
+private fun palette(s: ChatSnapshot) = ChatPalette(s.theme, isSystemInDarkTheme())
 
 @Composable
 private fun SharingBar(chat: FtEngageChat) {

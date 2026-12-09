@@ -109,9 +109,9 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
     ),
   );
 
-  ChatColors get _colors => ChatColors(
-    accent: ChatColors.parse(_snap.theme.accent),
-    dark: Theme.of(context).brightness == Brightness.dark,
+  ChatColors get _colors => ChatColors.of(
+    _snap.theme,
+    Theme.of(context).brightness == Brightness.dark,
   );
 
   void _jump(String id) {
@@ -143,11 +143,27 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
     final c = _snap.conversation;
     if (_snap.agentTyping != null) return '${_snap.agentTyping} is typing…';
     return switch (c?.state) {
-      'agent' => '${c?.agentName ?? 'The team'} is here',
+      'agent' => 'Online',
       'queued' => 'Connecting you to a person',
       'ended' => 'Chat ended',
+      'bot' => 'AI assistant',
       _ => 'We usually reply in a few minutes',
     };
+  }
+
+  String get _teamName => _snap.theme.teamName ?? 'Support';
+
+  /// In a chat with a person, the header is that person; otherwise it is the team.
+  String get _headerName {
+    final c = _snap.conversation;
+    return c?.state == 'agent' ? (c?.agentName ?? _teamName) : _teamName;
+  }
+
+  String? get _headerPhoto {
+    final c = _snap.conversation;
+    return c?.state == 'agent' && c?.agentAvatarUrl != null
+        ? c!.agentAvatarUrl
+        : _snap.theme.avatarUrl;
   }
 
   List<Widget> _items(ChatColors c) {
@@ -182,6 +198,9 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
               ? ChatChip(
                   text: systemText(m),
                   colors: c,
+                  avatarUrl: m.meta?.event == 'joined'
+                      ? m.meta?.avatarUrl
+                      : null,
                   warn:
                       m.meta?.event == 'screenshot' ||
                       m.meta?.event == 'recording_started',
@@ -242,22 +261,44 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
     final c = _colors;
     final conv = _snap.conversation;
     final items = _items(c).reversed.toList();
-    final name = _snap.theme.teamName ?? 'Support';
     return Scaffold(
       backgroundColor: c.bg,
       appBar: AppBar(
-        backgroundColor: c.accent,
-        foregroundColor: Colors.white,
+        backgroundColor: c.header,
+        foregroundColor: c.onHeader,
         titleSpacing: 0,
         title: Row(
           children: [
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: Colors.white24,
-              backgroundImage: _snap.theme.avatarUrl == null
-                  ? null
-                  : NetworkImage(_snap.theme.avatarUrl!),
-              child: _snap.theme.avatarUrl == null ? Text(name[0]) : null,
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                CircleAvatar(
+                  key: const Key('chat-header-avatar'),
+                  radius: 18,
+                  backgroundColor: c.onHeader.withValues(alpha: 0.18),
+                  foregroundImage: _headerPhoto == null
+                      ? null
+                      : NetworkImage(_headerPhoto!),
+                  child: Text(
+                    _headerName.isEmpty ? '?' : _headerName[0].toUpperCase(),
+                    style: TextStyle(color: c.onHeader),
+                  ),
+                ),
+                if (conv?.state == 'agent')
+                  Positioned(
+                    right: -1,
+                    bottom: -1,
+                    child: Container(
+                      width: 11,
+                      height: 11,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF22C55E),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.header, width: 2),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -265,7 +306,9 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    name,
+                    _headerName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -273,13 +316,32 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
                   ),
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
-                    child: Text(
-                      _status,
+                    child: Row(
                       key: ValueKey(_status),
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: Colors.white70,
-                      ),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (conv?.state == 'bot' && _snap.agentTyping == null)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: Icon(
+                              Icons.auto_awesome,
+                              key: const Key('chat-ai-badge'),
+                              size: 13,
+                              color: c.onHeader.withValues(alpha: 0.85),
+                            ),
+                          ),
+                        Flexible(
+                          child: Text(
+                            _status,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: c.onHeader.withValues(alpha: 0.8),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -294,13 +356,22 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
               onPressed: widget.chat.talkToPerson,
               icon: const Icon(Icons.support_agent_rounded),
             ),
-          if (conv != null && !conv.ended)
-            PopupMenuButton<String>(
-              onSelected: (_) => widget.chat.end(),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'end', child: Text('End chat')),
-              ],
-            ),
+          PopupMenuButton<String>(
+            key: const Key('chat-menu'),
+            onSelected: (v) => v == 'end'
+                ? widget.chat.end()
+                : widget.chat.setNotifications(!_snap.notify),
+            itemBuilder: (_) => [
+              CheckedPopupMenuItem(
+                key: const Key('chat-notifications'),
+                value: 'notify',
+                checked: _snap.notify,
+                child: const Text('Chat notifications'),
+              ),
+              if (conv != null && !conv.ended)
+                const PopupMenuItem(value: 'end', child: Text('End chat')),
+            ],
+          ),
         ],
       ),
       body: Column(

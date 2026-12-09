@@ -52,13 +52,16 @@ internal class ChatApi(
     private val lock = Mutex()
     private var session: ChatSession? = null
 
+    /** The customer's chat notification switch, sent with each session. */
+    @Volatile var notify = true
+
     val token get() = session?.token ?: ""
 
     private fun body(text: String) = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
 
     suspend fun open(force: Boolean = false): ChatSession = lock.withLock {
         session?.takeIf { !force && it.expiresAt - now() > 5 * 60_000 }?.let { return it }
-        val payload = JSONObject().put("installId", installId)
+        val payload = JSONObject().put("installId", installId).put("notify", notify)
         user?.let { (id, hash, exp) -> payload.put("userId", id); hash?.let { payload.put("userHash", it) }; exp?.let { payload.put("userHashExpiresAt", it) } }
         val (status, text) = http.send("POST", "$base/v1/chat/session", mapOf("authorization" to "Bearer $chatKey", "content-type" to "application/json"), payload.toString())
         val b = body(text)

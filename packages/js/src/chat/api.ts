@@ -35,6 +35,8 @@ export class ChatApi {
   private readonly user: ChatUser | undefined;
   private readonly doFetch: Fetch;
   private readonly now: () => number;
+  /** The customer's chat notification switch, sent with each session. */
+  notify = true;
 
   constructor(endpoint: string, chatKey: string, installId: string, user: ChatUser | undefined, doFetch: Fetch, now: () => number = Date.now) {
     this.base = endpoint.replace(/\/+$/, '');
@@ -67,7 +69,7 @@ export class ChatApi {
         const res = await this.doFetch(`${this.base}/v1/chat/session`, {
           method: 'POST',
           headers: { authorization: `Bearer ${this.chatKey}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ installId: this.installId, ...(this.user ? { userId: this.user.id, userHash: this.user.hash, userHashExpiresAt: this.user.expiresAt } : {}) }),
+          body: JSON.stringify({ installId: this.installId, notify: this.notify, ...(this.user ? { userId: this.user.id, userHash: this.user.hash, userHashExpiresAt: this.user.expiresAt } : {}) }),
         });
         const body = await this.json(res);
         if (res.status === 402) throw new ChatPaused(String(body.state ?? 'paused'));

@@ -8,7 +8,8 @@
   "properties": {
     "id": { "type": "string", "minLength": 1 },
     "state": { "description": "An ended chat is locked for both sides.", "enum": ["bot", "queued", "agent", "ended"] },
-    "agentName": { "type": ["string", "null"] },
+    "agentName": { "description": "The rep's display name.", "type": ["string", "null"] },
+    "agentAvatarUrl": { "description": "The rep's photo, when they have one.", "type": ["string", "null"] },
     "lastSeq": { "type": "integer", "minimum": 0 },
     "customerReadSeq": { "type": "integer", "minimum": 0 },
     "agentReadSeq": { "type": "integer", "minimum": 0 },

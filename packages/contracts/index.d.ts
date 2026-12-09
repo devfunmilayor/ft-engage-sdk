@@ -106,6 +106,7 @@ export const validateIntegrity: (value: unknown) => ValidationResult;
 export const validateInboxAction: (value: unknown) => ValidationResult;
 /** POST /v1/chat/session body: open a chat session with the chat key. */
 export const validateChatSessionRequest: (value: unknown) => ValidationResult;
+export const validateChatRating: (value: unknown) => ValidationResult;
 /** The chat session the server returns: token, look, options and this device's chats. */
 export const validateChatSession: (value: unknown) => ValidationResult;
 /** POST /v1/chat/messages body: text, or a picture, voice note or PDF already uploaded. */

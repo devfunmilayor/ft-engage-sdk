@@ -51,24 +51,35 @@ class ChatAttachment {
 
 /// What a system line is about, so each side can word it for itself.
 class ChatMeta {
-  const ChatMeta({required this.event, this.by, this.name, this.rating});
+  const ChatMeta({
+    required this.event,
+    this.by,
+    this.name,
+    this.avatarUrl,
+    this.rating,
+  });
 
   factory ChatMeta.fromJson(Map<String, dynamic> j) => ChatMeta(
     event: j['event'] as String,
     by: j['by'] as String?,
     name: j['name'] as String?,
+    avatarUrl: j['avatarUrl'] as String?,
     rating: (j['rating'] as num?)?.toInt(),
   );
 
   final String event;
   final String? by;
   final String? name;
+
+  /// The rep's photo, on "joined" lines.
+  final String? avatarUrl;
   final int? rating;
 
   Map<String, Object?> toJson() => {
     'event': event,
     'by': ?by,
     'name': ?name,
+    'avatarUrl': ?avatarUrl,
     'rating': ?rating,
   };
 }
@@ -82,6 +93,7 @@ class ChatMessage {
     required this.body,
     required this.at,
     this.authorName,
+    this.authorAvatarUrl,
     this.replyTo,
     this.attachment,
     this.masked = false,
@@ -98,6 +110,7 @@ class ChatMessage {
     kind: j['kind'] as String? ?? 'text',
     author: j['author'] as String,
     authorName: j['authorName'] as String?,
+    authorAvatarUrl: j['authorAvatarUrl'] as String?,
     body: j['body'] as String? ?? '',
     replyTo: j['replyTo'] as String?,
     attachment: j['attachment'] is Map
@@ -119,6 +132,9 @@ class ChatMessage {
   final String kind;
   final String author;
   final String? authorName;
+
+  /// The rep's photo, when they have one.
+  final String? authorAvatarUrl;
   final String body;
   final String? replyTo;
   final ChatAttachment? attachment;
@@ -143,6 +159,7 @@ class ChatMessage {
     'kind': kind,
     'author': author,
     'authorName': authorName,
+    'authorAvatarUrl': authorAvatarUrl,
     'body': body,
     'replyTo': replyTo,
     'attachment': attachment?.toJson(),
@@ -159,6 +176,7 @@ class ChatConversation {
     required this.id,
     required this.state,
     this.agentName,
+    this.agentAvatarUrl,
     this.lastSeq = 0,
     this.customerReadSeq = 0,
     this.agentReadSeq = 0,
@@ -178,6 +196,7 @@ class ChatConversation {
       id: j['id'] as String,
       state: j['state'] as String? ?? 'bot',
       agentName: j['agentName'] as String?,
+      agentAvatarUrl: j['agentAvatarUrl'] as String?,
       lastSeq: _i(j['lastSeq']),
       customerReadSeq: _i(j['customerReadSeq']),
       agentReadSeq: _i(j['agentReadSeq']),
@@ -194,6 +213,9 @@ class ChatConversation {
   final String state;
   final String id;
   final String? agentName;
+
+  /// The rep's photo, when they have one.
+  final String? agentAvatarUrl;
   final int lastSeq;
   final int customerReadSeq;
   final int agentReadSeq;
@@ -215,6 +237,7 @@ class ChatConversation {
     id: id,
     state: state,
     agentName: agentName,
+    agentAvatarUrl: agentAvatarUrl,
     lastSeq: lastSeq ?? this.lastSeq,
     customerReadSeq: customerReadSeq ?? this.customerReadSeq,
     agentReadSeq: agentReadSeq ?? this.agentReadSeq,
@@ -230,6 +253,7 @@ class ChatConversation {
     'id': id,
     'state': state,
     'agentName': agentName,
+    'agentAvatarUrl': agentAvatarUrl,
     'lastSeq': lastSeq,
     'customerReadSeq': customerReadSeq,
     'agentReadSeq': agentReadSeq,
@@ -239,31 +263,138 @@ class ChatConversation {
   };
 }
 
+/// Every colour a chat screen draws in one mode, from the server, already checked for readable contrast.
+class ChatPalette {
+  const ChatPalette({
+    required this.background,
+    required this.header,
+    required this.onHeader,
+    required this.accent,
+    required this.onAccent,
+    required this.mine,
+    required this.onMine,
+    required this.theirs,
+    required this.onTheirs,
+    required this.muted,
+    required this.tick,
+    required this.link,
+  });
+
+  static const keys = [
+    'background',
+    'header',
+    'onHeader',
+    'accent',
+    'onAccent',
+    'mine',
+    'onMine',
+    'theirs',
+    'onTheirs',
+    'muted',
+    'tick',
+    'link',
+  ];
+
+  /// Null unless every colour is present and well formed, so a screen falls back to its own palette.
+  static ChatPalette? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final v = <String, String>{};
+    for (final k in keys) {
+      final c = raw[k];
+      if (c is! String || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(c)) {
+        return null;
+      }
+      v[k] = c;
+    }
+    return ChatPalette(
+      background: v['background']!,
+      header: v['header']!,
+      onHeader: v['onHeader']!,
+      accent: v['accent']!,
+      onAccent: v['onAccent']!,
+      mine: v['mine']!,
+      onMine: v['onMine']!,
+      theirs: v['theirs']!,
+      onTheirs: v['onTheirs']!,
+      muted: v['muted']!,
+      tick: v['tick']!,
+      link: v['link']!,
+    );
+  }
+
+  final String background;
+  final String header;
+  final String onHeader;
+  final String accent;
+  final String onAccent;
+  final String mine;
+  final String onMine;
+  final String theirs;
+  final String onTheirs;
+  final String muted;
+  final String tick;
+  final String link;
+
+  Map<String, String> toJson() => {
+    'background': background,
+    'header': header,
+    'onHeader': onHeader,
+    'accent': accent,
+    'onAccent': onAccent,
+    'mine': mine,
+    'onMine': onMine,
+    'theirs': theirs,
+    'onTheirs': onTheirs,
+    'muted': muted,
+    'tick': tick,
+    'link': link,
+  };
+}
+
 class ChatTheme {
   const ChatTheme({
     this.accent,
     this.teamName,
     this.avatarUrl,
     this.greeting = 'Hi! How can we help?',
+    this.palette,
+    this.light,
+    this.dark,
   });
 
-  factory ChatTheme.fromJson(Map<String, dynamic> j) => ChatTheme(
-    accent: j['accent'] as String?,
-    teamName: j['teamName'] as String?,
-    avatarUrl: j['avatarUrl'] as String?,
-    greeting: j['greeting'] as String? ?? 'Hi! How can we help?',
-  );
+  factory ChatTheme.fromJson(Map<String, dynamic> j) {
+    final colors = j['colors'] is Map ? j['colors'] as Map : const {};
+    return ChatTheme(
+      accent: j['accent'] as String?,
+      teamName: j['teamName'] as String?,
+      avatarUrl: j['avatarUrl'] as String?,
+      greeting: j['greeting'] as String? ?? 'Hi! How can we help?',
+      palette: j['palette'] as String?,
+      light: ChatPalette.fromJson(colors['light']),
+      dark: ChatPalette.fromJson(colors['dark']),
+    );
+  }
 
   final String? accent;
   final String? teamName;
   final String? avatarUrl;
   final String greeting;
 
+  /// The preset palette chosen in the console, or null for one made from [accent].
+  final String? palette;
+
+  /// The server's colours for light and dark mode; null from older servers.
+  final ChatPalette? light;
+  final ChatPalette? dark;
+
   Map<String, Object?> toJson() => {
     'accent': accent,
     'teamName': teamName,
     'avatarUrl': avatarUrl,
     'greeting': greeting,
+    'palette': palette,
+    if (light != null && dark != null)
+      'colors': {'light': light!.toJson(), 'dark': dark!.toJson()},
   };
 }
 
@@ -284,6 +415,7 @@ class ChatSnapshot {
     this.screen,
     this.screenAskedBy,
     this.point,
+    this.notify = true,
   });
 
   final String status;
@@ -305,6 +437,9 @@ class ChatSnapshot {
 
   /// Where the team last pointed on the shared screen, as fractions of its width and height, and when.
   final ({double x, double y, DateTime at})? point;
+
+  /// The customer's chat notification switch: when off, replies do not push to this phone.
+  final bool notify;
 
   ChatMessage? byId(String? id) {
     if (id == null) return null;
@@ -328,6 +463,7 @@ class ChatSnapshot {
     String? Function()? screen,
     String? Function()? screenAskedBy,
     ({double x, double y, DateTime at})? Function()? point,
+    bool? notify,
   }) => ChatSnapshot(
     status: status ?? this.status,
     theme: theme ?? this.theme,
@@ -342,6 +478,7 @@ class ChatSnapshot {
     screen: screen == null ? this.screen : screen(),
     screenAskedBy: screenAskedBy == null ? this.screenAskedBy : screenAskedBy(),
     point: point == null ? this.point : point(),
+    notify: notify ?? this.notify,
   );
 }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.0 (unreleased)
+
+- The chat screen uses the colours from the console (Support → Settings → Chat), in light and dark mode, with readable text on any brand colour.
+- In a chat with a person, the header shows that rep's photo, name and "Online"; while the AI answers, an "AI assistant" badge. Rep messages show a small photo, and "joined" lines show the photo too.
+- "Chat notifications" switch in the chat menu.
+
 ## 0.25.0
 
 - Chat v2: `engage.chat(chatKey)` and `EngageChatScreen.open(context, chat)`, a ready-made chat screen with swipe to reply, photos (camera or gallery, shrunk on the phone), voice notes with a live meter and 1x/1.5x/2x playback, read ticks, typing, offline and back online banners, locked ended chats and an animated emoji rating.

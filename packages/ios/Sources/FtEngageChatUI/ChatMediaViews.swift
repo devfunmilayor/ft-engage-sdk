@@ -137,7 +137,7 @@ struct VoiceNoteView: View {
                 Task { await playback.toggle { await chat.mediaUrl(a?.key ?? "") } }
             } label: {
                 Image(systemName: playback.playing ? "pause.fill" : "play.fill")
-                    .font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                    .font(.system(size: 16, weight: .bold)).foregroundStyle(palette.onAccent)
                     .frame(width: 38, height: 38).background(palette.accent, in: Circle())
             }
             .disabled(a?.key.isEmpty ?? true)

@@ -1,0 +1,15 @@
+{
+  "id": "5b1c2d3e-0000-4000-8000-000000000001",
+  "state": "agent",
+  "agentName": "Ada",
+  "lastSeq": 4,
+  "customerReadSeq": 3,
+  "agentReadSeq": 2,
+  "customerDeliveredSeq": 4,
+  "endedBy": null,
+  "endedAt": null,
+  "rating": null,
+  "createdAt": "2026-12-08T10:00:00.000Z",
+  "call": null,
+  "agentAvatarUrl": "https://api.example.com/v1/chat/avatar/5b1c2d3e-0000-4000-8000-0000000000aa/5b1c2d3e-0000-4000-8000-0000000000bb?v=1a2b3c4d5e"
+}

@@ -86,6 +86,8 @@ startChatWidget({ chatKey: 'ck_live_…', endpoint: 'https://api.example.com', l
 
 A launcher and panel in a shadow root, with replies, photos, voice notes, read ticks, typing and offline sending kept in localStorage. To draw your own, `const chat = await engage.chat('ck_live_…')` and `chat.subscribe(render)`.
 
+**Colours, reps and notifications (0.26).** The widget takes every colour from the console's palette, in light and dark mode. In a chat with a person the header shows the rep's photo and name; while the AI answers, an "AI assistant" badge. The ⋮ menu has a "Chat notifications" switch (`chat.setNotifications(on)` in your own screen).
+
 ## Report issues
 
 ```ts

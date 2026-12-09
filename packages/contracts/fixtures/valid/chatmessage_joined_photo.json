@@ -1,0 +1,21 @@
+{
+  "id": "6c2d3e4f-0000-4000-8000-000000000004",
+  "seq": 4,
+  "kind": "system",
+  "author": "system",
+  "authorName": null,
+  "authorAvatarUrl": null,
+  "body": "Ada joined the chat",
+  "replyTo": null,
+  "attachment": null,
+  "masked": false,
+  "deleted": false,
+  "meta": {
+    "event": "joined",
+    "by": "agent",
+    "name": "Ada",
+    "avatarUrl": "https://api.example.com/v1/chat/avatar/5b1c2d3e-0000-4000-8000-0000000000aa/5b1c2d3e-0000-4000-8000-0000000000bb?v=1a2b3c4d5e"
+  },
+  "clientId": null,
+  "at": "2026-12-08T10:05:00.000Z"
+}

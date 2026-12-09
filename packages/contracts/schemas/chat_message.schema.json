@@ -10,7 +10,8 @@
     "seq": { "type": "integer", "minimum": 1 },
     "kind": { "enum": ["text", "image", "voice", "file", "system", "rating"] },
     "author": { "enum": ["customer", "agent", "bot", "system"] },
-    "authorName": { "description": "First name of the person from the team; never an internal id.", "type": ["string", "null"] },
+    "authorName": { "description": "The rep's display name (by default their first name); never an internal id.", "type": ["string", "null"] },
+    "authorAvatarUrl": { "description": "The rep's photo, when they have one.", "type": ["string", "null"] },
     "body": { "type": "string", "maxLength": 4000 },
     "replyTo": { "type": ["string", "null"] },
     "attachment": {
@@ -47,6 +48,7 @@
             "event": { "enum": ["joined", "ended", "reopened", "screenshot", "recording_started", "recording_stopped", "rated", "screen_share", "notice"] },
             "by": { "enum": ["customer", "agent", "auto"] },
             "name": { "type": ["string", "null"] },
+            "avatarUrl": { "type": ["string", "null"] },
             "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
             "seconds": { "type": "integer", "minimum": 0 }
           }

@@ -41,6 +41,12 @@ EngageChatView(chat: chat)
 
 Add `NSMicrophoneUsageDescription` for voice notes.
 
+**Colours, reps and notifications (0.26).** `EngageChatView` uses the console's palette in light and dark, shows the rep's photo and name in a chat with a person, an "AI assistant" badge while the AI answers, and a "Chat notifications" switch in its menu. To open the chat when someone taps a reply notification, set the opener once and keep calling `FtEngagePush.opened` from `userNotificationCenter(_:didReceive:)`:
+
+```swift
+FtEngagePush.onChatOpened = { _ in router.present(EngageChatView(chat: chat)) }
+```
+
 ## Report issues
 
 ```swift

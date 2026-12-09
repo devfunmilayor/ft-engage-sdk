@@ -25,7 +25,7 @@ String systemText(ChatMessage m) {
 
 String authorOf(ChatMessage m) => switch (m.author) {
   'customer' => 'You',
-  'bot' => 'Assistant',
+  'bot' => 'AI assistant',
   'agent' => m.authorName ?? 'Team',
   _ => '',
 };

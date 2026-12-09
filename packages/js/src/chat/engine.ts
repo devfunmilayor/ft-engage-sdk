@@ -65,7 +65,10 @@ export class FtEngageChat {
       await store.set('chat.install', installId);
     }
     const doFetch: Fetch = opts.fetch ?? ((url, init) => (globalThis as unknown as { fetch: Fetch }).fetch(url, init));
-    const chat = new FtEngageChat(new ChatApi(opts.endpoint, opts.chatKey, installId, opts.user, doFetch), store, opts);
+    const api = new ChatApi(opts.endpoint, opts.chatKey, installId, opts.user, doFetch);
+    api.notify = (await store.get('chat.notify')) !== '0';
+    const chat = new FtEngageChat(api, store, opts);
+    chat.snap = { ...chat.snap, notify: api.notify };
     await chat.loadCache();
     void chat.refresh();
     return chat;
@@ -167,7 +170,7 @@ export class FtEngageChat {
         break;
       case 'message': {
         const m = e.message as ChatMessage;
-        this.set({ messages: mergeMessages(this.snap.messages, [m]), agentTyping: m.author === 'agent' ? null : this.snap.agentTyping, conversation: c && m.seq > c.lastSeq ? { ...c, lastSeq: m.seq } : c });
+        this.set({ messages: mergeMessages(this.snap.messages, [m]), agentTyping: m.author === 'agent' || m.author === 'bot' ? null : this.snap.agentTyping, conversation: c && m.seq > c.lastSeq ? { ...c, lastSeq: m.seq } : c });
         if (this.visible) this.seen();
         break;
       }
@@ -176,16 +179,18 @@ export class FtEngageChat {
         break;
       case 'typing':
         if (this.typingTimer) clearTimeout(this.typingTimer);
-        this.set({ agentTyping: e.on ? String(e.name ?? this.snap.conversation?.agentName ?? 'The team') : null });
+        this.set({ agentTyping: e.on ? String(e.name ?? (!c || c.state === 'bot' ? 'AI assistant' : (c.agentName ?? 'The team'))) : null });
         if (e.on) this.typingTimer = setTimeout(() => this.set({ agentTyping: null }), 6000);
         break;
-      case 'conversation':
-        this.set({ conversation: e.conversation as ChatConversation });
+      case 'conversation': {
+        const next = e.conversation as ChatConversation;
+        this.set({ conversation: next, agentTyping: c && c.state !== next.state ? null : this.snap.agentTyping });
         if ((e.conversation as ChatConversation).state === 'ended') {
           this.set({ screen: null, point: null });
           this.hide();
         }
         break;
+      }
       case 'screen':
         this.onScreen(String(e.action ?? ''), String(e.data ?? ''));
         break;
@@ -312,6 +317,14 @@ export class FtEngageChat {
     if (!id) return null;
     const m = this.snap.messages.find((x) => !x.pending && (x.id === id || x.clientId === id));
     return m ? m.id : null;
+  }
+
+  /** The customer's "Chat notifications" switch, kept on this device. Off: replies do not push to this device. */
+  async setNotifications(on: boolean): Promise<void> {
+    await this.store.set('chat.notify', on ? '1' : '0');
+    this.api.notify = on;
+    this.set({ notify: on });
+    await this.api.open(true).catch(() => undefined);
   }
 
   /** Call as the person types; the team sees "typing", at most one signal every 3 seconds. */

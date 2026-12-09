@@ -103,7 +103,7 @@ class _ChatBubbleState extends State<ChatBubble>
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
-              color: c.accent,
+              color: c.link,
             ),
           ),
         if (quoted != null)
@@ -146,7 +146,11 @@ class _ChatBubbleState extends State<ChatBubble>
         if (!m.deleted && m.body.isNotEmpty)
           Text(
             m.body,
-            style: TextStyle(fontSize: 15.5, height: 1.35, color: c.ink),
+            style: TextStyle(
+              fontSize: 15.5,
+              height: 1.35,
+              color: mine ? c.onMine : c.ink,
+            ),
           ),
         Align(
           alignment: Alignment.bottomRight,
@@ -243,7 +247,22 @@ class _ChatBubbleState extends State<ChatBubble>
           mainAxisAlignment: mine
               ? MainAxisAlignment.end
               : MainAxisAlignment.start,
-          children: [Flexible(child: bubble)],
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!mine && (m.author == 'agent' || m.author == 'bot'))
+              Padding(
+                padding: EdgeInsets.only(top: widget.first ? 8 : 0, right: 6),
+                child: widget.first
+                    ? ChatAvatar(
+                        colors: c,
+                        url: m.authorAvatarUrl,
+                        name: m.authorName,
+                        ai: m.author == 'bot',
+                      )
+                    : const SizedBox(width: 24),
+              ),
+            Flexible(child: bubble),
+          ],
         ),
       ),
     );

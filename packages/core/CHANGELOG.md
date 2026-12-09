@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0 (unreleased)
+
+- Chat: `snapshot.theme.light`/`dark` (`ChatPalette`) carry the server's colours for each mode; null from older servers.
+- Rep identity: `conversation.agentAvatarUrl`, `message.authorAvatarUrl` and `meta.avatarUrl` on "joined" lines.
+- While the AI agent writes, `agentTyping` is "AI assistant"; it clears when the answer arrives or a person takes over.
+- `setNotifications(bool)` and `snapshot.notify`: the customer's chat notification switch, kept on the device and sent with each session.
+
 ## 0.25.0
 
 - Chat v2: `FtEngageChat.start(chatKey:)`, with its own chat key and an hour-long session. Offline-first (history cached, messages queued and sent once), live while the screen is shown (`show`/`hide`), photos and voice notes uploaded straight to storage, replies, read ticks, typing, end, rating, and capture reports. `snapshot` and `changes` give everything a screen draws.

@@ -14,6 +14,8 @@ class FakeChatServer implements ChatHttp {
   Map<String, Object?>? conversation;
   int sessions = 0;
   final screenCalls = <String>[];
+  final sessionBodies = <Map<String, dynamic>>[];
+  Map<String, Object?>? colors;
 
   Map<String, Object?> _conv() => conversation ??= {
     'id': 'c1',
@@ -39,6 +41,7 @@ class FakeChatServer implements ChatHttp {
     switch (url.path) {
       case '/v1/chat/session':
         sessions += 1;
+        sessionBodies.add(b);
         if (paused) {
           return (402, jsonEncode({'error': 'chat_paused', 'state': 'paused'}));
         }
@@ -54,6 +57,8 @@ class FakeChatServer implements ChatHttp {
               'teamName': 'Acme',
               'accent': '#0E7C66',
               'greeting': 'Hi!',
+              if (colors != null) 'palette': 'berry',
+              if (colors != null) 'colors': colors,
             },
             'options': {'dataSaver': false},
             'conversations': [if (conversation != null) conversation],
@@ -129,7 +134,135 @@ class FakeChatServer implements ChatHttp {
 
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
 
+Map<String, String> _mode(String header, String onHeader) => {
+  'background': '#F5F6F8',
+  'header': header,
+  'onHeader': onHeader,
+  'accent': header,
+  'onAccent': onHeader,
+  'mine': '#F8E4EC',
+  'onMine': '#0A0B0E',
+  'theirs': '#FFFFFF',
+  'onTheirs': '#0A0B0E',
+  'muted': '#5A606B',
+  'tick': '#A1265A',
+  'link': '#A1265A',
+};
+
 void main() {
+  test(
+    'the server palette is read and kept with the cache; the notification switch is sent and remembered',
+    () async {
+      final server = FakeChatServer()
+        ..colors = {
+          'light': _mode('#C02E6B', '#FFFFFF'),
+          'dark': _mode('#8E2350', '#FFFFFF'),
+        };
+      final store = MemoryStore();
+      final chat = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        store: store,
+        http: server,
+      );
+      await settle();
+      expect(chat.snapshot.theme.palette, 'berry');
+      expect(chat.snapshot.theme.light?.header, '#C02E6B');
+      expect(chat.snapshot.theme.dark?.header, '#8E2350');
+      expect(chat.snapshot.notify, isTrue);
+      expect(server.sessionBodies.last['notify'], isTrue);
+      await chat.setNotifications(false);
+      expect(chat.snapshot.notify, isFalse);
+      expect(server.sessionBodies.last['notify'], isFalse);
+      await chat.dispose();
+
+      server.offline = true;
+      final again = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        store: store,
+        http: server,
+      );
+      expect(
+        again.snapshot.notify,
+        isFalse,
+        reason: 'remembered on the device',
+      );
+      expect(
+        again.snapshot.theme.light?.onHeader,
+        '#FFFFFF',
+        reason: 'colours come back from the cache while offline',
+      );
+      await again.dispose();
+    },
+  );
+
+  test(
+    'older servers send no colours, and a half-formed palette is ignored',
+    () {
+      expect(ChatTheme.fromJson({'accent': '#0E7C66'}).light, isNull);
+      expect(
+        ChatTheme.fromJson({
+          'colors': {
+            'light': {'header': '#000000'},
+            'dark': _mode('#111111', '#FFFFFF'),
+          },
+        }).light,
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'the AI shows as typing in a chat it is answering; a rep shows by name',
+    () async {
+      final server = FakeChatServer();
+      final chat = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        store: MemoryStore(),
+        http: server,
+      );
+      chat.send('Hello');
+      await settle();
+      chat.debugLiveEvent({
+        'type': 'typing',
+        'side': 'agent',
+        'name': null,
+        'on': true,
+      });
+      expect(chat.snapshot.agentTyping, 'AI assistant');
+      chat.debugLiveEvent({
+        'type': 'message',
+        'message': {
+          'id': 'm9',
+          'seq': 9,
+          'kind': 'text',
+          'author': 'bot',
+          'authorName': null,
+          'body': 'We open at 8am.',
+          'at': DateTime.now().toIso8601String(),
+        },
+      });
+      expect(chat.snapshot.agentTyping, isNull, reason: 'the answer clears it');
+      chat.debugLiveEvent({
+        'type': 'message',
+        'message': {
+          'id': 'm10',
+          'seq': 10,
+          'kind': 'text',
+          'author': 'agent',
+          'authorName': 'Ada',
+          'authorAvatarUrl': 'https://api.test/v1/chat/avatar/p/u?v=1',
+          'body': 'Hi',
+          'at': DateTime.now().toIso8601String(),
+        },
+      });
+      expect(chat.snapshot.messages.last.authorAvatarUrl, contains('/avatar/'));
+      await chat.dispose();
+    },
+  );
+
   test(
     'offline: the message waits on the device and is sent once after a restart',
     () async {

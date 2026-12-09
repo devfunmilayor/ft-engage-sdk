@@ -60,6 +60,12 @@ val chat = FtEngageChat.start(context, "ck_live_…", "https://api.example.com")
 setContent { EngageChatScreen(chat, onBack = ::finish) }
 ```
 
+**Colours, reps and notifications (0.26).** `EngageChatScreen` uses the console's palette in light and dark, shows the rep's photo and name in a chat with a person, an "AI assistant" badge while the AI answers, and a "Chat notifications" switch in its menu. To open the chat when someone taps a reply notification, set the opener in `Application.onCreate` and keep calling `FtEngagePush.openedFrom(engage, intent)` from your activity:
+
+```kotlin
+FtEngagePush.onChatOpened = { _ -> startActivity(Intent(this, ChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+```
+
 ## Report issues
 
 ```kotlin

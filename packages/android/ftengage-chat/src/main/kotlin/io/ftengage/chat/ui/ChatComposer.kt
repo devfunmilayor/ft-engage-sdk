@@ -251,7 +251,7 @@ internal fun ChatComposer(chat: FtEngageChat, p: ChatPalette, replyTo: ChatMessa
                 modifier = Modifier.size(46.dp),
             ) {
                 AnimatedContent(send, transitionSpec = { scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn() togetherWith scaleOut() + fadeOut() }, label = "send") { s ->
-                    Icon(if (s) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.Mic, if (s) "Send" else "Record a voice note", tint = Color.White)
+                    Icon(if (s) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.Mic, if (s) "Send" else "Record a voice note", tint = p.onAccent)
                 }
             }
         }

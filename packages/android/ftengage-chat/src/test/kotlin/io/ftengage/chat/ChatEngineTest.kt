@@ -22,6 +22,8 @@ class FakeChatServer : ChatHttp {
     val messages = mutableListOf<JSONObject>()
     var puts = 0
     val screenCalls = mutableListOf<String>()
+    var colors: JSONObject? = null
+    val sessionBodies = mutableListOf<JSONObject>()
 
     override suspend fun send(method: String, url: String, headers: Map<String, String>, body: String?): Pair<Int, String> {
         if (!online) throw java.io.IOException("offline")
@@ -30,7 +32,8 @@ class FakeChatServer : ChatHttp {
         val path = url.substringAfter("https://api.test").substringBefore("?")
         return when ("$method $path") {
             "POST /v1/chat/session" -> 200 to JSONObject().put("token", "cs1.t").put("expiresAt", "2099-01-01T00:00:00.000Z").put("state", "trial")
-                .put("theme", JSONObject().put("teamName", "Acme Support")).put("options", JSONObject()).put("conversations", JSONArray(listOfNotNull(conversation))).toString()
+                .also { sessionBodies += b }
+                .put("theme", JSONObject().put("teamName", "Acme Support").apply { colors?.let { put("colors", it).put("palette", "berry") } }).put("options", JSONObject()).put("conversations", JSONArray(listOfNotNull(conversation))).toString()
             "POST /v1/chat/messages" -> {
                 if (b.optString("body") == "x".repeat(10)) return 400 to JSONObject().put("error", "too_long").toString()
                 messages.firstOrNull { it.optString("clientId") == b.optString("clientId") }?.let { dup ->
@@ -131,6 +134,46 @@ class ChatEngineTest {
     @Test fun aPausedTrialShowsPaused() = runTest {
         val chat = start(FakeChatServer().apply { paused = true })
         assertEquals("paused", chat.snapshot.value.status)
+        chat.dispose()
+    }
+
+    private fun mode(header: String) = JSONObject().put("background", "#F5F6F8").put("header", header).put("onHeader", "#FFFFFF").put("accent", header)
+        .put("onAccent", "#FFFFFF").put("mine", "#F8E4EC").put("onMine", "#0A0B0E").put("theirs", "#FFFFFF").put("onTheirs", "#0A0B0E")
+        .put("muted", "#5A606B").put("tick", "#A1265A").put("link", "#A1265A")
+
+    @Test fun theServerPaletteIsReadAndTheNotificationSwitchIsSentAndRemembered() = runTest {
+        val server = FakeChatServer().apply { colors = JSONObject().put("light", mode("#C02E6B")).put("dark", mode("#5A1532")) }
+        val store = MemoryStorage()
+        val chat = start(server, store)
+        assertEquals("berry", chat.snapshot.value.theme.palette)
+        assertEquals("#C02E6B", chat.snapshot.value.theme.light?.header)
+        assertEquals("#5A1532", chat.snapshot.value.theme.dark?.header)
+        assertEquals(true, server.sessionBodies.last().getBoolean("notify"))
+        chat.setNotifications(false)
+        runCurrent()
+        assertEquals(false, chat.snapshot.value.notify)
+        assertEquals(false, server.sessionBodies.last().getBoolean("notify"))
+        chat.dispose()
+        val again = start(server, store)
+        assertEquals(false, again.snapshot.value.notify)
+        again.dispose()
+        assertNull(ChatTheme.from(JSONObject().put("colors", JSONObject().put("light", JSONObject().put("header", "red")).put("dark", mode("#111111")))).light)
+    }
+
+    @Test fun theAITypesAsAIAssistantAndRepPhotosArrive() = runTest {
+        val chat = start(FakeChatServer())
+        chat.send("Hi")
+        runCurrent()
+        chat.onEvent(JSONObject().put("type", "typing").put("on", true).put("name", JSONObject.NULL))
+        assertEquals("AI assistant", chat.snapshot.value.agentTyping)
+        chat.onEvent(JSONObject().put("type", "message").put("message", JSONObject().put("id", "m2").put("seq", 2).put("kind", "text").put("author", "bot").put("body", "Hello").put("at", nowIso())))
+        assertNull(chat.snapshot.value.agentTyping)
+        chat.onEvent(JSONObject().put("type", "conversation").put("conversation", JSONObject().put("id", "c1").put("state", "agent").put("agentName", "Ada").put("agentAvatarUrl", "https://api.test/a").put("lastSeq", 2)))
+        assertEquals("https://api.test/a", chat.snapshot.value.conversation?.agentAvatarUrl)
+        chat.onEvent(JSONObject().put("type", "message").put("message", JSONObject().put("id", "m3").put("seq", 3).put("kind", "system").put("author", "system").put("body", "Ada joined").put("meta", JSONObject().put("event", "joined").put("name", "Ada").put("avatarUrl", "https://api.test/b")).put("at", nowIso())))
+        assertEquals("https://api.test/b", chat.snapshot.value.messages.last().meta?.avatarUrl)
+        assertEquals("0b5d2f6a-1c2d-4e3f-9a0b-1c2d3e4f5a6b", io.ftengage.chatPushConversation(mapOf("ftengage_type" to "chat", "conversationId" to "0b5d2f6a-1c2d-4e3f-9a0b-1c2d3e4f5a6b")))
+        assertNull(io.ftengage.chatPushConversation(mapOf("conversationId" to "0b5d2f6a-1c2d-4e3f-9a0b-1c2d3e4f5a6b")))
         chat.dispose()
     }
 

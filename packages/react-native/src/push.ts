@@ -17,13 +17,30 @@ export interface MessagingLike {
 const statusOf = (permission: number): 'granted' | 'denied' | 'unknown' =>
   permission === 1 || permission === 2 ? 'granted' : permission === 0 ? 'denied' : 'unknown';
 
+/** The support chat a notification is about, or null when it is not a chat reply. */
+export const chatOf = (data: Record<string, unknown> | undefined): string | null => {
+  const id = data?.conversationId;
+  return data?.ftengage_type === 'chat' && typeof id === 'string' && /^[0-9a-fA-F-]{36}$/.test(id) ? id : null;
+};
+
 /**
  * Connects React Native Firebase messaging to FT.Engage: reports permission and token (and every new
  * token), notifications received while the app is open, and the notification that opened the app.
- * `onLink` gets the campaign's deep link when a tapped notification has one. Returns a function that stops listening.
+ * `onLink` gets the campaign's deep link when a tapped notification has one; `onChat` gets the chat id when the person
+ * taps a support chat reply, so the app can open its chat screen. Returns a function that stops listening.
  */
-export const trackPush = async (engage: FtEngage, messaging: MessagingLike, options: { onLink?: (link: string) => void } = {}): Promise<() => void> => {
+export const trackPush = async (
+  engage: FtEngage,
+  messaging: MessagingLike,
+  options: { onLink?: (link: string) => void; onChat?: (conversationId: string) => void } = {},
+): Promise<() => void> => {
   const opened = (data: Record<string, unknown>) => {
+    const chat = chatOf(data);
+    if (chat) {
+      engage.pushOpened(data);
+      options.onChat?.(chat);
+      return;
+    }
     const link = engage.pushOpened(data);
     if (link && options.onLink) options.onLink(link);
   };

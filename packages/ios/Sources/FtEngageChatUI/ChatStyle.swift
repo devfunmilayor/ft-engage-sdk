@@ -10,22 +10,38 @@ let notoCodes = ["1f620", "1f615", "1f610", "1f642", "1f60d"]
 struct ChatPalette {
     let accent: Color
     let dark: Bool
+    let server: ChatColorSet?
 
     init(hex: String?, dark: Bool) {
+        self.init(theme: ChatTheme(accent: hex), dark: dark)
+    }
+
+    /// The server's palette for this mode when it sends one; otherwise made from the accent.
+    init(theme: ChatTheme, dark: Bool) {
         self.dark = dark
-        var rgb: UInt64 = 0x0E7C66
-        if let hex, hex.count == 7, hex.hasPrefix("#"), let v = UInt64(hex.dropFirst(), radix: 16) { rgb = v }
-        accent = Color(red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255)
+        server = dark ? theme.colors?.dark : theme.colors?.light
+        accent = Self.hex(server?.accent ?? theme.accent) ?? Self.c(0x0E7C66)
+    }
+
+    static func hex(_ s: String?) -> Color? {
+        guard let s, s.count == 7, s.hasPrefix("#"), let v = UInt64(s.dropFirst(), radix: 16) else { return nil }
+        return c(UInt32(v))
     }
 
     private static func c(_ v: UInt32) -> Color { Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255) }
-    var bg: Color { Self.c(dark ? 0x0E1014 : 0xF5F6F8) }
-    var card: Color { dark ? Self.c(0x16181D) : .white }
-    var ink: Color { Self.c(dark ? 0xF2F3F5 : 0x0A0B0E) }
-    var muted: Color { Self.c(dark ? 0xA7ADB8 : 0x5A606B) }
+    var bg: Color { Self.hex(server?.background) ?? Self.c(dark ? 0x0E1014 : 0xF5F6F8) }
+    var card: Color { Self.hex(server?.theirs) ?? (dark ? Self.c(0x16181D) : .white) }
+    var ink: Color { Self.hex(server?.onTheirs) ?? Self.c(dark ? 0xF2F3F5 : 0x0A0B0E) }
+    var muted: Color { Self.hex(server?.muted) ?? Self.c(dark ? 0xA7ADB8 : 0x5A606B) }
     var faint: Color { Self.c(dark ? 0x6B717C : 0x9AA0AA) }
     var line: Color { Self.c(dark ? 0x23262D : 0xE6E8EC) }
-    var mine: Color { accent.opacity(dark ? 0.28 : 0.14) }
+    var mine: Color { Self.hex(server?.mine) ?? accent.opacity(dark ? 0.28 : 0.14) }
+    var onMine: Color { Self.hex(server?.onMine) ?? ink }
+    var header: Color { Self.hex(server?.header) ?? accent }
+    var onHeader: Color { Self.hex(server?.onHeader) ?? .white }
+    var onAccent: Color { Self.hex(server?.onAccent) ?? .white }
+    var tick: Color { Self.hex(server?.tick) ?? accent }
+    var link: Color { Self.hex(server?.link) ?? accent }
 }
 
 @available(iOS 16.0, *)
@@ -49,7 +65,7 @@ enum ChatWords {
     static func author(_ m: ChatMessage) -> String {
         switch m.author {
         case "customer": return "You"
-        case "bot": return "Assistant"
+        case "bot": return "AI assistant"
         case "agent": return m.authorName ?? "Team"
         default: return ""
         }
@@ -93,7 +109,7 @@ struct Ticks: View {
             }
         }
         .font(.system(size: 10, weight: .bold))
-        .foregroundStyle(read ? palette.accent : palette.faint)
+        .foregroundStyle(read ? palette.tick : palette.faint)
         .frame(width: 16)
         .animation(.easeOut(duration: 0.22), value: read)
         .accessibilityLabel(pending ? (message.failed == true ? "Waiting for the network" : "Sending") : read ? "Read" : "Delivered")
@@ -123,9 +139,17 @@ struct ChatChip: View {
     let text: String
     let palette: ChatPalette
     var warn = false
+    /// The rep's photo, on "joined" lines.
+    var photo: String?
 
     var body: some View {
-        Text(text)
+        HStack(spacing: 6) {
+            if let photo, let url = URL(string: photo) {
+                AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { palette.line }
+                    .frame(width: 18, height: 18).clipShape(Circle())
+            }
+            Text(text)
+        }
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(warn ? Color(red: 0.42, green: 0.31, blue: 0) : palette.muted)
             .padding(.horizontal, 10).padding(.vertical, 5)
@@ -133,6 +157,32 @@ struct ChatChip: View {
             .overlay(Capsule().strokeBorder(palette.line))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
+    }
+}
+
+/// A rep's photo or initial, or a sparkle for the AI assistant, beside the first bubble of a group.
+@available(iOS 16.0, *)
+struct RepAvatar: View {
+    let message: ChatMessage
+    let palette: ChatPalette
+
+    var body: some View {
+        ZStack {
+            Circle().fill(palette.accent)
+            if message.author == "bot" {
+                Image(systemName: "sparkles").font(.system(size: 11, weight: .bold)).foregroundStyle(palette.onAccent)
+            } else if let a = message.authorAvatarUrl, let url = URL(string: a) {
+                AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { initial }.clipShape(Circle())
+            } else {
+                initial
+            }
+        }
+        .frame(width: 24, height: 24)
+        .accessibilityHidden(true)
+    }
+
+    private var initial: some View {
+        Text(String((message.authorName ?? "T").prefix(1)).uppercased()).font(.system(size: 11, weight: .bold)).foregroundStyle(palette.onAccent)
     }
 }
 

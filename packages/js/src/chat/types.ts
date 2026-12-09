@@ -16,6 +16,8 @@ export interface ChatMeta {
   event: 'joined' | 'ended' | 'reopened' | 'screenshot' | 'recording_started' | 'recording_stopped' | 'rated' | 'screen_share' | 'notice';
   by?: 'customer' | 'agent' | 'auto';
   name?: string | null;
+  /** The rep's photo, on "joined" lines. */
+  avatarUrl?: string | null;
   rating?: number;
   seconds?: number;
 }
@@ -27,6 +29,8 @@ export interface ChatMessage {
   author: 'customer' | 'bot' | 'agent' | 'system';
   /** First name of the person from the team who wrote it. */
   authorName: string | null;
+  /** The rep's photo, when they have one. */
+  authorAvatarUrl?: string | null;
   body: string;
   replyTo: string | null;
   attachment: ChatAttachment | null;
@@ -45,6 +49,8 @@ export interface ChatConversation {
   id: string;
   state: 'bot' | 'queued' | 'agent' | 'ended';
   agentName: string | null;
+  /** The rep's photo, when they have one. */
+  agentAvatarUrl?: string | null;
   lastSeq: number;
   customerReadSeq: number;
   agentReadSeq: number;
@@ -56,11 +62,31 @@ export interface ChatConversation {
   call: { id: string; status: string; startedBy: string } | null;
 }
 
+/** Every colour a chat screen draws in one mode, from the server, already checked for readable contrast. */
+export interface ChatPalette {
+  background: string;
+  header: string;
+  onHeader: string;
+  accent: string;
+  onAccent: string;
+  mine: string;
+  onMine: string;
+  theirs: string;
+  onTheirs: string;
+  muted: string;
+  tick: string;
+  link: string;
+}
+
 export interface ChatTheme {
   accent: string | null;
   teamName: string | null;
   avatarUrl: string | null;
   greeting: string;
+  /** The preset palette chosen in the console, or null for one made from the accent. */
+  palette?: string | null;
+  /** The server's colours for light and dark mode; missing from older servers. */
+  colors?: { light: ChatPalette; dark: ChatPalette } | null;
 }
 
 /**
@@ -85,6 +111,8 @@ export interface ChatSnapshot {
   screenAskedBy?: string | null;
   /** Where the team last pointed on the shared screen, as fractions of its width and height. */
   point?: { x: number; y: number; at: number } | null;
+  /** The customer's chat notification switch: when off, replies do not push to this device. */
+  notify?: boolean;
 }
 
 export interface ChatUser {

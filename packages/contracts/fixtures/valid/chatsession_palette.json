@@ -1,0 +1,64 @@
+{
+  "token": "cs1.eyJwIjoxfQ.abc123_-",
+  "expiresAt": "2026-12-08T11:00:00.000Z",
+  "state": "trial",
+  "trialEndsAt": "2027-01-07T10:00:00.000Z",
+  "theme": {
+    "accent": "#C02E6B",
+    "teamName": "Acme Support",
+    "avatarUrl": null,
+    "greeting": "Hi! How can we help?",
+    "palette": "berry",
+    "colors": {
+      "light": {
+        "background": "#F5F6F8",
+        "header": "#C02E6B",
+        "onHeader": "#FFFFFF",
+        "accent": "#C02E6B",
+        "onAccent": "#FFFFFF",
+        "mine": "#F8E4EC",
+        "onMine": "#0A0B0E",
+        "theirs": "#FFFFFF",
+        "onTheirs": "#0A0B0E",
+        "muted": "#5A606B",
+        "tick": "#A1265A",
+        "link": "#A1265A"
+      },
+      "dark": {
+        "background": "#F5F6F8",
+        "header": "#5A1532",
+        "onHeader": "#FFFFFF",
+        "accent": "#5A1532",
+        "onAccent": "#FFFFFF",
+        "mine": "#F8E4EC",
+        "onMine": "#0A0B0E",
+        "theirs": "#FFFFFF",
+        "onTheirs": "#0A0B0E",
+        "muted": "#5A606B",
+        "tick": "#A1265A",
+        "link": "#A1265A"
+      }
+    }
+  },
+  "options": {
+    "dataSaver": false,
+    "blockScreenshots": true
+  },
+  "conversations": [
+    {
+      "id": "5b1c2d3e-0000-4000-8000-000000000001",
+      "state": "agent",
+      "agentName": "Ada",
+      "lastSeq": 4,
+      "customerReadSeq": 3,
+      "agentReadSeq": 2,
+      "customerDeliveredSeq": 4,
+      "endedBy": null,
+      "endedAt": null,
+      "rating": null,
+      "createdAt": "2026-12-08T10:00:00.000Z",
+      "call": null,
+      "agentAvatarUrl": "https://api.example.com/v1/chat/avatar/5b1c2d3e-0000-4000-8000-0000000000aa/5b1c2d3e-0000-4000-8000-0000000000bb?v=1a2b3c4d5e"
+    }
+  ]
+}

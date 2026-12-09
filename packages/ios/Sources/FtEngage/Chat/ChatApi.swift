@@ -65,6 +65,8 @@ final class ChatApi {
     private let http: ChatHttp
     private var session: ChatSession?
     private var opening: Task<ChatSession, Error>?
+    /// The customer's chat notification switch, sent with each session.
+    var notify = true
 
     init(endpoint: URL, chatKey: String, installId: String, user: (id: String, hash: String?, expiresAt: Int?)?, http: ChatHttp) {
         var b = endpoint.absoluteString
@@ -86,7 +88,7 @@ final class ChatApi {
         if !force, let s = session, s.expires.timeIntervalSinceNow > 300 { return s }
         if let o = opening { return try await o.value }
         let task = Task { () throws -> ChatSession in
-            var body: [String: Any] = ["installId": installId]
+            var body: [String: Any] = ["installId": installId, "notify": notify]
             if let u = user {
                 body["userId"] = u.id
                 if let h = u.hash { body["userHash"] = h }

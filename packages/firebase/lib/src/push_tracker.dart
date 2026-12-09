@@ -48,15 +48,24 @@ class FirebasePushMessages implements PushMessages {
 /// uses to estimate uninstalls, are ignored. An open is reported once even
 /// if the platform announces it twice.
 class PushTracker {
-  PushTracker({required PushTrack track, PushMessages? messages, this.onLink})
-    : _track = track,
-      _messages = messages ?? FirebasePushMessages();
+  PushTracker({
+    required PushTrack track,
+    PushMessages? messages,
+    this.onLink,
+    this.onChat,
+  }) : _track = track,
+       _messages = messages ?? FirebasePushMessages();
 
   final PushTrack _track;
 
   /// Called with the campaign's deep link when the person taps a
   /// notification that has one, so the app can open that screen.
   final void Function(String link)? onLink;
+
+  /// Called with the chat's id when the person taps a support chat
+  /// notification (a reply while the chat screen was closed), so the app can
+  /// open its chat screen, for example `EngageChatScreen.open(context, chat)`.
+  final void Function(String conversationId)? onChat;
   final PushMessages _messages;
   final Set<String> _opened = {};
   final List<StreamSubscription<Map<String, Object?>>> _subscriptions = [];
@@ -100,6 +109,11 @@ class PushTracker {
     final send = sendOf(data);
     if (send == null) return;
     if (name == 'push.opened' && !_opened.add(send)) return;
+    final chat = name == 'push.opened' ? chatOf(data) : null;
+    if (chat != null) {
+      onChat?.call(chat);
+      return;
+    }
     final link = name == 'push.opened'
         ? PushButton.targetOf(data, button)
         : null;
@@ -114,6 +128,16 @@ class PushTracker {
     } on Object {
       return;
     }
+  }
+
+  /// The support chat a notification is about, or `null` when it is not a chat reply.
+  static String? chatOf(Map<String, Object?> data) {
+    final id = data['conversationId'];
+    return data['ftengage_type'] == 'chat' &&
+            id is String &&
+            RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(id)
+        ? id
+        : null;
   }
 
   /// The deep link set on the campaign, or `null`.

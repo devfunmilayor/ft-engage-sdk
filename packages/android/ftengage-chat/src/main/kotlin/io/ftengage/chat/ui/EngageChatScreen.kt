@@ -33,6 +33,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.Switch
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Lock
@@ -85,7 +90,7 @@ fun EngageChatScreen(
     emojiBase: String = "https://fonts.gstatic.com/s/e/notoemoji/latest",
 ) {
     val snap by chat.snapshot.collectAsState()
-    val p = remember(snap.theme.accent, dark) { ChatPalette(snap.theme.accent, dark) }
+    val p = remember(snap.theme, dark) { ChatPalette(snap.theme, dark) }
     val scope = rememberCoroutineScope()
     var replyTo by remember { mutableStateOf<io.ftengage.chat.ChatMessage?>(null) }
     var flash by remember { mutableStateOf<String?>(null) }
@@ -120,31 +125,46 @@ fun EngageChatScreen(
     LaunchedEffect(list.canScrollForward, snap.hasOlder) { if (!list.canScrollForward && snap.hasOlder) chat.loadOlder() }
 
     val status = snap.agentTyping?.let { "$it is typing…" } ?: when (snap.conversation?.state) {
-        "agent" -> "${snap.conversation?.agentName ?: "The team"} is here"
+        "agent" -> "Online"
         "queued" -> "Connecting you to a person"
         "ended" -> "Chat ended"
+        "bot" -> "AI assistant"
         else -> "We usually reply in a few minutes"
     }
     val rows = remember(snap.messages, snap.agentTyping) { buildRows(snap) }
 
     Column(Modifier.fillMaxSize().background(p.bg).imePadding()) {
-        Row(Modifier.fillMaxWidth().background(p.accent).statusBarsPadding().padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White) }
-            val name = snap.theme.teamName ?: "Support"
-            Box(Modifier.padding(start = 6.dp).size(36.dp).background(Color.White.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) {
-                Text(name.take(1), color = Color.White, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().background(p.header).statusBarsPadding().padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = p.onHeader) }
+            val c = snap.conversation
+            val team = snap.theme.teamName ?: "Support"
+            val withRep = c?.state == "agent"
+            val name = if (withRep) c?.agentName ?: team else team
+            val photo = if (withRep) c?.agentAvatarUrl ?: snap.theme.avatarUrl else snap.theme.avatarUrl
+            Box(Modifier.padding(start = 6.dp)) {
+                Photo(photo, 36.dp, p, initial = name.take(1).uppercase(), modifier = Modifier.semantics { contentDescription = name })
+                if (withRep) Box(Modifier.align(Alignment.BottomEnd).size(11.dp).background(p.header, CircleShape).padding(2.dp).background(Color(0xFF22C55E), CircleShape))
             }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text(name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                AnimatedContent(status, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "status") { Text(it, color = Color.White.copy(alpha = 0.8f), fontSize = 12.5.sp) }
+                Text(name, color = p.onHeader, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                AnimatedContent(status, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "status") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (c?.state == "bot" && snap.agentTyping == null) Icon(Icons.Rounded.AutoAwesome, null, tint = p.onHeader.copy(alpha = 0.85f), modifier = Modifier.padding(end = 4.dp).size(13.dp))
+                        Text(it, color = p.onHeader.copy(alpha = 0.8f), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
-            val c = snap.conversation
-            if (c != null && !c.ended) {
-                if (c.state != "agent") IconButton(onClick = { scope.launch { chat.talkToPerson() } }) { Icon(Icons.Rounded.SupportAgent, "Talk to a person", tint = Color.White) }
-                var menu by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = Color.White) }
-                    DropdownMenu(menu, { menu = false }) { DropdownMenuItem(text = { Text("End chat") }, onClick = { menu = false; scope.launch { chat.end() } }) }
+            if (c != null && !c.ended && c.state != "agent") IconButton(onClick = { scope.launch { chat.talkToPerson() } }) { Icon(Icons.Rounded.SupportAgent, "Talk to a person", tint = p.onHeader) }
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = p.onHeader) }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Chat notifications") },
+                        trailingIcon = { Switch(checked = snap.notify, onCheckedChange = null) },
+                        onClick = { menu = false; chat.setNotifications(!snap.notify) },
+                    )
+                    if (c != null && !c.ended) DropdownMenuItem(text = { Text("End chat") }, onClick = { menu = false; scope.launch { chat.end() } })
                 }
             }
         }
@@ -165,7 +185,7 @@ fun EngageChatScreen(
                         Box(Modifier.animateItem(fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow), placementSpec = spring(stiffness = Spring.StiffnessMediumLow))) {
                             when (r) {
                                 is Row_.Day -> ChatChip(r.text, p)
-                                is Row_.System -> ChatChip(ChatWords.system(r.m), p, warn = r.m.meta?.event == "screenshot" || r.m.meta?.event == "recording_started")
+                                is Row_.System -> ChatChip(ChatWords.system(r.m), p, warn = r.m.meta?.event == "screenshot" || r.m.meta?.event == "recording_started", photo = r.m.meta?.avatarUrl?.takeIf { r.m.meta.event == "joined" })
                                 is Row_.Typing -> Box(Modifier.padding(top = 8.dp).background(p.card, RoundedCornerShape(18.dp)).border(1.dp, p.line, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 13.dp)) { TypingDots(p.faint) }
                                 is Row_.Message -> ChatBubble(r.m, r.first, snap, chat, p, flash == r.m.id, onReply = { replyTo = it }, onJump = { id ->
                                     scope.launch {

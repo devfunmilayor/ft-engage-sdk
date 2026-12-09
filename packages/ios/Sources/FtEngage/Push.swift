@@ -15,6 +15,13 @@ public func pushSend(_ payload: [AnyHashable: Any]) -> String? {
     return id
 }
 
+/// The support chat a notification is about (a reply while the chat screen was closed), or nil.
+public func chatPushConversation(_ payload: [AnyHashable: Any]) -> String? {
+    guard payload["ftengage_type"] as? String == "chat", let id = payload["conversationId"] as? String,
+          id.range(of: "^[0-9a-fA-F-]{36}$", options: .regularExpression) != nil else { return nil }
+    return id
+}
+
 #if canImport(UserNotifications)
 public enum FtEngagePush {
     /// Reads the notification permission from the system.

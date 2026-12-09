@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_rating.schema.json",
+  "title": "Rate an ended chat (POST /v1/chat/rating)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["conversationId", "rating"],
+  "properties": {
+    "conversationId": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "rating": { "description": "1 (very bad) to 5 (loved it).", "type": "integer", "minimum": 1, "maximum": 5 },
+    "comment": { "description": "Optional; left out when empty.", "type": "string", "minLength": 1, "maxLength": 1000 }
+  }
+}

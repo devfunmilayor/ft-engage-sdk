@@ -4,12 +4,38 @@
   "title": "Open a chat session with the chat key (POST /v1/chat/session)",
   "type": "object",
   "additionalProperties": false,
-  "required": ["installId"],
+  "required": [
+    "installId"
+  ],
   "properties": {
-    "installId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$" },
-    "userId": { "type": "string", "pattern": "^[A-Za-z0-9_.:@+-]{1,128}$" },
-    "userHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-    "userHashExpiresAt": { "type": "integer", "minimum": 1, "maximum": 4102444800 }
+    "installId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,64}$"
+    },
+    "userId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:@+-]{1,128}$"
+    },
+    "userHash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "userHashExpiresAt": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4102444800
+    },
+    "notify": {
+      "description": "The customer's chat notification setting: false stops pushes for chat replies on this device.",
+      "type": "boolean"
+    }
   },
-  "dependentRequired": { "userHash": ["userId"], "userHashExpiresAt": ["userHash"] }
+  "dependentRequired": {
+    "userHash": [
+      "userId"
+    ],
+    "userHashExpiresAt": [
+      "userHash"
+    ]
+  }
 }
