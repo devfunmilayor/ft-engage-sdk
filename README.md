@@ -53,6 +53,7 @@ Servers use a **secret key** (`sk_...`) and keep it out of every app. Each libra
 | Edge AI: screen kind, error meaning, names masked, struggle help on the device | `ai: true` | `ai: true` | `ai: true` | `config.ai = true` | `ai = true` |
 | App integrity: root, jailbreak, emulator, debugger, hooking and repackaging, with a risk score | Root, jailbreak, emulator, hooks (`integrity: true`) | Automation and headless browsers | Native checks, App Attest, Play Integrity | Jailbreak, debugger, hooks, App Attest | Root, emulator, Frida and Xposed, signature, installer, Play Integrity |
 | NDPA consent receipts (`recordConsent`) | Yes | Yes, with a consent banner | Yes | Yes | Yes |
+| Chat with your team (own `ck_` key): replies, photos, voice notes, read ticks, offline | `EngageChatScreen` | `startChatWidget` | `useChat` | `EngageChatView` (`FtEngageChatUI`) | `EngageChatScreen` (`ft-engage-android-chat`) |
 
 Everything is masked on the device before it leaves: field values are never read, and emails, amounts of money and runs of four or more digits are replaced. Mark anything private as sensitive to keep it out completely: `EngageSensitive` in Flutter, `data-engage-sensitive` on the web, and `view.engageSensitive = true` on iOS and Android.
 

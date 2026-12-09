@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.0
+
+- Chat v2: `FtEngageChat.start(chatKey:)`, with its own chat key and an hour-long session. Offline-first (history cached, messages queued and sent once), live while the screen is shown (`show`/`hide`), photos and voice notes uploaded straight to storage, replies, read ticks, typing, end, rating, and capture reports. `snapshot` and `changes` give everything a screen draws.
+- A reply to a message that is still sending points at its stored copy, and a message the server refuses for good leaves the queue with the reason in `snapshot.error`.
+
 ## 0.24.0
 
 - Each flush is now one GraphQL `Sync` request (persisted operation `Sync.v1`) instead of up to five REST calls. Servers without Sync get the REST calls automatically; `EngageConfig(sync: false)` keeps them.

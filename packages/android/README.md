@@ -51,6 +51,15 @@ dependencies {
 
 Without the library nothing is read, and links the app is opened with are still reported. `engage.reportInstallSource(referrer)` reports a referrer you read yourself.
 
+## Chat
+
+`implementation("com.github.devfunmilayor.ft-engage-sdk:ft-engage-android-chat:<version>")` adds the chat engine and its Jetpack Compose screen.
+
+```kotlin
+val chat = FtEngageChat.start(context, "ck_live_…", "https://api.example.com")
+setContent { EngageChatScreen(chat, onBack = ::finish) }
+```
+
 ## Report issues
 
 ```kotlin

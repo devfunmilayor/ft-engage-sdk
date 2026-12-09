@@ -24,6 +24,14 @@ const { engage } = await initEngage({ publicKey: 'pk_test_...', endpoint: 'https
 
 On the first launch the SDK reads the Google Play install referrer on Android, or the Apple Search Ads token on iOS 14.3 and later, and reports it once, so installs from FT.Engage tracking links and Search Ads count toward the right campaign. Neither needs a permission prompt. Turn it off with `installSource: false` in `initEngage`.
 
+## Chat
+
+```tsx
+const { snapshot, send, sendMedia, talkToPerson, end, rate } = useChat(engage, 'ck_live_…');
+```
+
+`snapshot` has the messages (with ticks and replies), typing, the agent and the ended or paused state. The live connection is open only while the app is in front.
+
 ## Report issues
 
 ```ts

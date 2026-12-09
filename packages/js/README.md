@@ -76,6 +76,16 @@ engage.track('order.placed', { items: 3 });
 - `autoTrack` returns a function that stops it, so the effect cleans up and React's development mode does not attach it twice.
 - Next.js: start it in a `'use client'` component inside `useEffect`. It needs `window`, so it cannot run while the page renders on the server.
 
+## Chat
+
+```js
+import { startChatWidget } from '@ft-engage/sdk/web';
+
+startChatWidget({ chatKey: 'ck_live_…', endpoint: 'https://api.example.com', liveEndpoint: 'wss://live.example.com/v1/graphql/ws' });
+```
+
+A launcher and panel in a shadow root, with replies, photos, voice notes, read ticks, typing and offline sending kept in localStorage. To draw your own, `const chat = await engage.chat('ck_live_…')` and `chat.subscribe(render)`.
+
 ## Report issues
 
 ```ts
