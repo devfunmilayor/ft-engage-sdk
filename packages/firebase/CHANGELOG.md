@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.0
+
+- Updated for ft_engage_flutter 0.25.0.
+
 ## 0.24.0
 
 - Updated for ft_engage_core 0.24.0 (one Sync request per flush).
