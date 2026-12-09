@@ -391,6 +391,19 @@ class FtEngageChat {
     );
   }
 
+  /// The server will never take this message (too long, chat ended, bad reply): drop it rather than retry forever.
+  static bool _permanent(int status) =>
+      status >= 400 && status < 500 && ![401, 402, 408, 429].contains(status);
+
+  /// A reply to a message that was still sending points at its stored copy; anything else not stored is dropped.
+  String? _storedId(String? id) {
+    if (id == null) return null;
+    for (final m in _snap.messages) {
+      if (!m.pending && (m.id == id || m.clientId == id)) return m.id;
+    }
+    return null;
+  }
+
   Future<void> _flush() async {
     if (_flushing || _snap.status == 'paused' || _snap.status == 'off') return;
     _flushing = true;
@@ -414,14 +427,32 @@ class FtEngageChat {
             ..remove('mime')
             ..remove('size');
         }
-        final out = await _api.call('POST', '/v1/chat/messages', {
-          'conversationId': ?conversationId,
-          'clientId': o.clientId,
-          'kind': o.kind,
-          'body': o.body,
-          'replyTo': o.replyTo,
-          'attachment': ?attachment,
-        });
+        final Map<String, dynamic> out;
+        try {
+          out = await _api.call('POST', '/v1/chat/messages', {
+            'conversationId': ?conversationId,
+            'clientId': o.clientId,
+            'kind': o.kind,
+            'body': o.body,
+            'replyTo': _storedId(o.replyTo),
+            'attachment': ?attachment,
+          });
+        } on ChatProblem catch (e) {
+          if (!_permanent(e.status)) rethrow;
+          _outbox.removeAt(0);
+          await _saveOutbox();
+          _set(
+            _snap.copyWith(
+              error: () => e.code,
+              messages: [
+                for (final m in _snap.messages)
+                  if (m.clientId != o.clientId || !m.pending) m,
+              ],
+            ),
+          );
+          if (e.status == 409) scheduleMicrotask(() => unawaited(refresh()));
+          continue;
+        }
         _outbox.removeAt(0);
         await _saveOutbox();
         final conv = ChatConversation.fromJson(

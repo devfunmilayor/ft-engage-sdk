@@ -224,6 +224,12 @@ class FtEngageChat internal constructor(
         queue(Outgoing(newClientId(), kind, caption.trim(), replyTo, nowIso(), Outgoing.Media(bytes, type, extra)))
     }
 
+    /** The server will never take this message (too long, chat ended, bad reply): drop it rather than retry forever. */
+    private fun permanent(status: Int) = status in 400..499 && status !in setOf(401, 402, 408, 429)
+
+    /** A reply to a message that was still sending points at its stored copy; anything else not stored is dropped. */
+    private fun storedId(id: String?): String? = id?.let { i -> state.value.messages.firstOrNull { !it.pending && (it.id == i || it.clientId == i) }?.id }
+
     private suspend fun flush() {
         if (flushing || state.value.status == "paused" || state.value.status == "off") return
         flushing = true
@@ -231,14 +237,27 @@ class FtEngageChat internal constructor(
             while (outbox.isNotEmpty()) {
                 val o = outbox.first()
                 var conversationId = state.value.conversation?.takeIf { !it.ended }?.id
-                val body = o.toJson().apply { remove("at") }
+                val body = o.toJson().apply {
+                    remove("at")
+                    remove("replyTo")
+                    storedId(o.replyTo)?.let { put("replyTo", it) }
+                }
                 o.media?.let { m ->
                     val (conv, key) = api.upload(conversationId, o.kind, m.type, m.bytes)
                     conversationId = conv
                     body.put("attachment", m.extra.copy(key = key, size = m.bytes.size).toJson())
                 }
                 conversationId?.let { body.put("conversationId", it) }
-                val page = api.call("POST", "/v1/chat/messages", body)
+                val page = try {
+                    api.call("POST", "/v1/chat/messages", body)
+                } catch (e: ChatProblem) {
+                    if (!permanent(e.status)) throw e
+                    outbox.removeFirst()
+                    saveOutbox()
+                    update { s -> s.copy(error = e.message, messages = s.messages.filter { it.clientId != o.clientId || !it.pending }) }
+                    if (e.status == 409) scope.launch { refresh() }
+                    continue
+                }
                 outbox.removeFirst()
                 saveOutbox()
                 val conv = ChatConversation.from(page.optJSONObject("conversation"))

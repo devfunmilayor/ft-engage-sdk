@@ -173,3 +173,37 @@ test('live: the socket signs in with the session token, then catch-up, agent typ
   assert.ok(sent.some((m) => m.payload?.query?.includes('chatTyping')));
   chat.dispose();
 });
+
+test('a reply to a message still sending points at its stored copy, and a message the server refuses for good leaves the queue', async () => {
+  const sent: Array<Record<string, unknown>> = [];
+  let seq = 0;
+  const conv = { id: 'c1', state: 'agent', lastSeq: 0, customerReadSeq: 0, agentReadSeq: 0, customerDeliveredSeq: 0 };
+  const chat = await FtEngageChat.start({
+    chatKey: 'ck_test_x',
+    endpoint: 'https://api.test',
+    fetch: async (url, init) => {
+      const path = new URL(url).pathname;
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      if (path === '/v1/chat/session') return { status: 200, text: async () => JSON.stringify({ token: 't', expiresAt: new Date(Date.now() + 3600_000).toISOString(), state: 'trial', theme: {}, options: {}, conversations: [] }) };
+      if (path === '/v1/chat/messages' && init?.method === 'POST') {
+        sent.push(body);
+        if (body.body === 'x'.repeat(10)) return { status: 400, text: async () => JSON.stringify({ error: 'too_long' }) };
+        seq += 1;
+        return { status: 200, text: async () => JSON.stringify({ conversation: { ...conv, lastSeq: seq }, messages: [{ id: `00000000-0000-4000-8000-00000000000${seq}`, seq, kind: 'text', author: 'customer', body: body.body, clientId: body.clientId, replyTo: body.replyTo ?? null, at: new Date().toISOString() }] }) };
+      }
+      return { status: 200, text: async () => '{}' };
+    },
+  });
+  chat.send('first');
+  const pendingId = chat.snapshot.messages[0]!.id;
+  chat.send('quoting the first', { replyTo: pendingId });
+  chat.send('x'.repeat(10));
+  chat.send('after the refused one');
+  for (let i = 0; i < 20 && sent.length < 4; i++) await new Promise((r) => setTimeout(r, 5));
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(sent[1]!.replyTo, '00000000-0000-4000-8000-000000000001');
+  assert.deepEqual(chat.snapshot.messages.map((m) => m.body), ['first', 'quoting the first', 'after the refused one']);
+  assert.equal(chat.snapshot.error, 'too_long');
+  assert.ok(chat.snapshot.messages.every((m) => !m.pending));
+  chat.dispose();
+});

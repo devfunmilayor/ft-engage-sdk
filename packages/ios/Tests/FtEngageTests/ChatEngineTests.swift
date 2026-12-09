@@ -26,6 +26,7 @@ final class FakeChatServer: ChatHttp, @unchecked Sendable {
         case ("POST", "/v1/chat/session"):
             return (200, json(["token": "cs1.t", "expiresAt": ChatMessage.iso.string(from: Date().addingTimeInterval(3600)), "state": "trial", "theme": ["teamName": "Acme Support", "greeting": "Hi!"], "options": ["dataSaver": false], "conversations": conversation.map { [$0] } ?? []]))
         case ("POST", "/v1/chat/messages"):
+            if b["body"] as? String == String(repeating: "x", count: 10) { return (400, json(["error": "too_long"])) }
             if let dup = messages.first(where: { $0["clientId"] as? String == b["clientId"] as? String }) {
                 return (200, json(["conversation": conversation!, "messages": [dup]]))
             }
@@ -141,6 +142,21 @@ final class ChatEngineTests: XCTestCase {
         XCTAssertEqual(chat.snapshot.conversation?.lastSeq, 2)
         event(["type": "cursor", "customerDeliveredSeq": 2, "customerReadSeq": 2, "agentReadSeq": 1])
         XCTAssertEqual(chat.snapshot.conversation?.agentReadSeq, 1)
+    }
+
+    func testAReplyToAPendingMessagePointsAtItsStoredCopyAndARefusedMessageLeavesTheQueue() async {
+        let server = FakeChatServer()
+        let chat = await FtEngageChat.start(chatKey: "ck_test_x", endpoint: endpoint, storage: MemoryStorage(), http: server)
+        defer { chat.dispose() }
+        chat.send("first")
+        let pendingId = chat.snapshot.messages[0].id
+        chat.send("quoting the first", replyTo: pendingId)
+        chat.send(String(repeating: "x", count: 10))
+        chat.send("after the refused one")
+        await waitFor { server.messages.count == 3 && chat.snapshot.messages.allSatisfy { $0.pending != true } }
+        XCTAssertEqual(server.messages[1]["replyTo"] as? String, "m1")
+        XCTAssertEqual(chat.snapshot.messages.map(\.body), ["first", "quoting the first", "after the refused one"])
+        XCTAssertEqual(chat.snapshot.error, "too_long")
     }
 
     private func waitFor(_ ok: @escaping () -> Bool, timeout: TimeInterval = 3) async {

@@ -1,7 +1,10 @@
 import type { KeyValueStorage } from '../storage.ts';
 import { MemoryStorage } from '../storage.ts';
 import type { Socket } from '../live_link.ts';
-import { ChatApi, ChatPaused } from './api.ts';
+import { ChatApi, ChatPaused, ChatProblem } from './api.ts';
+
+/** The server will never take this message (too long, chat ended, bad reply): drop it rather than retry forever. */
+const permanent = (status: number) => status >= 400 && status < 500 && ![401, 402, 408, 429].includes(status);
 import { ChatLink } from './link.ts';
 import { mergeMessages, newClientId } from './merge.ts';
 import type { ChatAttachment, ChatConversation, ChatMessage, ChatSnapshot, ChatUser, Fetch } from './types.ts';
@@ -210,7 +213,17 @@ export class FtEngageChat {
           conversationId = up.conversationId;
           attachment = { ...o.media.extra, key: up.key };
         }
-        const out = await this.api.send({ ...(conversationId ? { conversationId } : {}), clientId: o.clientId, kind: o.kind, body: o.body, replyTo: o.replyTo, ...(attachment ? { attachment } : {}) });
+        let out: Awaited<ReturnType<ChatApi['send']>>;
+        try {
+          out = await this.api.send({ ...(conversationId ? { conversationId } : {}), clientId: o.clientId, kind: o.kind, body: o.body, replyTo: this.storedId(o.replyTo), ...(attachment ? { attachment } : {}) });
+        } catch (e) {
+          if (!(e instanceof ChatProblem) || !permanent(e.status)) throw e;
+          this.outbox.shift();
+          await this.store.set('chat.outbox', JSON.stringify(this.outbox.filter((x) => !x.media)));
+          this.set({ error: e.message, messages: this.snap.messages.filter((m) => m.clientId !== o.clientId || !m.pending) });
+          if (e.status === 409) void Promise.resolve().then(() => this.refresh());
+          continue;
+        }
         this.outbox.shift();
         await this.store.set('chat.outbox', JSON.stringify(this.outbox.filter((x) => !x.media)));
         const fresh = this.snap.conversation?.id !== out.conversation.id;
@@ -229,6 +242,13 @@ export class FtEngageChat {
     } finally {
       this.flushing = false;
     }
+  }
+
+  /** A reply to a message that was still sending points at its stored copy; anything else not stored is dropped. */
+  private storedId(id: string | null): string | null {
+    if (!id) return null;
+    const m = this.snap.messages.find((x) => !x.pending && (x.id === id || x.clientId === id));
+    return m ? m.id : null;
   }
 
   /** Call as the person types; the team sees "typing", at most one signal every 3 seconds. */

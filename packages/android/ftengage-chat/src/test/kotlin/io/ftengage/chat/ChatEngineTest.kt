@@ -31,6 +31,7 @@ class FakeChatServer : ChatHttp {
             "POST /v1/chat/session" -> 200 to JSONObject().put("token", "cs1.t").put("expiresAt", "2099-01-01T00:00:00.000Z").put("state", "trial")
                 .put("theme", JSONObject().put("teamName", "Acme Support")).put("options", JSONObject()).put("conversations", JSONArray(listOfNotNull(conversation))).toString()
             "POST /v1/chat/messages" -> {
+                if (b.optString("body") == "x".repeat(10)) return 400 to JSONObject().put("error", "too_long").toString()
                 messages.firstOrNull { it.optString("clientId") == b.optString("clientId") }?.let { dup ->
                     return 200 to JSONObject().put("conversation", conversation).put("messages", JSONArray().put(dup)).toString()
                 }
@@ -140,6 +141,22 @@ class ChatEngineTest {
         assertEquals(2, chat.snapshot.value.conversation?.lastSeq)
         chat.onEvent(JSONObject().put("type", "cursor").put("customerDeliveredSeq", 2).put("customerReadSeq", 2).put("agentReadSeq", 1))
         assertEquals(1, chat.snapshot.value.conversation?.agentReadSeq)
+        chat.dispose()
+    }
+
+    @Test fun aReplyToAPendingMessagePointsAtItsStoredCopyAndARefusedMessageLeavesTheQueue() = runTest {
+        val server = FakeChatServer()
+        val chat = start(server)
+        chat.send("first")
+        val pendingId = chat.snapshot.value.messages.first().id
+        chat.send("quoting the first", replyTo = pendingId)
+        chat.send("x".repeat(10))
+        chat.send("after the refused one")
+        runCurrent()
+        assertEquals("m1", server.messages[1].optString("replyTo"))
+        assertEquals(listOf("first", "quoting the first", "after the refused one"), chat.snapshot.value.messages.map { it.body })
+        assertEquals("too_long", chat.snapshot.value.error)
+        assertTrue(chat.snapshot.value.messages.none { it.pending })
         chat.dispose()
     }
 }

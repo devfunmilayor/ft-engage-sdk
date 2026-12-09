@@ -59,6 +59,9 @@ class FakeChatServer implements ChatHttp {
           }),
         );
       case '/v1/chat/messages' when method == 'POST':
+        if (b['body'] == 'x' * 10) {
+          return (400, jsonEncode({'error': 'too_long'}));
+        }
         final again = messages
             .where((m) => m['clientId'] == b['clientId'])
             .firstOrNull;
@@ -238,4 +241,34 @@ void main() {
     );
     expect(merged.map((m) => m.id), ['m1']);
   });
+
+  test(
+    'a reply to a message still sending points at its stored copy, and a refused message leaves the queue',
+    () async {
+      final server = FakeChatServer();
+      final chat = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        http: server,
+      );
+      chat.send('first');
+      final pendingId = chat.snapshot.messages.first.id;
+      chat.send('quoting the first', replyTo: pendingId);
+      chat.send('x' * 10);
+      chat.send('after the refused one');
+      for (var i = 0; i < 40 && server.messages.length < 3; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(server.messages[1]['replyTo'], 'm1');
+      expect(chat.snapshot.messages.map((m) => m.body), [
+        'first',
+        'quoting the first',
+        'after the refused one',
+      ]);
+      expect(chat.snapshot.error, 'too_long');
+      expect(chat.snapshot.messages.every((m) => !m.pending), isTrue);
+      chat.dispose();
+    },
+  );
 }

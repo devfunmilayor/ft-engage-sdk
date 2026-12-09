@@ -262,6 +262,15 @@ public final class FtEngageChat: ObservableObject {
         queue(Outgoing(clientId: Self.newClientId(), kind: kind, body: caption.trimmingCharacters(in: .whitespacesAndNewlines), replyTo: replyTo, at: ChatMessage.iso.string(from: Date()), media: .init(bytes: bytes, type: type, extra: extra)))
     }
 
+    /// The server will never take this message (too long, chat ended, bad reply): drop it rather than retry forever.
+    static func permanent(_ status: Int) -> Bool { (400..<500).contains(status) && ![401, 402, 408, 429].contains(status) }
+
+    /// A reply to a message that was still sending points at its stored copy; anything else not stored is dropped.
+    private func storedId(_ id: String?) -> String? {
+        guard let id else { return nil }
+        return snapshot.messages.first { $0.pending != true && ($0.id == id || $0.clientId == id) }?.id
+    }
+
     private func flush() async {
         guard !flushing, snapshot.status != "paused", snapshot.status != "off" else { return }
         flushing = true
@@ -270,7 +279,7 @@ public final class FtEngageChat: ObservableObject {
             while let o = outbox.first {
                 var conversationId = snapshot.conversation.flatMap { $0.ended ? nil : $0.id }
                 var body: [String: Any] = ["clientId": o.clientId, "kind": o.kind, "body": o.body]
-                if let r = o.replyTo { body["replyTo"] = r }
+                if let r = storedId(o.replyTo) { body["replyTo"] = r }
                 if let m = o.media {
                     let up = try await api.upload(conversationId, kind: o.kind, type: m.type, bytes: m.bytes)
                     conversationId = up.conversationId
@@ -280,7 +289,20 @@ public final class FtEngageChat: ObservableObject {
                     body["attachment"] = try JSONSerialization.jsonObject(with: try JSONEncoder().encode(a))
                 }
                 if let c = conversationId { body["conversationId"] = c }
-                let page = try JSONDecoder().decode(ChatPage.self, from: try await api.post("/v1/chat/messages", body))
+                let data: Data
+                do {
+                    data = try await api.post("/v1/chat/messages", body)
+                } catch ChatError.problem(let status, let code) where Self.permanent(status) {
+                    outbox.removeFirst()
+                    saveOutbox()
+                    update {
+                        $0.error = code
+                        $0.messages.removeAll { $0.clientId == o.clientId && $0.pending == true }
+                    }
+                    if status == 409 { Task { await refresh() } }
+                    continue
+                }
+                let page = try JSONDecoder().decode(ChatPage.self, from: data)
                 outbox.removeFirst()
                 saveOutbox()
                 let fresh = snapshot.conversation?.id != page.conversation?.id
