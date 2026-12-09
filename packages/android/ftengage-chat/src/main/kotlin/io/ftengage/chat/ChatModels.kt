@@ -154,6 +154,8 @@ data class ChatTheme(val accent: String? = null, val teamName: String? = null, v
     }
 }
 
+data class ChatPoint(val x: Double, val y: Double, val at: Long)
+
 /** Everything a chat screen draws. `status`: loading, ready, paused (trial over, unpaid), off, or offline. */
 data class ChatSnapshot(
     val status: String = "loading",
@@ -166,6 +168,12 @@ data class ChatSnapshot(
     val agentTyping: String? = null,
     val hasOlder: Boolean = false,
     val error: String? = null,
+    /** Screen sharing: `asked` (the team asked to see this app's screen) or `on` (sharing). */
+    val screen: String? = null,
+    /** Who asked to see the screen. */
+    val screenAskedBy: String? = null,
+    /** Where the team last pointed on the shared screen, as fractions of its width and height. */
+    val point: ChatPoint? = null,
 ) {
     fun message(id: String?): ChatMessage? = id?.let { i -> messages.firstOrNull { it.id == i } }
 }

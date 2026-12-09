@@ -163,9 +163,12 @@ class FtEngageChat internal constructor(
     /** Call when the chat screen goes away: the socket closes; push brings the person back. */
     fun hide() {
         visible = false
+        if (state.value.screen == "on") return
         stopLive?.invoke()
         stopLive = null
     }
+
+    private val wantLive get() = visible || state.value.screen == "on"
 
     private fun goLive() {
         val c = state.value.conversation ?: return
@@ -176,7 +179,7 @@ class FtEngageChat internal constructor(
                 stopLive = null
                 link = null
                 delay(3000)
-                if (visible && !disposed) goLive()
+                if (wantLive && !disposed) goLive()
             }
         }) { data -> data.optJSONObject("chatEvents")?.let { e -> scope.launch { onEvent(e) } } }
     }
@@ -209,9 +212,10 @@ class FtEngageChat internal constructor(
             }
             "conversation" -> {
                 val c = ChatConversation.from(e.optJSONObject("conversation")) ?: return
-                update { it.copy(conversation = c) }
+                update { it.copy(conversation = c, screen = if (c.ended) null else it.screen) }
                 if (c.ended) hide()
             }
+            "screen" -> onScreen(e.optString("action"), e.optString("data"))
         }
     }
 
@@ -233,6 +237,58 @@ class FtEngageChat internal constructor(
     fun sendMedia(kind: String, bytes: ByteArray, type: String, extra: ChatAttachment, caption: String = "", replyTo: String? = null) {
         if (state.value.conversation?.ended == true) return
         queue(Outgoing(newClientId(), kind, caption.trim(), replyTo, nowIso(), Outgoing.Media(bytes, type, extra)))
+    }
+
+    private fun onScreen(action: String, data: String) {
+        when (action) {
+            "ask" -> update { it.copy(screen = "asked", screenAskedBy = data.ifEmpty { null }) }
+            "on" -> update { it.copy(screen = "on") }
+            "declined", "stopped" -> {
+                update { it.copy(screen = null, point = null) }
+                if (!visible) hide()
+            }
+            "point" -> {
+                val xy = data.split(",").mapNotNull { it.toDoubleOrNull() }
+                if (xy.size == 2) update { it.copy(point = ChatPoint(xy[0], xy[1], System.currentTimeMillis())) }
+            }
+        }
+    }
+
+    /** Answers the team's ask to see this app's screen. Only the app is shared, masked like replay, never the phone. */
+    suspend fun answerScreenShare(accept: Boolean) {
+        val c = state.value.conversation ?: return
+        if (state.value.screen != "asked") return
+        update { it.copy(screen = if (accept) "on" else null) }
+        try {
+            api.call("POST", "/v1/chat/screen", JSONObject().put("conversationId", c.id).put("action", if (accept) "accept" else "decline"))
+            if (accept) goLive()
+        } catch (e: Exception) {
+            update { it.copy(screen = null) }
+        }
+    }
+
+    /** Stops sharing the screen; the team sees how long it lasted. */
+    suspend fun stopScreenShare() {
+        val c = state.value.conversation ?: return
+        if (state.value.screen == null) return
+        update { it.copy(screen = null, point = null) }
+        if (!visible) hide()
+        runCatching { api.call("POST", "/v1/chat/screen", JSONObject().put("conversationId", c.id).put("action", "stop")) }
+    }
+
+    /** Sends one masked frame while sharing (`data:image/jpeg;base64,…`). Never throws; false when it was not taken. */
+    suspend fun sendScreenFrame(dataUrl: String): Boolean {
+        val c = state.value.conversation ?: return false
+        if (state.value.screen != "on") return false
+        return try {
+            api.call("POST", "/v1/chat/screen/frame", JSONObject().put("conversationId", c.id).put("frame", dataUrl))
+            true
+        } catch (e: ChatProblem) {
+            if (e.status == 409) update { it.copy(screen = null) }
+            false
+        } catch (e: Exception) {
+            false
+        }
     }
 
     /** The server will never take this message (too long, chat ended, bad reply): drop it rather than retry forever. */

@@ -21,6 +21,7 @@ class FakeChatServer : ChatHttp {
     var conversation: JSONObject? = null
     val messages = mutableListOf<JSONObject>()
     var puts = 0
+    val screenCalls = mutableListOf<String>()
 
     override suspend fun send(method: String, url: String, headers: Map<String, String>, body: String?): Pair<Int, String> {
         if (!online) throw java.io.IOException("offline")
@@ -54,6 +55,10 @@ class FakeChatServer : ChatHttp {
             "POST /v1/chat/rating" -> {
                 conversation?.put("rating", b.optInt("rating"))
                 200 to JSONObject().put("conversation", conversation).toString()
+            }
+            "POST /v1/chat/screen", "POST /v1/chat/screen/frame" -> {
+                screenCalls += "$path ${b.optStringOrNull("action") ?: b.optString("frame")}"
+                200 to JSONObject().put("ok", true).toString()
             }
             else -> 200 to JSONObject().put("ok", true).toString()
         }
@@ -157,6 +162,27 @@ class ChatEngineTest {
         assertEquals(listOf("first", "quoting the first", "after the refused one"), chat.snapshot.value.messages.map { it.body })
         assertEquals("too_long", chat.snapshot.value.error)
         assertTrue(chat.snapshot.value.messages.none { it.pending })
+        chat.dispose()
+    }
+
+    @Test fun screenSharingAskAgreeFramePointStop() = runTest {
+        val server = FakeChatServer()
+        val chat = start(server)
+        chat.send("The pay button does nothing")
+        runCurrent()
+        assertEquals(false, chat.sendScreenFrame("data:image/jpeg;base64,AA=="))
+        chat.onEvent(JSONObject().put("type", "screen").put("action", "ask").put("data", "Ada"))
+        assertEquals("asked", chat.snapshot.value.screen)
+        assertEquals("Ada", chat.snapshot.value.screenAskedBy)
+        chat.answerScreenShare(true)
+        assertEquals("on", chat.snapshot.value.screen)
+        assertEquals(true, chat.sendScreenFrame("data:image/jpeg;base64,AA=="))
+        chat.onEvent(JSONObject().put("type", "screen").put("action", "point").put("data", "0.5000,0.2500"))
+        assertEquals(0.5, chat.snapshot.value.point!!.x, 0.0)
+        assertEquals(0.25, chat.snapshot.value.point!!.y, 0.0)
+        chat.stopScreenShare()
+        assertNull(chat.snapshot.value.screen)
+        assertEquals(listOf("/v1/chat/screen accept", "/v1/chat/screen/frame data:image/jpeg;base64,AA==", "/v1/chat/screen stop"), server.screenCalls)
         chat.dispose()
     }
 }
