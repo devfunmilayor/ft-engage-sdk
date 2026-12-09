@@ -1,0 +1,32 @@
+{
+  "token": "cs1.eyJwIjoxfQ.abc123_-",
+  "expiresAt": "2026-12-08T11:00:00.000Z",
+  "state": "trial",
+  "trialEndsAt": "2027-01-07T10:00:00.000Z",
+  "theme": {
+    "accent": "#0E7C66",
+    "teamName": "Acme Support",
+    "avatarUrl": null,
+    "greeting": "Hi! How can we help?"
+  },
+  "options": {
+    "dataSaver": false,
+    "blockScreenshots": true
+  },
+  "conversations": [
+    {
+      "id": "5b1c2d3e-0000-4000-8000-000000000001",
+      "state": "agent",
+      "agentName": "Ada",
+      "lastSeq": 4,
+      "customerReadSeq": 3,
+      "agentReadSeq": 2,
+      "customerDeliveredSeq": 4,
+      "endedBy": null,
+      "endedAt": null,
+      "rating": null,
+      "createdAt": "2026-12-08T10:00:00.000Z",
+      "call": null
+    }
+  ]
+}

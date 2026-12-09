@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_send.schema.json",
+  "title": "Send a chat message: text, or a picture, voice note or PDF already uploaded (POST /v1/chat/messages)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "clientId",
+    "kind",
+    "body"
+  ],
+  "properties": {
+    "conversationId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "clientId": {
+      "description": "Made on the device; a retry with the same clientId returns the message already stored.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,64}$"
+    },
+    "kind": {
+      "enum": [
+        "text",
+        "image",
+        "voice",
+        "file"
+      ]
+    },
+    "body": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "replyTo": {
+      "description": "The stored id of the quoted message, never a clientId.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "attachment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^chat/[^.]+(\\.[A-Za-z0-9]+)?$",
+          "maxLength": 300
+        },
+        "mime": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300000
+        },
+        "waveform": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "thumb": {
+          "type": "string",
+          "maxLength": 3000,
+          "pattern": "^[A-Za-z0-9+/=]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "text"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "body": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "attachment": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "image",
+              "voice",
+              "file"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "attachment"
+        ],
+        "properties": {
+          "attachment": true
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "voice"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "attachment": {
+            "type": "object",
+            "required": [
+              "durationMs"
+            ],
+            "properties": {
+              "durationMs": true
+            }
+          }
+        }
+      }
+    }
+  ]
+}

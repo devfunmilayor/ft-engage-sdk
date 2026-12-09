@@ -1,6 +1,148 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:ft_engage_core/ft_engage_core.dart';
+
+/// Answers like the server and prints what the chat engine sends.
+class ChatCapture implements ChatHttp {
+  int seq = 0;
+
+  @override
+  Future<(int, String)> send(
+    String method,
+    Uri url,
+    Map<String, String> headers, [
+    String? body,
+  ]) async {
+    final b = body == null ? null : jsonDecode(body);
+    final conv = {
+      'id': '5b1c2d3e-0000-4000-8000-000000000001',
+      'state': 'agent',
+      'agentName': 'Ada',
+      'lastSeq': seq,
+      'customerReadSeq': 0,
+      'agentReadSeq': 0,
+      'customerDeliveredSeq': seq,
+      'endedBy': null,
+      'endedAt': null,
+      'rating': null,
+      'createdAt': '2026-12-08T10:00:00.000Z',
+      'call': null,
+    };
+    switch (url.path) {
+      case '/v1/chat/session':
+        print(jsonEncode({'kind': 'chatsession_request', 'payload': b}));
+        return (
+          200,
+          jsonEncode({
+            'token': 'cs1.p.s',
+            'expiresAt': DateTime.now()
+                .add(const Duration(hours: 1))
+                .toUtc()
+                .toIso8601String(),
+            'state': 'trial',
+            'trialEndsAt': null,
+            'theme': {
+              'accent': null,
+              'teamName': null,
+              'avatarUrl': null,
+              'greeting': null,
+            },
+            'options': {'dataSaver': false, 'blockScreenshots': false},
+            'conversations': [],
+          }),
+        );
+      case '/v1/chat/uploads':
+        return (
+          201,
+          jsonEncode({
+            'conversationId': conv['id'],
+            'key': 'chat/p1/${conv['id']}/a$seq.bin',
+            'url': 'https://storage.example/put',
+          }),
+        );
+      case '/v1/chat/messages' when method == 'POST':
+        print(jsonEncode({'kind': 'chatsend', 'payload': b}));
+        seq += 1;
+        conv['lastSeq'] = seq;
+        final m = b as Map;
+        return (
+          200,
+          jsonEncode({
+            'conversation': conv,
+            'messages': [
+              {
+                'id': '6c2d3e4f-0000-4000-8000-00000000000$seq',
+                'seq': seq,
+                'kind': m['kind'],
+                'author': 'customer',
+                'authorName': null,
+                'body': m['body'],
+                'replyTo': m['replyTo'],
+                'attachment': null,
+                'masked': false,
+                'deleted': false,
+                'meta': null,
+                'clientId': m['clientId'],
+                'at': DateTime.now().toUtc().toIso8601String(),
+              },
+            ],
+          }),
+        );
+    }
+    return (200, jsonEncode({'conversation': conv, 'messages': []}));
+  }
+
+  @override
+  Future<int> put(
+    Uri url,
+    Map<String, String> headers,
+    Uint8List bytes,
+  ) async => 200;
+}
+
+Future<void> emitChat() async {
+  final chat = await FtEngageChat.start(
+    chatKey: 'ck_test_abcdefghijklmnopqrstuvwxyz0123',
+    endpoint: 'https://api.example.com',
+    installId: 'inst_k3j4h5g6f7d8',
+    userId: 'user_42',
+    userHash: '0' * 64,
+    userHashExpiresAt: 1893456000,
+    http: ChatCapture(),
+  );
+  chat.send('My transfer failed');
+  final pending = chat.snapshot.messages.first.id;
+  chat.send('₦25,000', replyTo: pending);
+  chat.sendMedia(
+    'image',
+    Uint8List(4),
+    'image/jpeg',
+    extra: const ChatAttachment(
+      key: '',
+      mime: 'image/jpeg',
+      w: 1200,
+      h: 1600,
+      thumb: '/9j/4AAQSkZJRgABAQ==',
+    ),
+  );
+  chat.sendMedia(
+    'voice',
+    Uint8List(4),
+    'audio/mp4',
+    extra: const ChatAttachment(
+      key: '',
+      mime: 'audio/mp4',
+      durationMs: 14000,
+      waveform: [4, 20, 60, 100],
+    ),
+  );
+  for (var i = 0; i < 50; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    if (chat.snapshot.messages.every((m) => !m.pending)) break;
+  }
+  chat.dispose();
+}
 
 class Capture implements Transport {
   final List<(String, String)> posts = [];
@@ -17,6 +159,7 @@ class Capture implements Transport {
 }
 
 Future<void> main() async {
+  await emitChat();
   final capture = Capture();
   final client = await EngageClient.create(
     config: EngageConfig(

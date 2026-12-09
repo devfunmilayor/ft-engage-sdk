@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.0
+
+- Chat v2 schemas: `chat_session_request` and `chat_send` (what a device sends with its chat key and session), and `chat_session`, `chat_message`, `chat_conversation` and `chat_event` (what the server sends back, including every live event on the `chatEvents` subscription), with valid and invalid fixtures.
+- `chat_send` takes `replyTo` only as a stored message id, never a device's clientId, and needs an uploaded attachment for pictures, voice notes and PDFs (voice notes also need their length).
+- The wire check now runs the web and Dart chat engines and validates every request body they send.
+
 ## 0.22.0
 
 - `register` gains `pushButtons`, for apps that draw notifications and their buttons themselves.

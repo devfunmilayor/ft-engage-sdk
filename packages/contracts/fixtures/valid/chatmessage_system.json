@@ -1,0 +1,19 @@
+{
+  "id": "6c2d3e4f-0000-4000-8000-000000000002",
+  "seq": 2,
+  "kind": "system",
+  "author": "system",
+  "authorName": null,
+  "body": "",
+  "replyTo": null,
+  "attachment": null,
+  "masked": false,
+  "deleted": false,
+  "meta": {
+    "event": "screenshot",
+    "by": "customer",
+    "name": null
+  },
+  "clientId": null,
+  "at": "2026-12-08T10:01:00.000Z"
+}

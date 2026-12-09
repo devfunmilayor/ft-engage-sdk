@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_session.schema.json",
+  "title": "A chat session: an hour-long token, the company's chat look, and this device's chats",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "token",
+    "expiresAt",
+    "state",
+    "trialEndsAt",
+    "theme",
+    "options",
+    "conversations"
+  ],
+  "properties": {
+    "token": {
+      "type": "string",
+      "pattern": "^cs1\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "state": {
+      "enum": [
+        "trial",
+        "active"
+      ]
+    },
+    "trialEndsAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "accent",
+        "teamName",
+        "avatarUrl",
+        "greeting"
+      ],
+      "properties": {
+        "accent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "teamName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 60
+        },
+        "avatarUrl": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uri"
+        },
+        "greeting": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dataSaver",
+        "blockScreenshots"
+      ],
+      "properties": {
+        "dataSaver": {
+          "type": "boolean"
+        },
+        "blockScreenshots": {
+          "type": "boolean"
+        }
+      }
+    },
+    "conversations": {
+      "type": "array",
+      "items": {
+        "$ref": "chat_conversation.schema.json"
+      }
+    }
+  }
+}

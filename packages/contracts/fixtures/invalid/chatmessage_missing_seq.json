@@ -1,0 +1,26 @@
+{
+  "id": "6c2d3e4f-0000-4000-8000-000000000004",
+  "kind": "voice",
+  "author": "customer",
+  "authorName": null,
+  "body": "",
+  "replyTo": "6c2d3e4f-0000-4000-8000-000000000003",
+  "attachment": {
+    "key": "chat/p1/5b1c2d3e-0000-4000-8000-000000000001/a1.m4a",
+    "mime": "audio/mp4",
+    "size": 182044,
+    "durationMs": 14000,
+    "waveform": [
+      4,
+      20,
+      60,
+      100,
+      35
+    ]
+  },
+  "masked": false,
+  "deleted": false,
+  "meta": null,
+  "clientId": "k3j4h5g6f7d8s9a0q1w2",
+  "at": "2026-12-08T10:03:00.000Z"
+}

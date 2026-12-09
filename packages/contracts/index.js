@@ -8,8 +8,11 @@ const load = (name) =>
 const ajv = new Ajv2020.default({ allErrors: true, strict: true, allowUnionTypes: true });
 addFormats.default(ajv);
 
+for (const shared of ['chat_message', 'chat_conversation']) ajv.addSchema(load(shared));
+
 const compile = (name) => {
-  const validate = ajv.compile(load(name));
+  const schema = load(name);
+  const validate = ajv.getSchema(schema.$id) ?? ajv.compile(schema);
   return (value) => {
     const valid = validate(value);
     return valid
@@ -33,4 +36,10 @@ export const validateReplayFrame = compile('replay_frame');
 export const validateIntegrity = compile('integrity');
 export const validateConsentRecord = compile('consent_record');
 export const validateInboxAction = compile('inbox_action');
+export const validateChatSessionRequest = compile('chat_session_request');
+export const validateChatSession = compile('chat_session');
+export const validateChatSend = compile('chat_send');
+export const validateChatMessage = compile('chat_message');
+export const validateChatConversation = compile('chat_conversation');
+export const validateChatEvent = compile('chat_event');
 export const MAX_BATCH_SIZE = 50;

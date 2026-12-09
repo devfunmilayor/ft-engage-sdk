@@ -104,6 +104,18 @@ export interface ReplayFramePayload {
 export const validateReplayFrame: (value: unknown) => ValidationResult;
 export const validateIntegrity: (value: unknown) => ValidationResult;
 export const validateInboxAction: (value: unknown) => ValidationResult;
+/** POST /v1/chat/session body: open a chat session with the chat key. */
+export const validateChatSessionRequest: (value: unknown) => ValidationResult;
+/** The chat session the server returns: token, look, options and this device's chats. */
+export const validateChatSession: (value: unknown) => ValidationResult;
+/** POST /v1/chat/messages body: text, or a picture, voice note or PDF already uploaded. */
+export const validateChatSend: (value: unknown) => ValidationResult;
+/** A chat message as the server sends it. */
+export const validateChatMessage: (value: unknown) => ValidationResult;
+/** A chat as the server sends it. */
+export const validateChatConversation: (value: unknown) => ValidationResult;
+/** One live event on the chatEvents subscription. */
+export const validateChatEvent: (value: unknown) => ValidationResult;
 export const validateConsentRecord: (value: unknown) => ValidationResult;
 export const MAX_BATCH_SIZE: number;
 

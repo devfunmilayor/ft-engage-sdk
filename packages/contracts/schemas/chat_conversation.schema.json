@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_conversation.schema.json",
+  "title": "A chat as the server sends it: who is in it, where each side has read to, and how it ended",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "state", "agentName", "lastSeq", "customerReadSeq", "agentReadSeq", "customerDeliveredSeq", "endedBy", "endedAt", "rating", "createdAt", "call"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "state": { "description": "An ended chat is locked for both sides.", "enum": ["bot", "queued", "agent", "ended"] },
+    "agentName": { "type": ["string", "null"] },
+    "lastSeq": { "type": "integer", "minimum": 0 },
+    "customerReadSeq": { "type": "integer", "minimum": 0 },
+    "agentReadSeq": { "type": "integer", "minimum": 0 },
+    "customerDeliveredSeq": { "type": "integer", "minimum": 0 },
+    "endedBy": { "enum": ["customer", "agent", "auto", null] },
+    "endedAt": { "type": ["string", "null"], "format": "date-time" },
+    "rating": { "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 1, "maximum": 5 }] },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "call": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": false, "required": ["id", "status", "startedBy"], "properties": { "id": { "type": "string" }, "status": { "type": "string" }, "startedBy": { "type": "string" } } }
+      ]
+    }
+  }
+}

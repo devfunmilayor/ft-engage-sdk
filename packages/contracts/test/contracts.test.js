@@ -14,6 +14,12 @@ import {
   validateIntegrity,
   validateConsentRecord,
   validateInboxAction,
+  validateChatSessionRequest,
+  validateChatSession,
+  validateChatSend,
+  validateChatMessage,
+  validateChatConversation,
+  validateChatEvent,
   MAX_BATCH_SIZE,
 } from '../index.js';
 
@@ -37,6 +43,12 @@ const validatorFor = (file) => {
   if (file.startsWith('integrity_')) return validateIntegrity;
   if (file.startsWith('consentrecord_')) return validateConsentRecord;
   if (file.startsWith('inboxaction_')) return validateInboxAction;
+  if (file.startsWith('chatsessionrequest_')) return validateChatSessionRequest;
+  if (file.startsWith('chatsession_')) return validateChatSession;
+  if (file.startsWith('chatsend_')) return validateChatSend;
+  if (file.startsWith('chatmessage_')) return validateChatMessage;
+  if (file.startsWith('chatconversation_')) return validateChatConversation;
+  if (file.startsWith('chatevent_')) return validateChatEvent;
   return validateBatch;
 };
 

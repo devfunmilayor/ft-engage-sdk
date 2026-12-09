@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_message.schema.json",
+  "title": "A chat message as the server sends it to devices and consoles",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "seq", "kind", "author", "authorName", "body", "replyTo", "attachment", "masked", "deleted", "meta", "clientId", "at"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "seq": { "type": "integer", "minimum": 1 },
+    "kind": { "enum": ["text", "image", "voice", "file", "system", "rating"] },
+    "author": { "enum": ["customer", "agent", "bot", "system"] },
+    "authorName": { "description": "First name of the person from the team; never an internal id.", "type": ["string", "null"] },
+    "body": { "type": "string", "maxLength": 4000 },
+    "replyTo": { "type": ["string", "null"] },
+    "attachment": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key", "mime", "size"],
+          "properties": {
+            "key": { "type": "string" },
+            "mime": { "type": "string" },
+            "size": { "type": "integer", "minimum": 0 },
+            "w": { "type": "integer", "minimum": 0 },
+            "h": { "type": "integer", "minimum": 0 },
+            "durationMs": { "type": "integer", "minimum": 0, "maximum": 300000 },
+            "waveform": { "type": "array", "maxItems": 64, "items": { "type": "integer", "minimum": 0, "maximum": 100 } },
+            "thumb": { "type": "string", "maxLength": 3000 },
+            "name": { "type": "string", "maxLength": 120 }
+          }
+        }
+      ]
+    },
+    "masked": { "description": "Card numbers, BVN, PINs and the like were hidden before storage.", "type": "boolean" },
+    "deleted": { "type": "boolean" },
+    "meta": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["event"],
+          "properties": {
+            "event": { "enum": ["joined", "ended", "reopened", "screenshot", "recording_started", "recording_stopped", "rated", "screen_share", "notice"] },
+            "by": { "enum": ["customer", "agent", "auto"] },
+            "name": { "type": ["string", "null"] },
+            "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "seconds": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    },
+    "clientId": { "type": ["string", "null"] },
+    "at": { "type": "string", "format": "date-time" }
+  }
+}

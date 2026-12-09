@@ -1,0 +1,14 @@
+{
+  "conversationId": "5b1c2d3e-0000-4000-8000-000000000001",
+  "clientId": "abcdefghij0123456789abcdefghij",
+  "kind": "image",
+  "body": "",
+  "attachment": {
+    "key": "chat/p1/c1/a2.jpg",
+    "mime": "image/jpeg",
+    "size": 151000,
+    "w": 1200,
+    "h": 1600,
+    "thumb": "/9j/4AAQSkZJRgABAQ=="
+  }
+}
