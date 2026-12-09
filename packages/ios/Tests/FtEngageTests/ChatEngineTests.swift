@@ -10,6 +10,7 @@ final class FakeChatServer: ChatHttp, @unchecked Sendable {
     var messages: [[String: Any]] = []
     var puts = 0
     var calls: [String] = []
+    var screenCalls: [String] = []
 
     private func json(_ o: Any) -> Data { try! JSONSerialization.data(withJSONObject: o) }
 
@@ -49,6 +50,9 @@ final class FakeChatServer: ChatHttp, @unchecked Sendable {
         case ("POST", "/v1/chat/rating"):
             conversation?["rating"] = b["rating"]
             return (200, json(["conversation": conversation!]))
+        case ("POST", "/v1/chat/screen"), ("POST", "/v1/chat/screen/frame"):
+            screenCalls.append("\(url.path) \(b["action"] as? String ?? (b["frame"] as? String ?? ""))")
+            return (200, json(["ok": true]))
         default:
             return (200, json(["ok": true]))
         }
@@ -157,6 +161,30 @@ final class ChatEngineTests: XCTestCase {
         XCTAssertEqual(server.messages[1]["replyTo"] as? String, "m1")
         XCTAssertEqual(chat.snapshot.messages.map(\.body), ["first", "quoting the first", "after the refused one"])
         XCTAssertEqual(chat.snapshot.error, "too_long")
+    }
+
+    func testScreenSharingAskAgreeFramePointStop() async {
+        let server = FakeChatServer()
+        let chat = await FtEngageChat.start(chatKey: "ck_test_x", endpoint: endpoint, storage: MemoryStorage(), http: server)
+        defer { chat.dispose() }
+        chat.send("The pay button does nothing")
+        await waitFor { chat.snapshot.conversation != nil }
+        let none = await chat.sendScreenFrame("data:image/jpeg;base64,AA==")
+        XCTAssertFalse(none, "nothing is sent before the customer agrees")
+        func event(_ e: [String: Any]) { chat.onEvent(e, try! JSONSerialization.data(withJSONObject: e)) }
+        event(["type": "screen", "action": "ask", "data": "Ada"])
+        XCTAssertEqual(chat.snapshot.screen, "asked")
+        XCTAssertEqual(chat.snapshot.screenAskedBy, "Ada")
+        await chat.answerScreenShare(accept: true)
+        XCTAssertEqual(chat.snapshot.screen, "on")
+        let sent = await chat.sendScreenFrame("data:image/jpeg;base64,AA==")
+        XCTAssertTrue(sent)
+        event(["type": "screen", "action": "point", "data": "0.5000,0.2500"])
+        XCTAssertEqual(chat.snapshot.point?.x, 0.5)
+        XCTAssertEqual(chat.snapshot.point?.y, 0.25)
+        await chat.stopScreenShare()
+        XCTAssertNil(chat.snapshot.screen)
+        XCTAssertEqual(server.screenCalls, ["/v1/chat/screen accept", "/v1/chat/screen/frame data:image/jpeg;base64,AA==", "/v1/chat/screen stop"])
     }
 
     private func waitFor(_ ok: @escaping () -> Bool, timeout: TimeInterval = 3) async {

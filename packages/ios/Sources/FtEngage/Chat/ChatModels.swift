@@ -132,6 +132,12 @@ public struct ChatTheme: Codable, Sendable, Equatable {
     }
 }
 
+public struct ChatPoint: Sendable, Equatable {
+    public var x: Double
+    public var y: Double
+    public var at: Date
+}
+
 /// Everything a chat screen draws. `status`: loading, ready, paused (trial over, unpaid), off, or offline.
 public struct ChatSnapshot: Sendable, Equatable {
     public var status = "loading"
@@ -144,6 +150,12 @@ public struct ChatSnapshot: Sendable, Equatable {
     public var agentTyping: String?
     public var hasOlder = false
     public var error: String?
+    /// Screen sharing: `asked` (the team asked to see this app's screen) or `on` (sharing).
+    public var screen: String?
+    /// Who asked to see the screen.
+    public var screenAskedBy: String?
+    /// Where the team last pointed on the shared screen, as fractions of its width and height.
+    public var point: ChatPoint?
 
     public init() {}
 

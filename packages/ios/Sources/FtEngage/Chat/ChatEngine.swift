@@ -172,9 +172,12 @@ public final class FtEngageChat: ObservableObject {
     /// Call when the chat screen goes away: the socket closes; push brings the person back.
     public func hide() {
         visible = false
+        if snapshot.screen == "on" { return }
         stopLive?()
         stopLive = nil
     }
+
+    private var wantLive: Bool { visible || snapshot.screen == "on" }
 
     private func goLive() {
         guard let liveEndpoint, let c = snapshot.conversation, !c.ended, stopLive == nil else { return }
@@ -187,7 +190,7 @@ public final class FtEngageChat: ObservableObject {
                 self.stopLive = nil
                 self.link = nil
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
-                if self.visible, !self.disposed { self.goLive() }
+                if self.wantLive, !self.disposed { self.goLive() }
             }
         }) { [weak self] data in
             guard let e = data["chatEvents"] as? [String: Any], let raw = try? JSONSerialization.data(withJSONObject: e) else { return }
@@ -236,7 +239,12 @@ public final class FtEngageChat: ObservableObject {
         case "conversation":
             guard let c = decoded?.conversation else { return }
             update { $0.conversation = c }
-            if c.ended { hide() }
+            if c.ended {
+                update { $0.screen = nil }
+                hide()
+            }
+        case "screen":
+            onScreen(e["action"] as? String ?? "", e["data"] as? String ?? "")
         default:
             break
         }
@@ -260,6 +268,67 @@ public final class FtEngageChat: ObservableObject {
     public func sendMedia(_ kind: String, bytes: Data, type: String, extra: ChatAttachment, caption: String = "", replyTo: String? = nil) {
         guard snapshot.conversation?.ended != true else { return }
         queue(Outgoing(clientId: Self.newClientId(), kind: kind, body: caption.trimmingCharacters(in: .whitespacesAndNewlines), replyTo: replyTo, at: ChatMessage.iso.string(from: Date()), media: .init(bytes: bytes, type: type, extra: extra)))
+    }
+
+    private func onScreen(_ action: String, _ data: String) {
+        switch action {
+        case "ask":
+            update {
+                $0.screen = "asked"
+                $0.screenAskedBy = data.isEmpty ? nil : data
+            }
+        case "on":
+            update { $0.screen = "on" }
+        case "declined", "stopped":
+            update {
+                $0.screen = nil
+                $0.point = nil
+            }
+            if !visible { hide() }
+        case "point":
+            let xy = data.split(separator: ",").compactMap { Double($0) }
+            if xy.count == 2 { update { $0.point = ChatPoint(x: xy[0], y: xy[1], at: Date()) } }
+        default:
+            break
+        }
+    }
+
+    /// Answers the team's ask to see this app's screen. Only the app is shared, masked like replay, never the phone.
+    public func answerScreenShare(accept: Bool) async {
+        guard let c = snapshot.conversation, snapshot.screen == "asked" else { return }
+        update { $0.screen = accept ? "on" : nil }
+        do {
+            _ = try await api.post("/v1/chat/screen", ["conversationId": c.id, "action": accept ? "accept" : "decline"])
+            if accept { goLive() }
+        } catch {
+            update { $0.screen = nil }
+        }
+    }
+
+    /// Stops sharing the screen; the team sees how long it lasted.
+    public func stopScreenShare() async {
+        guard let c = snapshot.conversation, snapshot.screen != nil else { return }
+        update {
+            $0.screen = nil
+            $0.point = nil
+        }
+        if !visible { hide() }
+        _ = try? await api.post("/v1/chat/screen", ["conversationId": c.id, "action": "stop"])
+    }
+
+    /// Sends one masked frame while sharing (`data:image/jpeg;base64,…`). Never throws; false when it was not taken.
+    @discardableResult
+    public func sendScreenFrame(_ dataUrl: String) async -> Bool {
+        guard let c = snapshot.conversation, snapshot.screen == "on" else { return false }
+        do {
+            _ = try await api.post("/v1/chat/screen/frame", ["conversationId": c.id, "frame": dataUrl])
+            return true
+        } catch ChatError.problem(409, _) {
+            update { $0.screen = nil }
+            return false
+        } catch {
+            return false
+        }
     }
 
     /// The server will never take this message (too long, chat ended, bad reply): drop it rather than retry forever.
