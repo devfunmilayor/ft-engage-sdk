@@ -82,6 +82,17 @@ class FtEngageChat internal constructor(
             }
         }
 
+        /** Starts chat with history and unsent messages kept in the app's SharedPreferences, so they survive restarts. */
+        suspend fun start(
+            context: android.content.Context,
+            chatKey: String,
+            endpoint: String,
+            liveEndpoint: String? = null,
+            userId: String? = null,
+            userHash: String? = null,
+            userHashExpiresAt: Long? = null,
+        ): FtEngageChat = start(chatKey, endpoint, liveEndpoint, io.ftengage.SharedPreferencesStorage(context.applicationContext), userId = userId, userHash = userHash, userHashExpiresAt = userHashExpiresAt)
+
         internal fun newClientId() = UUID.randomUUID().toString()
     }
 

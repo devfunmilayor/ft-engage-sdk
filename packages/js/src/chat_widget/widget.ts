@@ -1,3 +1,4 @@
+import { browserStorage } from '../storage.ts';
 import { FtEngageChat, type ChatOptions } from '../chat/engine.ts';
 import type { ChatMessage, ChatSnapshot } from '../chat/types.ts';
 import { composer } from './composer.ts';
@@ -169,4 +170,5 @@ export const mountChatWidget = (chat: FtEngageChat, options: WidgetOptions = {})
 };
 
 /** One line on a website: starts the chat with your chat key and shows the launcher. */
-export const startChatWidget = async (options: ChatOptions & WidgetOptions) => mountChatWidget(await FtEngageChat.start(options), options);
+/** Starts chat and mounts the widget. History and unsent messages are kept in localStorage unless you pass `storage`. */
+export const startChatWidget = async (options: ChatOptions & WidgetOptions) => mountChatWidget(await FtEngageChat.start({ storage: browserStorage('ft_engage_chat.'), ...options }), options);
