@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_session_request.schema.json",
+  "title": "Open a chat session with the chat key (POST /v1/chat/session)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["installId"],
+  "properties": {
+    "installId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$" },
+    "userId": { "type": "string", "pattern": "^[A-Za-z0-9_.:@+-]{1,128}$" },
+    "userHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "userHashExpiresAt": { "type": "integer", "minimum": 1, "maximum": 4102444800 }
+  },
+  "dependentRequired": { "userHash": ["userId"], "userHashExpiresAt": ["userHash"] }
+}

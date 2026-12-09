@@ -1,3 +1,5 @@
+import { FtEngageChat } from './chat/engine.ts';
+import type { ChatUser, Fetch as ChatFetch } from './chat/types.ts';
 import { SYNC_OPERATION, readSync, type SyncOutcome } from './sync.ts';
 import { normaliseContent } from './digest.ts';
 import type { ScreenContent } from './digest.ts';
@@ -218,6 +220,22 @@ export class FtEngage {
       ...(push?.token ? { pushToken: push.token } : {}),
       ...(this.config.pushButtons ? { pushButtons: true } : {}),
     };
+  }
+
+  /**
+   * Chat with the app's team (chat v2): its own key from the console, the same device and storage as analytics.
+   * Works offline, sends pictures and voice notes, and shows typing, read ticks and replies. See FtEngageChat.
+   */
+  chat(chatKey: string, options: { user?: ChatUser } = {}): Promise<FtEngageChat> {
+    return FtEngageChat.start({
+      chatKey,
+      endpoint: this.config.endpoint,
+      ...(this.config.liveEndpoint ? { liveEndpoint: this.config.liveEndpoint } : {}),
+      storage: this.storage,
+      installId: this.installId,
+      ...(options.user ? { user: options.user } : {}),
+      ...(this.config.fetch ? { fetch: this.config.fetch as unknown as ChatFetch } : {}),
+    });
   }
 
   get id() {

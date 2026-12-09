@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.0
+
+- Chat v2: `engage.chat(chatKey)` and `EngageChatScreen.open(context, chat)`, a ready-made chat screen with swipe to reply, photos (camera or gallery, shrunk on the phone), voice notes with a live meter and 1x/1.5x/2x playback, read ticks, typing, offline and back online banners, locked ended chats and an animated emoji rating.
+- The plugin reports screenshots and screen recordings while the chat is open (iOS; Android 14+ and 15+, which add the `DETECT_SCREEN_CAPTURE` and `DETECT_SCREEN_RECORDING` permissions) and can block them on Android with `FLAG_SECURE`.
+- New dependencies: `record`, `just_audio` and `image_picker`.
+- Screen sharing: wrap your app in `EngageScreenShare(chat: chat, child: …)`. When the team asks and the customer agrees, masked pictures of the app (masked like replay) are sent while the screen changes, with a consent card, a sharing bar with Stop on every screen, and a ring where the agent points.
+
 ## 0.23.0
 
 - `EngageSupportChat`, a ready support chat screen: the AI agent answers first, "Talk to a person" hands over to the team, and replies arrive live while the screen is open. `FtEngage.init(liveEndpoint:)`.

@@ -1,0 +1,15 @@
+{
+  "clientId": "abcdefghij0123456789",
+  "kind": "voice",
+  "body": "",
+  "attachment": {
+    "key": "chat/p1/c1/a1.m4a",
+    "durationMs": 14000,
+    "waveform": [
+      4,
+      20,
+      60,
+      100
+    ]
+  }
+}

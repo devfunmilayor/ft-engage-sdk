@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_event.schema.json",
+  "title": "One live chat event (chatEvents subscription): a catch-up, a whole message, a moved tick, typing, or a change of state",
+  "type": "object",
+  "required": ["type"],
+  "oneOf": [
+    { "additionalProperties": false, "required": ["type", "conversation", "messages"], "properties": { "type": { "const": "sync" }, "conversation": { "$ref": "chat_conversation.schema.json" }, "messages": { "type": "array", "items": { "$ref": "chat_message.schema.json" } } } },
+    { "additionalProperties": false, "required": ["type", "message"], "properties": { "type": { "const": "message" }, "message": { "$ref": "chat_message.schema.json" } } },
+    { "additionalProperties": false, "required": ["type", "customerDeliveredSeq", "customerReadSeq", "agentReadSeq"], "properties": { "type": { "const": "cursor" }, "customerDeliveredSeq": { "type": "integer", "minimum": 0 }, "customerReadSeq": { "type": "integer", "minimum": 0 }, "agentReadSeq": { "type": "integer", "minimum": 0 } } },
+    { "additionalProperties": false, "required": ["type", "side", "name", "on"], "properties": { "type": { "const": "typing" }, "side": { "enum": ["customer", "agent"] }, "name": { "type": ["string", "null"] }, "on": { "type": "boolean" } } },
+    { "additionalProperties": false, "required": ["type", "conversation"], "properties": { "type": { "const": "conversation" }, "conversation": { "$ref": "chat_conversation.schema.json" } } },
+    { "additionalProperties": false, "required": ["type", "conversationId", "userId", "name", "typing"], "properties": { "type": { "const": "viewer" }, "conversationId": { "type": "string" }, "userId": { "type": "string" }, "name": { "type": ["string", "null"] }, "typing": { "type": "boolean" } } },
+    { "additionalProperties": false, "required": ["type", "action", "data"], "properties": { "type": { "const": "screen" }, "action": { "type": "string" }, "data": { "type": "string" } } }
+  ]
+}

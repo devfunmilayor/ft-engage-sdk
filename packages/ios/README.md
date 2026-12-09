@@ -30,6 +30,17 @@ Set `view.engageSensitive = true` on any view to keep it out of screen reading. 
 
 In a SwiftUI app without `FtEngageUIKit.start`, call `await engage.reportAppleSearchAds()` once after `FtEngage` is created.
 
+## Chat
+
+`FtEngageChat` (in `FtEngage`) is the chat engine; the `FtEngageChatUI` product adds the SwiftUI screen (iOS 16 and later).
+
+```swift
+let chat = await FtEngageChat.start(chatKey: "ck_live_…", endpoint: URL(string: "https://api.example.com")!)
+EngageChatView(chat: chat)
+```
+
+Add `NSMicrophoneUsageDescription` for voice notes.
+
 ## Report issues
 
 ```swift

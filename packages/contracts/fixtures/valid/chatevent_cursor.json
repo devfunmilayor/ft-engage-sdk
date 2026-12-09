@@ -1,0 +1,6 @@
+{
+  "type": "cursor",
+  "customerDeliveredSeq": 4,
+  "customerReadSeq": 4,
+  "agentReadSeq": 3
+}

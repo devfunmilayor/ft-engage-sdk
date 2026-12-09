@@ -14,12 +14,16 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
+import io.flutter.embedding.engine.plugins.activity.ActivityAware;
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 
 /** Reads where the app was installed from: the Google Play install referrer, once, with no permission needed. */
-public class FtEngageFlutterPlugin implements FlutterPlugin, MethodChannel.MethodCallHandler {
+public class FtEngageFlutterPlugin implements FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler {
     private MethodChannel channel;
+    private MethodChannel captureChannel;
+    private ChatCapture capture;
     private Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -28,12 +32,38 @@ public class FtEngageFlutterPlugin implements FlutterPlugin, MethodChannel.Metho
         context = binding.getApplicationContext();
         channel = new MethodChannel(binding.getBinaryMessenger(), "ft_engage/install_source");
         channel.setMethodCallHandler(this);
+        captureChannel = new MethodChannel(binding.getBinaryMessenger(), "ft_engage/chat_capture");
+        capture = new ChatCapture(captureChannel);
+        captureChannel.setMethodCallHandler(capture);
+    }
+
+    @Override
+    public void onAttachedToActivity(@NonNull ActivityPluginBinding binding) {
+        if (capture != null) capture.attach(binding.getActivity());
+    }
+
+    @Override
+    public void onDetachedFromActivityForConfigChanges() {
+        if (capture != null) capture.detach();
+    }
+
+    @Override
+    public void onReattachedToActivityForConfigChanges(@NonNull ActivityPluginBinding binding) {
+        onAttachedToActivity(binding);
+    }
+
+    @Override
+    public void onDetachedFromActivity() {
+        if (capture != null) capture.detach();
     }
 
     @Override
     public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
         channel.setMethodCallHandler(null);
         channel = null;
+        if (captureChannel != null) captureChannel.setMethodCallHandler(null);
+        captureChannel = null;
+        capture = null;
     }
 
     @Override

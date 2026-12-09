@@ -1,0 +1,430 @@
+package io.ftengage.chat
+
+import io.ftengage.EngageStorage
+import io.ftengage.MemoryStorage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+import kotlin.math.min
+import kotlin.math.pow
+
+/**
+ * The customer's chat with the app's team: offline-first (history cached, messages queued and sent when back),
+ * live while the screen is open, and light on data (media goes straight to storage, one socket only while visible).
+ * Start it with [FtEngageChat.start] and show [io.ftengage.chat.ui.EngageChatScreen].
+ */
+class FtEngageChat internal constructor(
+    private val api: ChatApi,
+    private val store: EngageStorage,
+    private val liveEndpoint: String?,
+    private val scope: CoroutineScope,
+) {
+    private val state = MutableStateFlow(ChatSnapshot())
+
+    /** Everything the chat screen draws; collect it. */
+    val snapshot: StateFlow<ChatSnapshot> = state.asStateFlow()
+
+    private class Outgoing(val clientId: String, val kind: String, val body: String, val replyTo: String?, val at: String, val media: Media? = null) {
+        class Media(val bytes: ByteArray, val type: String, val extra: ChatAttachment)
+
+        fun toJson(): JSONObject = JSONObject().put("clientId", clientId).put("kind", kind).put("body", body).put("at", at).apply { replyTo?.let { put("replyTo", it) } }
+
+        companion object {
+            fun from(o: JSONObject) = Outgoing(o.optString("clientId"), o.optString("kind", "text"), o.optString("body"), o.optStringOrNull("replyTo"), o.optString("at"))
+        }
+    }
+
+    private val outbox = ArrayDeque<Outgoing>()
+    private var flushing = false
+    private var failures = 0
+    private var visible = false
+    private var disposed = false
+    private var link: ChatLink? = null
+    private var stopLive: (() -> Unit)? = null
+    private var lastTyping = 0L
+    private var retryJob: Job? = null
+    private var readJob: Job? = null
+    private var typingJob: Job? = null
+    private val media = HashMap<String, Pair<String, Long>>()
+
+    companion object {
+        private const val EVENTS = "subscription (\$c: ID!, \$s: Int) { chatEvents(conversationId: \$c, since: \$s) }"
+        private const val TYPING = "mutation (\$c: ID!, \$t: Boolean!) { chatTyping(conversationId: \$c, typing: \$t) }"
+
+        /** Starts chat with its own key from the console (Support → Settings → Chat). It shows cached history at once. */
+        suspend fun start(
+            chatKey: String,
+            endpoint: String,
+            liveEndpoint: String? = null,
+            storage: EngageStorage = MemoryStorage(),
+            installId: String? = null,
+            userId: String? = null,
+            userHash: String? = null,
+            userHashExpiresAt: Long? = null,
+            http: ChatHttp = OkHttpChatHttp(),
+            scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        ): FtEngageChat {
+            val install = installId ?: storage.get("chat.install") ?: "inst_${newClientId()}".also { storage.set("chat.install", it) }
+            val api = ChatApi(endpoint, chatKey, install, userId?.let { Triple(it, userHash, userHashExpiresAt) }, http)
+            return FtEngageChat(api, storage, liveEndpoint, scope).apply {
+                loadCache()
+                refresh()
+            }
+        }
+
+        /** Starts chat with history and unsent messages kept in the app's SharedPreferences, so they survive restarts. */
+        suspend fun start(
+            context: android.content.Context,
+            chatKey: String,
+            endpoint: String,
+            liveEndpoint: String? = null,
+            userId: String? = null,
+            userHash: String? = null,
+            userHashExpiresAt: Long? = null,
+        ): FtEngageChat = start(chatKey, endpoint, liveEndpoint, io.ftengage.SharedPreferencesStorage(context.applicationContext), userId = userId, userHash = userHash, userHashExpiresAt = userHashExpiresAt)
+
+        internal fun newClientId() = UUID.randomUUID().toString()
+    }
+
+    private fun update(change: (ChatSnapshot) -> ChatSnapshot) {
+        state.value = change(state.value)
+        saveCache()
+    }
+
+    private fun loadCache() {
+        store.get("chat.outbox")?.let { raw -> runCatching { JSONArray(raw) }.getOrNull()?.let { a -> repeat(a.length()) { outbox += Outgoing.from(a.getJSONObject(it)) } } }
+        val cache = store.get("chat.cache")?.let { runCatching { JSONObject(it) }.getOrNull() }
+        state.value = if (cache != null) {
+            val msgs = cache.optJSONArray("messages")?.let { a -> List(a.length()) { ChatMessage.from(a.getJSONObject(it)) } } ?: emptyList()
+            val earlier = cache.optJSONArray("earlier")?.let { a -> List(a.length()) { ChatConversation.from(a.getJSONObject(it))!! } } ?: emptyList()
+            state.value.copy(conversation = ChatConversation.from(cache.optJSONObject("conversation")), earlier = earlier, theme = ChatTheme.from(cache.optJSONObject("theme")), messages = mergeChatMessages(msgs, pendingMessages()))
+        } else {
+            state.value.copy(messages = pendingMessages())
+        }
+    }
+
+    private fun saveCache() {
+        val s = state.value
+        val o = JSONObject().put("theme", s.theme.toJson())
+            .put("earlier", JSONArray(s.earlier.map { it.toJson() }))
+            .put("messages", JSONArray(s.messages.filter { !it.pending }.takeLast(200).map { it.toJson() }))
+        s.conversation?.let { o.put("conversation", it.toJson()) }
+        store.set("chat.cache", o.toString())
+    }
+
+    private fun saveOutbox() = store.set("chat.outbox", JSONArray(outbox.filter { it.media == null }.map { it.toJson() }).toString())
+
+    private fun pendingMessages() = outbox.map { o ->
+        ChatMessage(id = o.clientId, kind = o.kind, author = "customer", body = o.body, replyTo = o.replyTo, attachment = o.media?.extra?.copy(key = ""), clientId = o.clientId, at = o.at, pending = true, failed = failures > 0)
+    }
+
+    private fun fail(e: Throwable) = update { it.copy(status = if (e is ChatPaused) (if (e.state == "off") "off" else "paused") else "offline") }
+
+    /** Opens the session, catches up on what is new, and sends anything queued. */
+    suspend fun refresh() {
+        try {
+            val s = api.open().json
+            val all = s.optJSONArray("conversations")?.let { a -> List(a.length()) { ChatConversation.from(a.getJSONObject(it))!! } } ?: emptyList()
+            val known = state.value.conversation?.takeIf { !it.ended }
+            val current = known ?: all.firstOrNull { !it.ended }
+            val earlier = all.filter { it.ended && it.id != current?.id }
+            val options = s.optJSONObject("options")
+            update { it.copy(status = "ready", theme = ChatTheme.from(s.optJSONObject("theme")), dataSaver = options?.optBoolean("dataSaver") ?: false, blockScreenshots = options?.optBoolean("blockScreenshots") ?: false, earlier = earlier.ifEmpty { it.earlier }, error = null) }
+            if (current != null) {
+                val since = state.value.conversation?.takeIf { it.id == current.id }?.lastSeq ?: 0
+                val page = api.messages(current.id, since = since)
+                val got = page.optJSONArray("messages")?.let { a -> List(a.length()) { ChatMessage.from(a.getJSONObject(it)) } } ?: emptyList()
+                update { it.copy(conversation = ChatConversation.from(page.optJSONObject("conversation")) ?: current, messages = mergeChatMessages(if (since > 0) it.messages else emptyList(), got + pendingMessages()), hasOlder = if (since == 0) (got.firstOrNull()?.seq ?: 1) > 1 else it.hasOlder) }
+            }
+            if (visible) goLive()
+            flush()
+        } catch (e: Exception) {
+            fail(e)
+        }
+    }
+
+    /** Call when the chat screen appears: connects the live socket and marks messages read. */
+    fun show() {
+        visible = true
+        scope.launch { refresh() }
+        seen()
+    }
+
+    /** Call when the chat screen goes away: the socket closes; push brings the person back. */
+    fun hide() {
+        visible = false
+        if (state.value.screen == "on") return
+        stopLive?.invoke()
+        stopLive = null
+    }
+
+    private val wantLive get() = visible || state.value.screen == "on"
+
+    private fun goLive() {
+        val c = state.value.conversation ?: return
+        if (liveEndpoint == null || c.ended || stopLive != null) return
+        val l = link ?: ChatLink(liveEndpoint) { api.token }.also { link = it }
+        stopLive = l.subscribe(EVENTS, JSONObject().put("c", c.id).put("s", c.lastSeq), onEnd = {
+            scope.launch {
+                stopLive = null
+                link = null
+                delay(3000)
+                if (wantLive && !disposed) goLive()
+            }
+        }) { data -> data.optJSONObject("chatEvents")?.let { e -> scope.launch { onEvent(e) } } }
+    }
+
+    internal fun onEvent(e: JSONObject) {
+        when (e.optString("type")) {
+            "sync" -> update { s ->
+                val msgs = e.optJSONArray("messages")?.let { a -> List(a.length()) { ChatMessage.from(a.getJSONObject(it)) } } ?: emptyList()
+                s.copy(conversation = ChatConversation.from(e.optJSONObject("conversation")) ?: s.conversation, messages = mergeChatMessages(s.messages, msgs))
+            }
+            "message" -> {
+                val m = ChatMessage.from(e.optJSONObject("message") ?: return)
+                update { s ->
+                    val c = s.conversation
+                    s.copy(messages = mergeChatMessages(s.messages, listOf(m)), agentTyping = if (m.author == "agent") null else s.agentTyping, conversation = if (c != null && m.seq > c.lastSeq) c.copy(lastSeq = m.seq) else c)
+                }
+                if (visible) seen()
+            }
+            "cursor" -> update { s ->
+                s.copy(conversation = s.conversation?.let { c -> c.copy(customerDeliveredSeq = e.optInt("customerDeliveredSeq", c.customerDeliveredSeq), customerReadSeq = e.optInt("customerReadSeq", c.customerReadSeq), agentReadSeq = e.optInt("agentReadSeq", c.agentReadSeq)) })
+            }
+            "typing" -> {
+                typingJob?.cancel()
+                val on = e.optBoolean("on")
+                update { it.copy(agentTyping = if (on) e.optStringOrNull("name") ?: it.conversation?.agentName ?: "The team" else null) }
+                if (on) typingJob = scope.launch {
+                    delay(6000)
+                    update { it.copy(agentTyping = null) }
+                }
+            }
+            "conversation" -> {
+                val c = ChatConversation.from(e.optJSONObject("conversation")) ?: return
+                update { it.copy(conversation = c, screen = if (c.ended) null else it.screen) }
+                if (c.ended) hide()
+            }
+            "screen" -> onScreen(e.optString("action"), e.optString("data"))
+        }
+    }
+
+    private fun queue(o: Outgoing) {
+        outbox += o
+        saveOutbox()
+        update { it.copy(messages = mergeChatMessages(it.messages, pendingMessages())) }
+        scope.launch { flush() }
+    }
+
+    /** Sends text. Works offline: it shows at once with a clock and goes when the network is back. */
+    fun send(text: String, replyTo: String? = null) {
+        val body = text.trim()
+        if (body.isEmpty() || state.value.conversation?.ended == true) return
+        queue(Outgoing(newClientId(), "text", body, replyTo, nowIso()))
+    }
+
+    /** Sends a picture, voice note or PDF that the screen already compressed. */
+    fun sendMedia(kind: String, bytes: ByteArray, type: String, extra: ChatAttachment, caption: String = "", replyTo: String? = null) {
+        if (state.value.conversation?.ended == true) return
+        queue(Outgoing(newClientId(), kind, caption.trim(), replyTo, nowIso(), Outgoing.Media(bytes, type, extra)))
+    }
+
+    private fun onScreen(action: String, data: String) {
+        when (action) {
+            "ask" -> update { it.copy(screen = "asked", screenAskedBy = data.ifEmpty { null }) }
+            "on" -> update { it.copy(screen = "on") }
+            "declined", "stopped" -> {
+                update { it.copy(screen = null, point = null) }
+                if (!visible) hide()
+            }
+            "point" -> {
+                val xy = data.split(",").mapNotNull { it.toDoubleOrNull() }
+                if (xy.size == 2) update { it.copy(point = ChatPoint(xy[0], xy[1], System.currentTimeMillis())) }
+            }
+        }
+    }
+
+    /** Answers the team's ask to see this app's screen. Only the app is shared, masked like replay, never the phone. */
+    suspend fun answerScreenShare(accept: Boolean) {
+        val c = state.value.conversation ?: return
+        if (state.value.screen != "asked") return
+        update { it.copy(screen = if (accept) "on" else null) }
+        try {
+            api.call("POST", "/v1/chat/screen", JSONObject().put("conversationId", c.id).put("action", if (accept) "accept" else "decline"))
+            if (accept) goLive()
+        } catch (e: Exception) {
+            update { it.copy(screen = null) }
+        }
+    }
+
+    /** Stops sharing the screen; the team sees how long it lasted. */
+    suspend fun stopScreenShare() {
+        val c = state.value.conversation ?: return
+        if (state.value.screen == null) return
+        update { it.copy(screen = null, point = null) }
+        if (!visible) hide()
+        runCatching { api.call("POST", "/v1/chat/screen", JSONObject().put("conversationId", c.id).put("action", "stop")) }
+    }
+
+    /** Sends one masked frame while sharing (`data:image/jpeg;base64,…`). Never throws; false when it was not taken. */
+    suspend fun sendScreenFrame(dataUrl: String): Boolean {
+        val c = state.value.conversation ?: return false
+        if (state.value.screen != "on") return false
+        return try {
+            api.call("POST", "/v1/chat/screen/frame", JSONObject().put("conversationId", c.id).put("frame", dataUrl))
+            true
+        } catch (e: ChatProblem) {
+            if (e.status == 409) update { it.copy(screen = null) }
+            false
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** The server will never take this message (too long, chat ended, bad reply): drop it rather than retry forever. */
+    private fun permanent(status: Int) = status in 400..499 && status !in setOf(401, 402, 408, 429)
+
+    /** A reply to a message that was still sending points at its stored copy; anything else not stored is dropped. */
+    private fun storedId(id: String?): String? = id?.let { i -> state.value.messages.firstOrNull { !it.pending && (it.id == i || it.clientId == i) }?.id }
+
+    private suspend fun flush() {
+        if (flushing || state.value.status == "paused" || state.value.status == "off") return
+        flushing = true
+        try {
+            while (outbox.isNotEmpty()) {
+                val o = outbox.first()
+                var conversationId = state.value.conversation?.takeIf { !it.ended }?.id
+                val body = o.toJson().apply {
+                    remove("at")
+                    remove("replyTo")
+                    storedId(o.replyTo)?.let { put("replyTo", it) }
+                }
+                o.media?.let { m ->
+                    val (conv, key) = api.upload(conversationId, o.kind, m.type, m.bytes)
+                    conversationId = conv
+                    body.put("attachment", m.extra.copy(key = key, size = m.bytes.size).toJson())
+                }
+                conversationId?.let { body.put("conversationId", it) }
+                val page = try {
+                    api.call("POST", "/v1/chat/messages", body)
+                } catch (e: ChatProblem) {
+                    if (!permanent(e.status)) throw e
+                    outbox.removeFirst()
+                    saveOutbox()
+                    update { s -> s.copy(error = e.message, messages = s.messages.filter { it.clientId != o.clientId || !it.pending }) }
+                    if (e.status == 409) scope.launch { refresh() }
+                    continue
+                }
+                outbox.removeFirst()
+                saveOutbox()
+                val conv = ChatConversation.from(page.optJSONObject("conversation"))
+                val fresh = state.value.conversation?.id != conv?.id
+                val msgs = page.optJSONArray("messages")?.let { a -> List(a.length()) { ChatMessage.from(a.getJSONObject(it)) } } ?: emptyList()
+                update { it.copy(conversation = conv ?: it.conversation, messages = mergeChatMessages(if (fresh) pendingMessages() else it.messages, msgs), status = if (it.status == "offline") "ready" else it.status) }
+                if (fresh && visible) goLive()
+            }
+            failures = 0
+        } catch (e: ChatPaused) {
+            fail(e)
+        } catch (e: Exception) {
+            failures += 1
+            update { it.copy(status = "offline", messages = mergeChatMessages(it.messages, pendingMessages())) }
+            retryJob?.cancel()
+            val wait = min(60_000.0, 1000 * 2.0.pow(failures)).toLong()
+            retryJob = scope.launch {
+                delay(wait)
+                if (!disposed) refresh()
+            }
+        } finally {
+            flushing = false
+        }
+    }
+
+    /** Call as the person types; the team sees "typing", at most one signal every 3 seconds. */
+    fun typing() {
+        val c = state.value.conversation ?: return
+        val l = link ?: return
+        if (c.ended || System.currentTimeMillis() - lastTyping < 3000) return
+        lastTyping = System.currentTimeMillis()
+        l.send(TYPING, JSONObject().put("c", c.id).put("t", true))
+    }
+
+    /** Marks everything shown as read (the screen is open and scrolled to the newest message). */
+    fun seen() {
+        val c = state.value.conversation ?: return
+        val last = state.value.messages.filter { !it.pending && !it.mine }.maxOfOrNull { it.seq } ?: 0
+        if (last <= c.customerReadSeq) return
+        readJob?.cancel()
+        readJob = scope.launch {
+            delay(1000)
+            runCatching { api.call("POST", "/v1/chat/read", JSONObject().put("conversationId", c.id).put("seq", last)) }
+        }
+    }
+
+    private suspend fun act(path: String, extra: JSONObject = JSONObject()) {
+        val c = state.value.conversation ?: return
+        try {
+            val out = api.call("POST", path, extra.put("conversationId", c.id))
+            ChatConversation.from(out.optJSONObject("conversation"))?.let { conv -> update { it.copy(conversation = conv) } }
+        } catch (e: Exception) {
+            update { it.copy(error = e.message) }
+        }
+    }
+
+    suspend fun talkToPerson() = act("/v1/chat/handoff")
+    suspend fun end() = act("/v1/chat/end")
+    suspend fun rate(rating: Int, comment: String? = null) = act("/v1/chat/rating", JSONObject().put("rating", rating).apply { if (!comment.isNullOrBlank()) put("comment", comment) })
+
+    /** Tells the team about a screenshot or screen recording (`screenshot`, `recording_started`, `recording_stopped`). */
+    suspend fun captured(event: String) = act("/v1/chat/capture", JSONObject().put("event", event))
+
+    /** Leaves an ended chat behind; the next message starts a new one. */
+    fun startNewChat() {
+        val c = state.value.conversation?.takeIf { it.ended } ?: return
+        update { it.copy(earlier = listOf(c) + it.earlier.filter { e -> e.id != c.id }, conversation = null, messages = emptyList()) }
+    }
+
+    suspend fun remove(messageId: String) {
+        try {
+            api.call("DELETE", "/v1/chat/messages/${java.net.URLEncoder.encode(messageId, "UTF-8")}")
+        } catch (e: Exception) {
+            update { it.copy(error = e.message) }
+        }
+    }
+
+    suspend fun loadOlder() {
+        val s = state.value
+        val c = s.conversation ?: return
+        val first = s.messages.firstOrNull { !it.pending } ?: return
+        if (!s.hasOlder) return
+        val page = runCatching { api.messages(c.id, before = first.seq) }.getOrNull() ?: return
+        val msgs = page.optJSONArray("messages")?.let { a -> List(a.length()) { ChatMessage.from(a.getJSONObject(it)) } } ?: emptyList()
+        update { it.copy(messages = mergeChatMessages(msgs, it.messages), hasOlder = page.optBoolean("more")) }
+    }
+
+    /** A 15-minute link to a picture or voice note, cached while it is valid. */
+    suspend fun mediaUrl(key: String): String? {
+        if (key.isEmpty()) return null
+        media[key]?.takeIf { it.second > System.currentTimeMillis() }?.let { return it.first }
+        val url = runCatching { api.mediaUrl(key) }.getOrNull() ?: return null
+        media[key] = url to System.currentTimeMillis() + 12 * 60_000
+        return url
+    }
+
+    /** Stops timers and the socket; call when the app no longer needs chat (tests, sign-out). */
+    fun dispose() {
+        hide()
+        disposed = true
+        scope.cancel()
+    }
+}

@@ -40,6 +40,11 @@ private func alwaysHidden(_ view: UIView) -> Bool {
     return rects
 }
 
+/// A masked picture of the app's key window, masked exactly like replay frames. Used for screen sharing in chat.
+public enum EngageFrames {
+    @MainActor public static func take(_ config: FrameConfig = FrameConfig()) async -> CapturedFrame? { await FrameCapture.take(config) }
+}
+
 enum FrameCapture {
     /// Takes a masked frame of the key window. Returns nil, and nothing is sent, when masking fails or runs late.
     @MainActor static func take(_ config: FrameConfig) async -> CapturedFrame? {

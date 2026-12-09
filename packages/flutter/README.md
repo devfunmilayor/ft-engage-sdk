@@ -13,6 +13,17 @@ await engage.track('signup.completed', props: {'plan': 'free'});
 
 Built on `ft_engage_core`. See the repository docs for the API reference and privacy notes.
 
+## Chat
+
+Chat has its own key (`ck_…`, from Support, Settings, Chat in the console) and a ready-made screen: replies, photos, voice notes, read ticks and typing, offline sending, locked endings and an animated rating.
+
+```dart
+final chat = await engage.chat('ck_live_…');
+EngageChatScreen.open(context, chat);
+```
+
+The plugin also reports screenshots and screen recordings of the chat (iOS, Android 14+ and 15+) and can block them on Android.
+
 ## Where installs came from
 
 On the first launch the SDK reads the Google Play install referrer on Android, or the Apple Search Ads token on iOS 14.3 and later, and reports it once, so installs from FT.Engage tracking links and Search Ads count toward the right campaign. Neither needs a permission prompt. Turn it off with `installSource: false`.

@@ -1,0 +1,318 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:ft_engage_core/ft_engage_core.dart';
+import 'package:test/test.dart';
+
+class FakeChatServer implements ChatHttp {
+  FakeChatServer({this.paused = false});
+
+  bool offline = false;
+  final bool paused;
+  final messages = <Map<String, Object?>>[];
+  final puts = <String>[];
+  Map<String, Object?>? conversation;
+  int sessions = 0;
+  final screenCalls = <String>[];
+
+  Map<String, Object?> _conv() => conversation ??= {
+    'id': 'c1',
+    'state': 'bot',
+    'lastSeq': 0,
+    'customerReadSeq': 0,
+    'agentReadSeq': 0,
+    'customerDeliveredSeq': 0,
+    'createdAt': DateTime.now().toIso8601String(),
+  };
+
+  @override
+  Future<(int, String)> send(
+    String method,
+    Uri url,
+    Map<String, String> headers, [
+    String? body,
+  ]) async {
+    if (offline) throw Exception('offline');
+    final b = body == null
+        ? <String, dynamic>{}
+        : jsonDecode(body) as Map<String, dynamic>;
+    switch (url.path) {
+      case '/v1/chat/session':
+        sessions += 1;
+        if (paused) {
+          return (402, jsonEncode({'error': 'chat_paused', 'state': 'paused'}));
+        }
+        return (
+          200,
+          jsonEncode({
+            'token': 'cs1.t$sessions',
+            'expiresAt': DateTime.now()
+                .add(const Duration(hours: 1))
+                .toIso8601String(),
+            'state': 'trial',
+            'theme': {
+              'teamName': 'Acme',
+              'accent': '#0E7C66',
+              'greeting': 'Hi!',
+            },
+            'options': {'dataSaver': false},
+            'conversations': [if (conversation != null) conversation],
+          }),
+        );
+      case '/v1/chat/messages' when method == 'POST':
+        if (b['body'] == 'x' * 10) {
+          return (400, jsonEncode({'error': 'too_long'}));
+        }
+        final again = messages
+            .where((m) => m['clientId'] == b['clientId'])
+            .firstOrNull;
+        if (again != null) {
+          return (
+            200,
+            jsonEncode({
+              'conversation': _conv(),
+              'messages': [again],
+            }),
+          );
+        }
+        final c = _conv();
+        c['lastSeq'] = (c['lastSeq'] as int) + 1;
+        final m = {
+          'id': 'm${c['lastSeq']}',
+          'seq': c['lastSeq'],
+          'kind': b['kind'],
+          'author': 'customer',
+          'body': b['body'],
+          'replyTo': b['replyTo'],
+          'attachment': b['attachment'],
+          'clientId': b['clientId'],
+          'at': DateTime.now().toIso8601String(),
+        };
+        messages.add(m);
+        return (
+          200,
+          jsonEncode({
+            'conversation': c,
+            'messages': [m],
+          }),
+        );
+      case '/v1/chat/messages':
+        return (
+          200,
+          jsonEncode({'conversation': conversation, 'messages': messages}),
+        );
+      case '/v1/chat/uploads':
+        return (
+          201,
+          jsonEncode({
+            'conversationId': _conv()['id'],
+            'key': 'chat/p/c1/a.jpg',
+            'url': 'https://storage.test/put',
+          }),
+        );
+      case '/v1/chat/screen' || '/v1/chat/screen/frame':
+        screenCalls.add('${url.path} ${b['action'] ?? b['frame']}');
+        return (200, jsonEncode({'ok': true}));
+      case '/v1/chat/end':
+        conversation = {..._conv(), 'state': 'ended', 'endedBy': 'customer'};
+        return (200, jsonEncode({'conversation': conversation}));
+    }
+    return (404, '{}');
+  }
+
+  @override
+  Future<int> put(Uri url, Map<String, String> headers, Uint8List bytes) async {
+    puts.add(url.toString());
+    return 200;
+  }
+}
+
+Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+
+void main() {
+  test(
+    'offline: the message waits on the device and is sent once after a restart',
+    () async {
+      final server = FakeChatServer()..offline = true;
+      final store = MemoryStore();
+      final chat = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        store: store,
+        http: server,
+      );
+      await settle();
+      chat.send('Transfer failed');
+      await settle();
+      expect(chat.snapshot.status, 'offline');
+      expect(chat.snapshot.messages.last.pending, isTrue);
+      await chat.dispose();
+
+      server.offline = false;
+      final again = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        store: store,
+        http: server,
+      );
+      expect(
+        again.snapshot.messages.last.body,
+        'Transfer failed',
+        reason: 'shown from the cache at once',
+      );
+      await settle();
+      expect(server.messages, hasLength(1));
+      expect(again.snapshot.messages.last.pending, isFalse);
+      await again.dispose();
+    },
+  );
+
+  test('paused companies show paused, and nothing is sent', () async {
+    final server = FakeChatServer(paused: true);
+    final chat = await FtEngageChat.start(
+      chatKey: 'ck_test_x',
+      endpoint: 'https://api.test',
+      http: server,
+    );
+    await settle();
+    expect(chat.snapshot.status, 'paused');
+    chat.send('hi');
+    await settle();
+    expect(server.messages, isEmpty);
+    await chat.dispose();
+  });
+
+  test(
+    'pictures upload straight to storage; ended chats lock and a new chat starts next',
+    () async {
+      final server = FakeChatServer();
+      final chat = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        http: server,
+      );
+      await settle();
+      chat.sendMedia(
+        'image',
+        Uint8List.fromList([1, 2, 3]),
+        'image/jpeg',
+        extra: const ChatAttachment(key: '', mime: 'image/jpeg', w: 4, h: 3),
+      );
+      await settle();
+      expect(server.puts, ['https://storage.test/put']);
+      expect(
+        (server.messages.single['attachment'] as Map)['key'],
+        'chat/p/c1/a.jpg',
+      );
+      expect((server.messages.single['attachment'] as Map)['w'], 4);
+      await chat.end();
+      expect(chat.snapshot.conversation?.ended, isTrue);
+      chat.send('ignored');
+      await settle();
+      expect(server.messages, hasLength(1), reason: 'locked');
+      chat.startNewChat();
+      expect(chat.snapshot.earlier.single.id, 'c1');
+      await chat.dispose();
+    },
+  );
+
+  test('merging swaps the pending copy for the stored message', () {
+    final now = DateTime(2026, 12, 8);
+    final merged = mergeChatMessages(
+      [
+        ChatMessage(
+          id: 'x',
+          seq: 0,
+          kind: 'text',
+          author: 'customer',
+          body: 'hi',
+          at: now,
+          clientId: 'k',
+          pending: true,
+        ),
+      ],
+      [
+        ChatMessage(
+          id: 'm1',
+          seq: 1,
+          kind: 'text',
+          author: 'customer',
+          body: 'hi',
+          at: now,
+          clientId: 'k',
+        ),
+      ],
+    );
+    expect(merged.map((m) => m.id), ['m1']);
+  });
+
+  test(
+    'a reply to a message still sending points at its stored copy, and a refused message leaves the queue',
+    () async {
+      final server = FakeChatServer();
+      final chat = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        http: server,
+      );
+      chat.send('first');
+      final pendingId = chat.snapshot.messages.first.id;
+      chat.send('quoting the first', replyTo: pendingId);
+      chat.send('x' * 10);
+      chat.send('after the refused one');
+      for (var i = 0; i < 40 && server.messages.length < 3; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(server.messages[1]['replyTo'], 'm1');
+      expect(chat.snapshot.messages.map((m) => m.body), [
+        'first',
+        'quoting the first',
+        'after the refused one',
+      ]);
+      expect(chat.snapshot.error, 'too_long');
+      expect(chat.snapshot.messages.every((m) => !m.pending), isTrue);
+      chat.dispose();
+    },
+  );
+
+  test(
+    'screen sharing: the ask shows, agreeing sends frames, pointing shows, and stopping ends it',
+    () async {
+      final server = FakeChatServer();
+      final chat = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        http: server,
+      );
+      chat.send('The pay button does nothing');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(await chat.sendScreenFrame('data:image/png;base64,AA=='), isFalse);
+      chat.debugLiveEvent({'type': 'screen', 'action': 'ask', 'data': 'Ada'});
+      expect(chat.snapshot.screen, 'asked');
+      expect(chat.snapshot.screenAskedBy, 'Ada');
+      await chat.answerScreenShare(accept: true);
+      expect(chat.snapshot.screen, 'on');
+      expect(await chat.sendScreenFrame('data:image/png;base64,AA=='), isTrue);
+      chat.debugLiveEvent({
+        'type': 'screen',
+        'action': 'point',
+        'data': '0.5000,0.2500',
+      });
+      expect(chat.snapshot.point?.x, 0.5);
+      expect(chat.snapshot.point?.y, 0.25);
+      await chat.stopScreenShare();
+      expect(chat.snapshot.screen, isNull);
+      expect(server.screenCalls, [
+        '/v1/chat/screen accept',
+        '/v1/chat/screen/frame data:image/png;base64,AA==',
+        '/v1/chat/screen stop',
+      ]);
+      chat.debugLiveEvent({'type': 'screen', 'action': 'ask', 'data': ''});
+      await chat.answerScreenShare(accept: false);
+      expect(chat.snapshot.screen, isNull);
+      expect(server.screenCalls.last, '/v1/chat/screen decline');
+      chat.dispose();
+    },
+  );
+}

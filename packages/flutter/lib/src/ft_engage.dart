@@ -335,6 +335,24 @@ class FtEngage with WidgetsBindingObserver {
     if (store != null) await forgetInstallSource(store);
   }
 
+  /// Chat with the app's team (chat v2), with its own key from the console. It shares this device and storage, works
+  /// offline, and sends photos and voice notes. Show it with [EngageChatScreen.open].
+  Future<FtEngageChat> chat(
+    String chatKey, {
+    String? userId,
+    String? userHash,
+    int? userHashExpiresAt,
+  }) => FtEngageChat.start(
+    chatKey: chatKey,
+    endpoint: client.config.endpoint.toString(),
+    liveEndpoint: client.config.liveEndpoint,
+    store: _store,
+    installId: client.installId,
+    userId: userId,
+    userHash: userHash,
+    userHashExpiresAt: userHashExpiresAt,
+  );
+
   void dispose() {
     if (_observing) WidgetsBinding.instance.removeObserver(this);
     _observing = false;
