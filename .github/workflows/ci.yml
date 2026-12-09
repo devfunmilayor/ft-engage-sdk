@@ -74,7 +74,7 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-4.16-sdk36
           restore-keys: robolectric-
-      - run: cd packages/android && ./gradlew --no-daemon :ftengage:testDebugUnitTest :ftengage:assembleRelease
+      - run: cd packages/android && ./gradlew --no-daemon :ftengage:testDebugUnitTest :ftengage:assembleRelease :ftengage-chat:testDebugUnitTest :ftengage-chat:assembleRelease
 
   server:
     runs-on: ubuntu-latest
