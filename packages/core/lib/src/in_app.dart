@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'clock.dart';
+import 'engage_action.dart';
+import 'in_app_design.dart';
 import 'storage.dart';
 
 enum InAppLayout { modal, banner }
@@ -31,6 +33,9 @@ class InAppMessage {
     this.imageUrl,
     List<InAppPart>? parts,
     this.direct = false,
+    this.design,
+    this.priority = 50,
+    this.holdout = false,
   }) : _position = position,
        _parts = parts;
 
@@ -55,6 +60,22 @@ class InAppMessage {
   /// A reply to a problem this person just reported. Shown as soon as it
   /// arrives instead of waiting for its trigger.
   final bool direct;
+
+  /// The version 2 design, when the server sent one this version understands.
+  /// Without it, draw the plain card from [title], [body], [imageUrl] and
+  /// [buttonLabel].
+  final InAppDesign? design;
+
+  /// 0 to 100. Higher is offered first; equal priorities go to the most
+  /// recently updated message.
+  final int priority;
+
+  /// True when this person is in the holdout: they would see the message but
+  /// are held back, so its lift can be measured. Never draw it.
+  final bool holdout;
+
+  /// What tapping a plain message's button does.
+  EngageAction? get plainAction => EngageAction.fromLink(actionUrl);
 
   /// Where the message sits: as set in the console, or the middle for a
   /// modal and the top for a banner.
@@ -118,6 +139,9 @@ class InAppMessage {
               ]
             : null,
         direct: j['direct'] == true,
+        design: InAppDesign.tryParse(j['design']),
+        priority: (j['priority'] as int? ?? 50).clamp(0, 100),
+        holdout: j['holdout'] == true,
       );
     } on Object {
       return null;
@@ -150,6 +174,7 @@ class InAppEngine {
 
   static const messagesKey = 'ft_engage.in_app.messages';
   static const historyKey = 'ft_engage.in_app.history';
+  static const heldKey = 'ft_engage.in_app.held';
 
   final KeyValueStore _store;
   final Clock _clock;
@@ -160,6 +185,7 @@ class InAppEngine {
 
   List<InAppMessage> _messages = const [];
   Map<String, ({int shows, DateTime last})> _history = {};
+  Set<String> _held = {};
   DateTime? _fetchedAt;
   String? _onScreen;
   bool _waiting = false;
@@ -184,6 +210,12 @@ class InAppEngine {
       };
     } on Object {
       _history = {};
+    }
+    try {
+      final raw = await _store.read(heldKey);
+      _held = raw == null ? {} : {...(jsonDecode(raw) as List).cast<String>()};
+    } on Object {
+      _held = {};
     }
   }
 
@@ -245,15 +277,25 @@ class InAppEngine {
   void onEvent(String name, String? screen) {
     if (name.startsWith('inapp.') || _onScreen != null || _waiting) return;
     final now = _clock.now();
-    final candidates = [
-      for (final m in _messages)
-        if (m.triggerEvent == name &&
-            (m.triggerScreen == null || m.triggerScreen == screen) &&
-            _allowed(m, now))
-          m,
-    ]..sort((a, b) => (b.updatedAt ?? now).compareTo(a.updatedAt ?? now));
+    final candidates =
+        [
+          for (final m in _messages)
+            if (m.triggerEvent == name &&
+                (m.triggerScreen == null || m.triggerScreen == screen) &&
+                _allowed(m, now))
+              m,
+        ]..sort((a, b) {
+          final byPriority = b.priority.compareTo(a.priority);
+          return byPriority != 0
+              ? byPriority
+              : (b.updatedAt ?? now).compareTo(a.updatedAt ?? now);
+        });
     if (candidates.isEmpty) return;
     final pick = candidates.first;
+    if (pick.holdout) {
+      unawaited(_hold(pick));
+      return;
+    }
     _waiting = true;
     Future<void>.delayed(pick.delay, () {
       _waiting = false;
@@ -261,6 +303,14 @@ class InAppEngine {
       _onScreen = pick.id;
       _due.add(pick);
     });
+  }
+
+  /// The person is in the holdout for [m]: nothing is shown, and `inapp.held`
+  /// is reported the first time only, so the held group can be counted.
+  Future<void> _hold(InAppMessage m) async {
+    if (!_held.add(m.id)) return;
+    await _store.write(heldKey, jsonEncode(_held.toList()));
+    await _report('inapp.held', m);
   }
 
   bool _allowed(InAppMessage m, DateTime now) {
@@ -309,9 +359,11 @@ class InAppEngine {
   Future<void> forget() async {
     _messages = const [];
     _history = {};
+    _held = {};
     _onScreen = null;
     await _store.delete(messagesKey);
     await _store.delete(historyKey);
+    await _store.delete(heldKey);
   }
 
   Future<void> dispose() => _due.close();

@@ -3,10 +3,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
+
 import 'attribution.dart';
 import 'clock.dart';
 import 'config.dart';
 import 'consent.dart';
+import 'engage_action.dart';
 import 'identity.dart';
 import 'identity_payload.dart';
 import 'in_app.dart';
@@ -407,6 +410,65 @@ class EngageClient {
     } on TransportException {
       return null;
     }
+  }
+
+  static const _screensKey = 'ft_engage.screens.sent';
+  List<EngageScreen>? _pendingScreens;
+
+  /// Tells FT.Engage which screens your app can open, so the console offers
+  /// them as destinations for buttons, push messages and links. Safe to call
+  /// on every start: the same list is not sent again for a week. Offline, it
+  /// is kept and sent the next time [retryScreens] runs. Returns true when
+  /// the server has the list.
+  Future<bool> registerScreens(List<EngageScreen> screens) async {
+    final valid = <String, EngageScreen>{
+      for (final s in screens)
+        if (s.valid) s.route: s,
+    }.values.take(300).toList();
+    if (valid.isEmpty) return false;
+    _pendingScreens = valid;
+    return retryScreens();
+  }
+
+  /// Sends the screens still waiting to be registered.
+  Future<bool> retryScreens() async {
+    final screens = _pendingScreens;
+    if (screens == null) return true;
+    final body = jsonEncode({
+      'routes': [for (final s in screens) s.toJson()],
+    });
+    final digest = sha256.convert(utf8.encode(body)).toString();
+    final now = _clock.now();
+    try {
+      final saved = await _store.read(_screensKey);
+      final parts = saved?.split(' ');
+      final at = parts != null && parts.length == 2
+          ? DateTime.tryParse(parts[1])
+          : null;
+      if (parts != null &&
+          parts[0] == digest &&
+          at != null &&
+          now.difference(at) < const Duration(days: 7)) {
+        _pendingScreens = null;
+        return true;
+      }
+      final response = await _transport.post(
+        _url('/v1/app/routes'),
+        _headers,
+        body,
+      );
+      if (response.status == 200) {
+        await _store.write(_screensKey, '$digest ${now.toIso8601String()}');
+        _pendingScreens = null;
+        return true;
+      }
+      if (response.status == 400 || response.status == 404) {
+        _pendingScreens = null;
+      }
+    } on TransportException {
+      return false;
+    }
+    return false;
   }
 
   /// The App Inbox for this person, or `null` when it cannot be read.
