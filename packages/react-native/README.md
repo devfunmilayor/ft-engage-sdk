@@ -54,6 +54,16 @@ trackPush(engage, messaging(), { onChat: (conversationId) => navigation.navigate
 
 Cards, banners, sheets, full screens, carousels and image areas with buttons, drawn with React Native components. A banner floats over your app and lets touches through around it. `onAction` gets `openScreen`, `openUrl`, `deepLink`, `openChat` and `pushPermission` (return `true` when handled); the SDK handles `close`, `page`, `track` and `copy`. React Native has no clipboard of its own, so pass `onCopy`. Tell the console which screens you have: `initEngage({ …, screens: [{ route: '/cards', name: 'Cards' }] })`, or `engage.registerScreens([...])`. `app.opened` is reported at every session start and when the app returns to the front.
 
+## Deep links, also after an install
+
+```tsx
+const { engage } = await initEngage({ publicKey, endpoint, autoLinks: true });
+
+useDeepLink((l) => navigation.navigate(l.route ?? 'Home', l.params));
+```
+
+`autoLinks` reports every `https` link that opens the app. Leave it off and call `engage.handleLink(url)` to choose which. `useDeepLink` also delivers the link that led to the install, once, with `l.deferred === true`. On an iPhone with no Search Ads token the match is by network and OS version, so check `l.confidence === 'probable'` before doing anything sensitive; turn it off with `probableMatching: false`.
+
 ## Report issues
 
 ```ts

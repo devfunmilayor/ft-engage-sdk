@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased 0.28.0
+
+- Deferred deep links. `engage.handleLink(Uri)` reports a universal link or app link and finds out where it leads; `engage.deepLinks` and `engage.onDeepLink((link) => ...)` deliver each link once, including the link that led to the install (`link.deferred`). A link that arrives before you listen is handed over when you do. `trackLinkOpened` still works.
+- On an iPhone first open with no Apple Search Ads token, the SDK asks FT.Engage for a probable match by network and OS version, once. Matches are labelled `link.confidence == 'probable'`. Turn it off with `FtEngage.init(probableMatching: false)`. Android sends only the Play install referrer.
+- Links that could not be reported offline are tried again on the next start, for up to a day.
+
 ## 0.27.0
 
 - `EngageInApp` draws every version 2 design: card, banner, sheet, full screen, carousel (swipe and page dots), tappable image, with the console's colours, corner radius, overlay, animation and close button, in light and dark, and without animation when the person asked for less motion.

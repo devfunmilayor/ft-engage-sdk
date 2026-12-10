@@ -34,6 +34,18 @@ PushTracker(track: engage.track, onChat: (_) => EngageChatScreen.open(navigatorK
 
 On the first launch the SDK reads the Google Play install referrer on Android, or the Apple Search Ads token on iOS 14.3 and later, and reports it once, so installs from FT.Engage tracking links and Search Ads count toward the right campaign. Neither needs a permission prompt. Turn it off with `installSource: false`.
 
+## Deep links, also after an install
+
+Tell FT.Engage when a link opens the app and send the person where it leads. With `app_links` and `go_router`:
+
+```dart
+final links = AppLinks();
+links.uriLinkStream.listen(engage.handleLink);
+engage.onDeepLink((l) => router.go(l.route ?? '/', extra: l.params));
+```
+
+`onDeepLink` also delivers the link that led to the install, once, with `l.deferred == true`. On an iPhone with no Search Ads token the match is by network and OS version, so check `l.confidence == 'probable'` before doing anything sensitive. Each link is delivered once, a link that arrives before you listen waits, and `engage.deepLinks` is the same as a stream. Turn the iPhone match off with `FtEngage.init(probableMatching: false)`.
+
 ## Report issues
 
 ```dart

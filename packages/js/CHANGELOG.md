@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased 0.28.0
+
+- Deferred deep links. `engage.handleLink(url)` reports an `https` universal or app link and resolves with `EngageDeepLink` (`route`, `params`, `url`, `source`, `campaign`, `link`, `deferred`, `method`, `confidence`). `engage.onDeepLink(callback)` delivers each link once and returns a function that stops it; a link that arrives before you listen waits for you, across restarts, for a day. Offline, a link is kept and tried again on the next start, for up to a day.
+- `linkDomains: ['go.acme.com']` in the config makes `autoTrack` call `handleLink(location.href)` on load when the page is on one of those hosts. Without it, call `handleLink` yourself.
+- `reportInstallSource` accepts `probable` and `osVersion` for an iPhone first open and delivers the link that led to the install with `deferred: true`. `probableMatching: false` turns the match off.
+
 ## 0.27.0
 
 - In-app messages version 2: designs with cards, banners, sheets, full screens, carousels (dots, swipe, arrow keys), image areas with up to four tappable hotspots and a custom layout (`onCustom`). Blocks: heading, text, image, buttons (primary, secondary, text, up to three actions each), divider, spacer, rating, countdown and a copyable code. Style overrides, animations, light and dark mode and reduced motion are respected; Esc closes, Tab stays inside dialogs.

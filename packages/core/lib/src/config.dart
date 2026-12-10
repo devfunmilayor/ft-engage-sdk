@@ -15,6 +15,7 @@ class EngageConfig {
     this.appId,
     this.liveEndpoint,
     this.sync = true,
+    this.probableMatching = true,
   }) : batchSize = batchSize.clamp(1, maxBatchSize) {
     if (publicKey.startsWith('sk_')) {
       throw const EngageConfigException(
@@ -57,4 +58,9 @@ class EngageConfig {
   /// Send each flush as one GraphQL Sync request (default). False keeps the
   /// older one-request-per-kind REST calls.
   final bool sync;
+
+  /// On an iPhone first open with nothing else to go on, ask FT.Engage to match
+  /// the install to a recent link click by network and OS version. Matches are
+  /// labelled `probable`. Turn off to attribute only on exact signals.
+  final bool probableMatching;
 }

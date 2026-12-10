@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
@@ -20,19 +22,44 @@ Future<InstallSource> readInstallSource() async {
   }
 }
 
+/// `17.2` from iOS's "Version 17.2 (Build 21C62)", or null when there is no
+/// number in [raw].
+String? parseOsVersion(String? raw) {
+  final found = RegExp(r'(\d+)(?:\.(\d+))?').firstMatch(raw ?? '');
+  if (found == null) return null;
+  final minor = found.group(2);
+  return minor == null ? found.group(1) : '${found.group(1)}.$minor';
+}
+
+String? _platformOsVersion() {
+  try {
+    return parseOsVersion(Platform.operatingSystemVersion);
+  } on Object {
+    return null;
+  }
+}
+
 /// Sends the install source once, so installs from FT.Engage links and
 /// Search Ads count toward the right campaign without app code. A failed or
 /// early attempt is tried again on the next two launches.
+///
+/// With [probable] (an iPhone first open that has no Search Ads token), the
+/// install is matched to a recent link click by network and OS version
+/// ([osVersion], default the device's), asked once, on the first launch only.
 Future<void> reportInstallSource(
   EngageClient client,
   KeyValueStore store, {
   Future<InstallSource> Function() read = readInstallSource,
+  bool probable = false,
+  String? Function() osVersion = _platformOsVersion,
 }) async {
   if (!client.canCollect || await store.read(_doneKey) != null) return;
   final tries = int.tryParse(await store.read(_triesKey) ?? '') ?? 0;
   if (tries >= _maxTries) return;
   final found = await read();
-  if ((found.referrer ?? '').isEmpty && (found.appleToken ?? '').isEmpty) {
+  final nothing =
+      (found.referrer ?? '').isEmpty && (found.appleToken ?? '').isEmpty;
+  if (nothing && !(probable && tries == 0)) {
     await store.write(_doneKey, '1');
     return;
   }
@@ -40,7 +67,13 @@ Future<void> reportInstallSource(
   final result = await client.reportAttribution(
     referrer: found.referrer,
     appleToken: found.appleToken,
+    probable: nothing,
+    osVersion: nothing ? osVersion() : null,
   );
+  if (nothing) {
+    await store.write(_doneKey, '1');
+    return;
+  }
   if (result != null && !result.retry) await store.write(_doneKey, '1');
 }
 

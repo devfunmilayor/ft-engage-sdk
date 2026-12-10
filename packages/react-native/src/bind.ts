@@ -19,6 +19,8 @@ export interface NativeDeps {
     verified(): Promise<void>;
   };
   installSource?: () => Promise<{ referrer?: string | null; appleToken?: string | null } | null>;
+  /** The OS version, such as `17.2` or `17.2.1`, for the probable match on an iPhone first open. */
+  osVersion?: string | number;
   asyncStorage: { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void> };
 }
 
@@ -36,6 +38,19 @@ export type RnConfig = Omit<EngageConfig, 'platform' | 'storage' | 'integrity'> 
   installSource?: boolean;
   /** The screens your app can open, such as `[{ route: '/cards', name: 'Cards' }, { route: '/transfer/:id', name: 'Transfer' }]`, so the console offers them as destinations for buttons and links. */
   screens?: Array<{ route: string; name: string }>;
+  /**
+   * Report every `https` link that opens the app (universal links and app links) with `Linking.getInitialURL()` and
+   * the `url` event, and deliver where it leads to `onDeepLink` and `useDeepLink`. Off until set; without it, call
+   * `engage.handleLink(url)` yourself.
+   */
+  autoLinks?: boolean;
+};
+
+/** `17.2` from `17.2.1`, `17` from `17`, or null. */
+export const parseOsVersion = (raw: string | number | undefined): string | null => {
+  const found = /^(\d+)(?:\.(\d+))?/.exec(String(raw ?? '').trim());
+  if (!found) return null;
+  return found[2] === undefined ? found[1]! : `${found[1]}.${found[2]}`;
 };
 
 const ERRORISH = /error|fail|wrong|invalid|incorrect|unable|could ?n[o']t|can ?n[o']t|try again|declined|insufficient|expired|denied|blocked|locked|went wrong|not found|timed? ?out|no internet|offline/i;
@@ -74,10 +89,14 @@ export const bind = async (config: RnConfig, deps: NativeDeps): Promise<BoundEng
       .then((r) => (r?.verified && lastKind === 'app_attest' ? native.verified() : undefined))
       .catch(() => undefined);
   }
-  if (config.installSource !== false && deps.installSource && platform !== 'web') {
-    void deps
-      .installSource()
-      .then((found) => (found ? engage.reportInstallSource(found) : undefined))
+  if (config.installSource !== false && platform !== 'web' && (deps.installSource || platform === 'ios')) {
+    const osVersion = parseOsVersion(deps.osVersion);
+    void (deps.installSource ? deps.installSource() : Promise.resolve(null))
+      .then((found) => {
+        const probable = platform === 'ios' && config.probableMatching !== false;
+        const source = { ...(found ?? {}), ...(probable ? { probable: true, ...(osVersion ? { osVersion } : {}) } : {}) };
+        return found || probable ? engage.reportInstallSource(source) : undefined;
+      })
       .catch(() => undefined);
   }
   if (config.screens?.length) void engage.registerScreens(config.screens).catch(() => undefined);
@@ -124,10 +143,16 @@ export const bind = async (config: RnConfig, deps: NativeDeps): Promise<BoundEng
     };
     stops.push(() => (holder.alert = original));
   }
-  if (config.links !== false) {
+  if (config.links !== false || config.autoLinks === true) {
     const first = await deps.linking.getInitialURL().catch(() => null);
-    if (first) await engage.openedFrom(first);
-    const link = deps.linking.addEventListener('url', (e) => void engage.openedFrom(e.url));
+    if (first) {
+      if (config.links !== false) await engage.openedFrom(first);
+      if (config.autoLinks === true) void engage.handleLink(first).catch(() => undefined);
+    }
+    const link = deps.linking.addEventListener('url', (e) => {
+      if (config.links !== false) void engage.openedFrom(e.url);
+      if (config.autoLinks === true) void engage.handleLink(e.url).catch(() => undefined);
+    });
     stops.push(() => link.remove());
   }
   return { engage, stop: () => stops.forEach((s) => s()) };

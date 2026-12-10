@@ -1,3 +1,5 @@
+import 'deep_link.dart';
+
 class AttributionResult {
   const AttributionResult({
     required this.attributed,
@@ -6,6 +8,8 @@ class AttributionResult {
     this.campaign,
     this.method,
     this.deepLink,
+    this.deepLinkValue,
+    this.confidence,
     this.retry = false,
   });
 
@@ -17,6 +21,8 @@ class AttributionResult {
         campaign: json['campaign'] as String?,
         method: json['method'] as String?,
         deepLink: json['deepLink'] as String?,
+        deepLinkValue: deepLinkFromBody(json, deferred: true),
+        confidence: json['confidence'] as String?,
         retry: json['retry'] == true,
       );
 
@@ -26,6 +32,12 @@ class AttributionResult {
   final String? campaign;
   final String? method;
   final String? deepLink;
+
+  /// The link that led to the install, as a screen and parameters.
+  final EngageDeepLink? deepLinkValue;
+
+  /// `exact`, or `probable` for a match by network and OS version.
+  final String? confidence;
   final bool retry;
 
   Map<String, Object?> toJson() => {
@@ -35,5 +47,7 @@ class AttributionResult {
     'campaign': campaign,
     'method': method,
     'deepLink': deepLink,
+    'confidence': confidence,
+    if (deepLinkValue != null) 'deepLinkValue': deepLinkValue!.toJson(),
   };
 }

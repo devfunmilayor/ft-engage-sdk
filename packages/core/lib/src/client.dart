@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 
 import 'attribution.dart';
+import 'deep_link.dart';
 import 'clock.dart';
 import 'config.dart';
 import 'consent.dart';
@@ -90,6 +91,8 @@ class EngageClient {
   static const _identifyKey = 'ft_engage.identify';
   static const _logoutKey = 'ft_engage.logout';
   static const _attributionKey = 'ft_engage.attribution';
+  static const _linkQueueKey = 'ft_engage.links.queue';
+  static const _linkMaxAge = Duration(hours: 24);
   static const _issuesKey = 'ft_engage.issues';
   static const _maxPendingIssues = 20;
   static const _baseBackoff = Duration(seconds: 5);
@@ -113,6 +116,9 @@ class EngageClient {
   Future<FlushResult>? _flushing;
   bool _flushingFullOnly = false;
   Timer? _timer;
+
+  /// Links the person opened or arrived through, delivered once to the app.
+  late final DeepLinkHub links = DeepLinkHub(_store, _clock);
 
   static Future<EngageClient> create({
     required EngageConfig config,
@@ -164,6 +170,7 @@ class EngageClient {
         (_) => unawaited(client.flush()),
       );
     }
+    await client.links.load();
     return client;
   }
 
@@ -291,13 +298,21 @@ class EngageClient {
     await flush(force: true);
   }
 
+  /// Tells FT.Engage where the install came from. On an iPhone first open
+  /// with nothing else to go on, [probable] asks for a match by network and
+  /// OS version ([osVersion], such as `17.2`); that match is labelled
+  /// `probable`. A link that led to the install is delivered once to
+  /// `links` with `deferred: true`.
   Future<AttributionResult?> reportAttribution({
     String? referrer,
     String? appleToken,
+    bool probable = false,
+    String? osVersion,
   }) async {
     final hasReferrer = (referrer ?? '').isNotEmpty;
     final hasToken = (appleToken ?? '').isNotEmpty;
-    if (!canCollect || (!hasReferrer && !hasToken)) {
+    final askProbable = probable && !hasReferrer && !hasToken;
+    if (!canCollect || (!hasReferrer && !hasToken && !askProbable)) {
       return null;
     }
     final cached = await _store.read(_attributionKey);
@@ -315,6 +330,9 @@ class EngageClient {
           'installId': _installId,
           if (hasReferrer) 'referrer': referrer,
           if (hasToken) 'appleToken': appleToken,
+          if (askProbable) 'probable': true,
+          if (askProbable && (osVersion ?? '').isNotEmpty)
+            'osVersion': osVersion,
         }),
       );
       if (response.status == 404) {
@@ -323,16 +341,109 @@ class EngageClient {
       if (response.status != 200) {
         return null;
       }
-      final result = AttributionResult.fromJson(
-        jsonDecode(response.body) as Map<String, dynamic>,
-      );
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final result = AttributionResult.fromJson(body);
       if (result.attributed) {
         await _store.write(_attributionKey, jsonEncode(result.toJson()));
+      }
+      final link = deepLinkFromBody(body, deferred: true);
+      if (result.attributed && link != null && !await links.deferredDone()) {
+        await links.markDeferred();
+        await links.deliver(link, key: 'deferred');
       }
       return result;
     } on TransportException {
       return null;
     }
+  }
+
+  /// Reports that the app was opened from [url] (a universal link or app link
+  /// on your link domain) and delivers where it leads to `links`. Only
+  /// `https` addresses count. Offline, the link is kept and tried again by
+  /// [retryLinks] for up to a day. Returns the link, or null when there is
+  /// none, nothing to collect, or it will be retried.
+  Future<EngageDeepLink?> handleLink(Uri url) async {
+    final text = url.toString();
+    if (url.scheme != 'https' || text.length > 1000 || !canCollect) return null;
+    await flush(force: true);
+    return (await _openLink(text, queue: true)).$1;
+  }
+
+  /// Sends the links that could not be reported earlier.
+  Future<void> retryLinks() async {
+    if (!canCollect) return;
+    final queued = await _readLinkQueue();
+    if (queued.isEmpty) return;
+    await flush(force: true);
+    final keep = <Map<String, String>>[];
+    for (final item in queued) {
+      final (_, retry) = await _openLink(item['url']!, queue: false);
+      if (retry) keep.add(item);
+    }
+    await _writeLinkQueue(keep);
+  }
+
+  Future<(EngageDeepLink?, bool)> _openLink(
+    String url, {
+    required bool queue,
+  }) async {
+    try {
+      final response = await _transport.post(
+        _url('/v1/attribution/open'),
+        _headers,
+        jsonEncode({'installId': _installId, 'url': url}),
+      );
+      if (response.status == 200) {
+        final link = deepLinkFromBody(
+          jsonDecode(response.body) as Map<String, dynamic>,
+        );
+        if (link != null) await links.deliver(link, key: url);
+        return (link, false);
+      }
+      if (response.status == 429 || response.status >= 500) {
+        if (queue) await _queueLink(url);
+        return (null, true);
+      }
+      return (null, false);
+    } on TransportException {
+      if (queue) await _queueLink(url);
+      return (null, true);
+    }
+  }
+
+  Future<List<Map<String, String>>> _readLinkQueue() async {
+    try {
+      final saved = await _store.read(_linkQueueKey);
+      if (saved == null) return [];
+      final now = _clock.now();
+      final items = <Map<String, String>>[];
+      for (final item in jsonDecode(saved) as List<dynamic>) {
+        if (item is! Map || item['url'] is! String) continue;
+        final at = DateTime.tryParse('${item['at']}');
+        if (at == null || now.difference(at) > _linkMaxAge) continue;
+        items.add({'url': item['url'] as String, 'at': '${item['at']}'});
+      }
+      return items;
+    } on Object {
+      return [];
+    }
+  }
+
+  Future<void> _writeLinkQueue(List<Map<String, String>> items) async {
+    if (items.isEmpty) {
+      await _store.delete(_linkQueueKey);
+    } else {
+      await _store.write(_linkQueueKey, jsonEncode(items));
+    }
+  }
+
+  Future<void> _queueLink(String url) async {
+    final items = await _readLinkQueue();
+    if (items.any((i) => i['url'] == url)) return;
+    items.add({'url': url, 'at': _clock.now().toIso8601String()});
+    await _writeLinkQueue(
+      items.length > 5 ? items.sublist(items.length - 5) : items,
+    );
   }
 
   Future<void> trackLinkOpened(Uri link) {
@@ -868,6 +979,7 @@ class EngageClient {
       _identifyKey,
       _logoutKey,
       _attributionKey,
+      _linkQueueKey,
       SessionTracker.storageKey,
       InAppEngine.messagesKey,
       InAppEngine.historyKey,
@@ -877,6 +989,7 @@ class EngageClient {
     ]) {
       await _store.delete(key);
     }
+    await links.forget();
     _pendingRegister = null;
     _pendingIdentify = null;
     _pendingLogout = false;
