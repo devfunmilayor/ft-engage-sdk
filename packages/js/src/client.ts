@@ -146,6 +146,8 @@ export class FtEngage {
   ai: EdgeModels | null = null;
   private readonly struggle = new StruggleTracker();
   private lastCode: string | null = null;
+  private screensSent: string | null = null;
+  private openedAt = 0;
 
   private constructor(config: EngageConfig) {
     this.config = config;
@@ -352,6 +354,8 @@ export class FtEngage {
       this.reported.clear();
       this.lastActivity = now;
       this.enqueue('session.started', { sid: this.sid });
+      this.enqueue('app.opened', { sid: this.sid });
+      this.openedAt = now;
     }
     this.lastActivity = now;
     return this.sid;
@@ -377,6 +381,7 @@ export class FtEngage {
 
   track(name: string, props: Record<string, unknown> = {}, options: { screen?: string } = {}) {
     this.active();
+    if (name === 'app.opened' && this.now().getTime() - this.openedAt < 2000) return;
     this.enqueue(name, cleanProps(props), options.screen ?? this.screenName ?? undefined);
   }
 
@@ -790,6 +795,31 @@ export class FtEngage {
   async markInboxRead(ids: string[]): Promise<boolean> {
     if (!this.consent || ids.length === 0) return false;
     return (await this.post('/v1/inbox/read', { installId: this.installId, ids: ids.slice(0, 100) }).catch(() => 0)) === 200;
+  }
+
+  /**
+   * Tells FT.Engage which screens your app can open, so the console offers them as destinations for buttons, push
+   * messages and links: `registerScreens([{ route: '/cards', name: 'Cards' }, { route: '/transfer/:id', name: 'Transfer' }])`.
+   * `:name` parts are parameters. Sent once per start for the same list; fails quietly when offline. Resolves true when sent.
+   */
+  async registerScreens(screens: Array<{ route: string; name: string }>): Promise<boolean> {
+    const clean = new Map<string, string>();
+    for (const s of screens.slice(0, 300)) {
+      const route = typeof s?.route === 'string' ? s.route.trim() : '';
+      const name = typeof s?.name === 'string' ? s.name.trim().slice(0, 80) : '';
+      if (/^\/[A-Za-z0-9/_:.-]{0,199}$/.test(route) && name) clean.set(route, name);
+    }
+    if (clean.size === 0) return false;
+    const routes = [...clean].map(([route, name]) => ({ route, name })).sort((a, b) => (a.route < b.route ? -1 : 1));
+    const signature = JSON.stringify(routes);
+    if (signature === this.screensSent) return true;
+    try {
+      if ((await this.post('/v1/app/routes', { routes })) !== 200) return false;
+    } catch {
+      return false;
+    }
+    this.screensSent = signature;
+    return true;
   }
 
   /** Removes inbox messages for this person, on every device. */

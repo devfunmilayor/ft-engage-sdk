@@ -38,6 +38,22 @@ const { snapshot, send, sendMedia, talkToPerson, end, rate } = useChat(engage, '
 trackPush(engage, messaging(), { onChat: (conversationId) => navigation.navigate('Chat') })
 ```
 
+## In-app messages (0.27)
+
+```tsx
+<EngageInApp
+  engage={engage}
+  onAction={(action) => {
+    if (action.type === 'openScreen') { navigation.navigate(action.route!, action.params); return true; }
+    return false; // links open on their own
+  }}
+  onCopy={(text) => Clipboard.setString(text)}
+  onCustom={({ custom, tap, close }) => setMySurvey({ custom, tap, close })} // layout "custom" only
+/>
+```
+
+Cards, banners, sheets, full screens, carousels and image areas with buttons, drawn with React Native components. A banner floats over your app and lets touches through around it. `onAction` gets `openScreen`, `openUrl`, `deepLink`, `openChat` and `pushPermission` (return `true` when handled); the SDK handles `close`, `page`, `track` and `copy`. React Native has no clipboard of its own, so pass `onCopy`. Tell the console which screens you have: `initEngage({ …, screens: [{ route: '/cards', name: 'Cards' }] })`, or `engage.registerScreens([...])`. `app.opened` is reported at every session start and when the app returns to the front.
+
 ## Report issues
 
 ```ts

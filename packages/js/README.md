@@ -88,6 +88,27 @@ A launcher and panel in a shadow root, with replies, photos, voice notes, read t
 
 **Colours, reps and notifications (0.26).** The widget takes every colour from the console's palette, in light and dark mode. In a chat with a person the header shows the rep's photo and name; while the AI answers, an "AI assistant" badge. The ⋮ menu has a "Chat notifications" switch (`chat.setNotifications(on)` in your own screen).
 
+## In-app messages (0.27)
+
+`autoTrack(engage)` draws the messages you build in the console: cards, banners, sheets, full screens, carousels and image areas with buttons. Tell it what your buttons should do:
+
+```js
+autoTrack(engage, {
+  inAppOptions: {
+    onAction: (action) => {
+      if (action.type === 'openScreen') { router.push(fillRoute(action.route, action.params)); return true; } // fillRoute from '@ft-engage/sdk'
+      return false; // links open on their own
+    },
+    onCustom: ({ custom, tap, close }) => drawMySurvey(custom, tap, close), // layout "custom" only
+  },
+});
+```
+
+- `onAction` gets `openScreen`, `openUrl`, `deepLink`, `openChat` and `pushPermission`; return `true` when you handled it. The SDK itself handles `close`, `page`, `track` and `copy`. Script and data links never open. `fillRoute(route, params)` turns `/transfer/:id` and `{ id: '7' }` into `/transfer/7`.
+- `engage.registerScreens([{ route: '/cards', name: 'Cards' }, { route: '/transfer/:id', name: 'Transfer' }])` tells the console which screens your app can open, so buttons pick a real destination. Call it at start; it sends once per list and fails quietly offline.
+- `app.opened` is reported at every session start and whenever the tab comes back, so the console's default trigger works.
+- Esc closes, Tab stays inside dialogs, arrow keys and swipes turn carousel pages, and animations stop under "reduce motion". Pass `style` in `inAppOptions` to match your brand.
+
 ## Report issues
 
 ```ts

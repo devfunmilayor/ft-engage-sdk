@@ -34,6 +34,8 @@ export type RnConfig = Omit<EngageConfig, 'platform' | 'storage' | 'integrity'> 
   playCloudProjectNumber?: number;
   /** Reads the Play install referrer or the Apple Search Ads token once, so installs count toward the right campaign. On by default. */
   installSource?: boolean;
+  /** The screens your app can open, such as `[{ route: '/cards', name: 'Cards' }, { route: '/transfer/:id', name: 'Transfer' }]`, so the console offers them as destinations for buttons and links. */
+  screens?: Array<{ route: string; name: string }>;
 };
 
 const ERRORISH = /error|fail|wrong|invalid|incorrect|unable|could ?n[o']t|can ?n[o']t|try again|declined|insufficient|expired|denied|blocked|locked|went wrong|not found|timed? ?out|no internet|offline/i;
@@ -78,10 +80,17 @@ export const bind = async (config: RnConfig, deps: NativeDeps): Promise<BoundEng
       .then((found) => (found ? engage.reportInstallSource(found) : undefined))
       .catch(() => undefined);
   }
+  if (config.screens?.length) void engage.registerScreens(config.screens).catch(() => undefined);
   const stops: Array<() => void> = [];
   useFrameCapture(deps.capture ?? null);
+  let appState = 'active';
   const sub = deps.appState.addEventListener('change', (state) => {
-    if (state === 'active') engage.mark('fg');
+    const wasAway = appState !== 'active';
+    appState = state;
+    if (state === 'active') {
+      engage.mark('fg');
+      if (wasAway) engage.track('app.opened');
+    }
     if (state === 'background' || state === 'inactive') {
       engage.mark('bg');
       void engage.flush(true);

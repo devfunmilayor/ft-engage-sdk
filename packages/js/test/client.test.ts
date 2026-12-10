@@ -64,7 +64,7 @@ test('keeps events on failure with backoff, and drops a batch the server refuses
   r.engage.track('a.one');
   r.fail(503);
   await r.engage.flush();
-  assert.equal(r.engage.pending, 2);
+  assert.equal(r.engage.pending, 3, "session.started, app.opened and a.one");
   const tries = r.calls.length;
   await r.engage.flush();
   assert.equal(r.calls.length, tries, 'waits for the backoff');

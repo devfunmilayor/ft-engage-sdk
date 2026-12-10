@@ -9,6 +9,15 @@ declare module 'react-native' {
   export const Image: unknown;
   export const Pressable: unknown;
   export const Modal: unknown;
+  export const StyleSheet: { absoluteFillObject: Record<string, unknown> };
+  export const Animated: {
+    Value: new (initial: number) => { interpolate(config: Record<string, unknown>): unknown };
+    View: unknown;
+    timing(value: unknown, config: Record<string, unknown>): { start(): void };
+  };
+  export const AccessibilityInfo: { isReduceMotionEnabled(): Promise<boolean> };
+  export const PermissionsAndroid: { request(permission: string): Promise<string> };
+  export function useColorScheme(): 'light' | 'dark' | null | undefined;
 }
 declare module 'react' {
   export function createElement(type: unknown, props?: Record<string, unknown> | null, ...children: unknown[]): unknown;
