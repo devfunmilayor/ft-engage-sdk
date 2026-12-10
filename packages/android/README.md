@@ -73,3 +73,33 @@ engage.reportIssue(IssueKind.SIGN_IN_FAILED, code = "wrong_credentials", httpSta
 ```
 
 Records a problem the person just hit with the current screen, and when they are known in your project reaches them within a minute. Never pass a password. Errors shown on sign in, payment and verification screens become issues on their own. See [issues](../../docs/issues.md).
+
+## In-app messages (0.27)
+
+Messages built in the console (cards, banners, sheets, full screen, carousels, tappable pictures, ratings, countdowns, promo codes and your own custom ones) are drawn over your activities. Call `attach` once, in `Application.onCreate`, after `FtEngageAndroid.start`:
+
+```kotlin
+FtEngageInApp.attach(
+    engage, this,
+    onAction = { action ->
+        when (action) {
+            is EngageAction.OpenScreen -> { router.open(action.route, action.params); true } // /transfer/:id + params
+            EngageAction.OpenChat -> { startActivity(Intent(this, ChatActivity::class.java)); true }
+            else -> false // links, close, copy, page, track and the notification prompt are done by the SDK
+        }
+    },
+    onCustom = { payload -> showMySurvey(payload) }, // layout "custom": draw it yourself
+)
+```
+
+- `onAction` hears every button, picture area and link as an `EngageAction` (`OpenScreen`, `OpenUrl`, `DeepLink`, `Close`, `PushPermission`, `OpenChat`, `Track`, `Copy`, `Page`). Return `true` when you handled it. Without a handler, links open in the browser or the app that owns them (never `javascript:` or `data:` addresses), and screens and chat are left to you. Messages from older servers (a single button with a link) reach `onAction` as `DeepLink` too.
+- For a custom message, `payload` is what the console sent plus `messageId`. Call `FtEngageInApp.customClicked(id)` or `customDismissed(id)` so it is counted.
+- `style` and `darkStyle` set the default colours; a message's own style from the console is laid over them. Dark mode follows the phone.
+
+Tell the console which screens your app can open, so it offers them when someone picks where a button goes:
+
+```kotlin
+engage.registerScreens(listOf(EngageScreen("/cards", "Cards"), EngageScreen("/transfer/:id", "Transfer")))
+```
+
+From 0.27 every session also reports `app.opened`, so messages that start on "App opened" show on Android.

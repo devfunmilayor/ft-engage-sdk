@@ -3,7 +3,7 @@ package io.ftengage
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
-import android.graphics.BitmapFactory
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -11,20 +11,21 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import java.lang.ref.WeakReference
-import java.net.URL
 import java.util.concurrent.Executors
 
-/** Colours and shape for in-app messages. */
+/** Colours and shape for in-app messages. A message's own style, set in the console, is laid over these. */
 data class InAppStyle(
     val accent: Int = Color.rgb(92, 92, 246),
     val background: Int = Color.WHITE,
@@ -32,23 +33,60 @@ data class InAppStyle(
     val radiusDp: Float = 16f,
 )
 
-/** Draws in-app messages built in the console over your activities. Works with Views and Jetpack Compose alike. */
+internal class InAppControls(
+    val engine: InAppEngine,
+    val track: (String, Map<String, Any?>) -> Unit,
+    val style: InAppStyle,
+    val dark: InAppStyle,
+    val onAction: ((EngageAction) -> Boolean)?,
+    val onCustom: ((Map<String, Any?>) -> Unit)?,
+)
+
+/**
+ * Draws in-app messages built in the console over your activities: cards, banners, sheets, full screen, carousels,
+ * tappable pictures and your own custom messages. Works with Views and Jetpack Compose alike.
+ */
 object FtEngageInApp {
     private val main = Handler(Looper.getMainLooper())
-    private val images = Executors.newSingleThreadExecutor()
+    private val work = Executors.newSingleThreadExecutor()
     private var current: WeakReference<Activity>? = null
     private var overlay: WeakReference<View>? = null
     private var stop: (() -> Unit)? = null
+    private val custom = HashMap<String, Pair<InAppEngine, InAppMessage>>()
 
-    /** Starts drawing messages for [engage]. Call once, in `Application.onCreate`, after `FtEngageAndroid.start`. */
-    fun attach(engage: FtEngage, application: Application, style: InAppStyle = InAppStyle()) {
+    /** The look used at night when you did not set one: dark surfaces with light text. */
+    val DARK = InAppStyle(accent = Color.rgb(140, 140, 255), background = Color.rgb(24, 26, 31), text = Color.rgb(240, 241, 245))
+
+    /**
+     * Starts drawing messages for [engage]. Call once, in `Application.onCreate`, after `FtEngageAndroid.start`.
+     *
+     * [onAction] is told about every button, tapped picture area and link in a message, as an [EngageAction]; return
+     * true when you handled it. Open your own screens and chat from here. Without it, links open in the browser or
+     * the app that owns them, and the SDK closes, copies, pages and tracks by itself; [EngageAction.OpenScreen] and
+     * [EngageAction.OpenChat] do nothing until you handle them.
+     *
+     * [onCustom] draws messages whose layout is custom: it gets the payload from the console (plus `messageId`).
+     * Report what the person did with [customClicked] and [customDismissed]. Without it, the plain card is drawn.
+     *
+     * [darkStyle] is used when the phone is in dark mode; without one, the default dark look is used if [style] is the
+     * default, and [style] itself otherwise.
+     */
+    fun attach(
+        engage: FtEngage,
+        application: Application,
+        style: InAppStyle = InAppStyle(),
+        darkStyle: InAppStyle? = null,
+        onAction: ((EngageAction) -> Boolean)? = null,
+        onCustom: ((Map<String, Any?>) -> Unit)? = null,
+    ) {
         val engine = engage.inApp ?: return
         stop?.invoke()
-        stop = engine.subscribe { message -> main.post { present(message, engine, style) } }
+        val controls = InAppControls(engine, { name, props -> engage.track(name, props) }, style, darkStyle ?: if (style == InAppStyle()) DARK else style, onAction, onCustom)
+        stop = engine.subscribe { message -> main.post { current?.get()?.let { present(it, message, controls) } } }
         application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(a: Activity) {
                 current = WeakReference(a)
-                images.execute { engine.refresh() }
+                work.execute { engine.refresh() }
             }
             override fun onActivityPaused(a: Activity) {}
             override fun onActivityCreated(a: Activity, b: Bundle?) {}
@@ -57,117 +95,206 @@ object FtEngageInApp {
             override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
             override fun onActivityDestroyed(a: Activity) {}
         })
-        images.execute { engine.refresh(force = true) }
+        work.execute { engine.refresh(force = true) }
     }
 
-    private fun present(m: InAppMessage, engine: InAppEngine, style: InAppStyle) {
-        val activity = current?.get() ?: return
-        val root = activity.window?.decorView as? ViewGroup ?: return
-        overlay?.get()?.let { (it.parent as? ViewGroup)?.removeView(it) }
+    /** Tell the SDK the person tapped your custom message, so it is counted and the message counts as closed. */
+    fun customClicked(messageId: String) {
+        custom.remove(messageId)?.let { (engine, m) -> engine.clicked(m) }
+    }
+
+    /** Tell the SDK the person closed your custom message without acting on it. */
+    fun customDismissed(messageId: String) {
+        custom.remove(messageId)?.let { (engine, m) -> engine.dismissed(m) }
+    }
+
+    private fun night(activity: Activity) = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    private fun look(activity: Activity, d: InAppDesign, c: InAppControls): Look {
+        val base = if (night(activity)) c.dark else c.style
+        val s = d.style
         val density = activity.resources.displayMetrics.density
-        fun dp(v: Float) = (v * density).toInt()
-        val close = { how: String ->
-            overlay?.get()?.let { (it.parent as? ViewGroup)?.removeView(it) }
-            if (how == "clicked") {
-                engine.clicked(m)
-                m.actionUrl?.takeUnless { it.trim().lowercase().startsWith("javascript:") || it.trim().lowercase().startsWith("data:") }?.let { url ->
-                    runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                }
+        return Look(
+            s.background ?: base.background, s.text ?: base.text, s.accent ?: base.accent, s.buttonText ?: Color.WHITE,
+            (s.radius?.toFloat() ?: base.radiusDp) * density, s.overlay ?: 0.45f, s.dismissOnTapOutside, s.closeButton, s.animation, density,
+        )
+    }
+
+    /** The plain card, as a design, so one drawing path serves old and new messages. */
+    private fun plainDesign(m: InAppMessage): InAppDesign {
+        val blocks = m.parts.mapNotNull { part ->
+            when (part) {
+                InAppPart.IMAGE -> m.imageUrl?.let { DesignBlock.Image(it, null, "wide", emptyList()) }
+                InAppPart.TITLE -> DesignBlock.Heading(m.title)
+                InAppPart.BODY -> DesignBlock.Body(m.body)
+                InAppPart.BUTTON -> m.buttonLabel?.let { DesignBlock.Button(it, "primary", plainActions(m.actionUrl).ifEmpty { listOf(EngageAction.Close) }) }
+            }
+        }
+        return InAppDesign(if (m.layout == InAppLayout.BANNER) "banner" else "modal", m.position, listOf(blocks), null, DesignStyle())
+    }
+
+    private fun reduceMotion(activity: Activity): Boolean =
+        runCatching { Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
+
+    private fun open(activity: Activity, url: String) {
+        runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+
+    private fun askForNotifications(activity: Activity) {
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                activity.requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 7821)
             } else {
-                engine.dismissed(m)
+                activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
             }
         }
-        val card = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20f), dp(20f), dp(20f), dp(20f))
-            background = GradientDrawable().apply { setColor(style.background); cornerRadius = style.radiusDp * density }
-            elevation = dp(12f).toFloat()
+    }
+
+    private fun animateIn(activity: Activity, view: View, look: Look, layout: String, position: InAppPosition) {
+        if (reduceMotion(activity)) return
+        when (look.animation) {
+            "none" -> return
+            "fade" -> { view.alpha = 0f; view.animate().alpha(1f).setDuration(200).start() }
+            "slide" -> {
+                val from = look.dp(if (layout == "sheet" || position == InAppPosition.BOTTOM) 56f else if (position == InAppPosition.TOP) -56f else 28f).toFloat()
+                view.alpha = 0f
+                view.translationY = from
+                view.animate().alpha(1f).translationY(0f).setDuration(280).setInterpolator(DecelerateInterpolator()).start()
+            }
+            "pop" -> {
+                view.alpha = 0f
+                view.scaleX = 0.92f
+                view.scaleY = 0.92f
+                view.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(OvershootInterpolator(1.2f)).start()
+            }
+            else -> { view.alpha = 0f; view.translationY = look.dp(8f).toFloat(); view.animate().alpha(1f).translationY(0f).setDuration(220).start() }
+        }
+    }
+
+    /** Draws [m] over [activity]. Returns the overlay (so tests can look at it), or null when nothing is drawn. */
+    internal fun present(activity: Activity, m: InAppMessage, c: InAppControls): View? {
+        val root = activity.window?.decorView as? ViewGroup ?: return null
+        overlay?.get()?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        var design = m.design ?: plainDesign(m)
+        if (design.layout == "custom") {
+            val handler = c.onCustom
+            val payload = design.custom
+            if (handler != null && payload != null) {
+                custom[m.id] = c.engine to m
+                c.engine.shown(m)
+                handler(payload + ("messageId" to m.id))
+                return null
+            }
+            if (design.pages.isEmpty()) design = plainDesign(m)
+        }
+        val look = look(activity, design, c)
+        val layout = if (design.layout == "custom") "modal" else design.layout
+        val position = design.position ?: when (layout) { "sheet" -> InAppPosition.BOTTOM; "banner" -> InAppPosition.TOP; else -> InAppPosition.CENTER }
+        var tapped = false
+        var done = false
+        var pager: Pager? = null
+        var layer: FrameLayout? = null
+
+        fun leave() {
+            if (done) return
+            done = true
+            layer?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            if (tapped) c.engine.finished(m) else c.engine.dismissed(m)
+        }
+
+        val host = ActionHost(
+            handler = c.onAction,
+            open = { open(activity, it) },
+            page = { pager?.go(it) },
+            copy = { copyToClipboard(activity, it) },
+            track = { c.track(it, mapOf("message" to m.id)) },
+            pushPermission = { askForNotifications(activity) },
+        )
+        val onButton = { actions: List<EngageAction> ->
+            if (!tapped && !dismissOnly(actions)) {
+                tapped = true
+                c.engine.tapped(m)
+            }
+            if (runActions(actions, host) == Outcome.CLOSE) leave()
+        }
+        val blocks = BlockViews(activity, look, onButton) { event, value -> c.track(event, mapOf("message" to m.id, "value" to value)) }
+        val pageViews = design.pages.map { page ->
+            LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                for (b in page) blocks.view(b)?.let { addView(it) }
+            }
+        }
+        val content: View = if (pageViews.size > 1) Pager(activity, look, pageViews).also { pager = it } else pageViews.first()
+
+        val bare = layout == "image"
+        val full = layout == "fullscreen"
+        val card = FrameLayout(activity).apply {
+            val pad = if (bare) 0 else look.dp(20f)
+            setPadding(pad, pad, pad, pad)
+            background = when {
+                bare || full -> null
+                layout == "sheet" -> GradientDrawable().apply { setColor(look.background); val r = look.radiusPx; cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+                else -> GradientDrawable().apply { setColor(look.background); cornerRadius = look.radiusPx }
+            }
+            elevation = if (full) 0f else look.dp(12f).toFloat()
             isClickable = true
-        }
-        for (part in m.parts) {
-            val view: View? = when (part) {
-                InAppPart.IMAGE -> m.imageUrl?.let { url ->
-                    ImageView(activity).apply {
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(160f)).apply { bottomMargin = dp(12f) }
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        images.execute {
-                            val bitmap = runCatching { URL(url).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
-                            if (bitmap != null) main.post { setImageBitmap(bitmap) }
-                        }
-                    }
-                }
-                InAppPart.TITLE -> TextView(activity).apply {
-                    text = m.title
-                    setTextColor(style.text)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                    typeface = Typeface.DEFAULT_BOLD
-                    isFocusable = true
-                    setPadding(0, 0, dp(28f), dp(6f))
-                    if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-                }
-                InAppPart.BODY -> TextView(activity).apply {
-                    text = m.body
-                    setTextColor(style.text)
-                    alpha = 0.85f
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    setPadding(0, 0, 0, dp(12f))
-                }
-                InAppPart.BUTTON -> m.buttonLabel?.let { label ->
-                    Button(activity).apply {
-                        text = label
-                        isAllCaps = false
-                        setTextColor(Color.WHITE)
-                        background = GradientDrawable().apply { setColor(style.accent); cornerRadius = dp(10f).toFloat() }
-                        minHeight = dp(48f)
-                        setOnClickListener { close("clicked") }
-                    }
-                }
-            }
-            view?.let(card::addView)
+            if (android.os.Build.VERSION.SDK_INT >= 28) accessibilityPaneTitle = m.title
+            addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         val closeButton = TextView(activity).apply {
             text = "×"
             contentDescription = "Close"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-            setTextColor(style.text)
-            alpha = 0.6f
+            setTextColor(if (bare) Color.WHITE else look.text)
+            alpha = 0.7f
+            typeface = Typeface.DEFAULT
             gravity = Gravity.CENTER
-            minWidth = dp(48f)
-            minHeight = dp(48f)
-            setOnClickListener { close("dismissed") }
+            minWidth = look.dp(48f)
+            minHeight = look.dp(48f)
+            isClickable = true
+            isFocusable = true
+            elevation = look.dp(13f).toFloat()
+            setOnClickListener { leave() }
         }
         val holder = FrameLayout(activity).apply {
-            addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(closeButton, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.TOP))
+            addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (full) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT))
+            if (look.closeButton != false) addView(closeButton, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.TOP))
         }
-        val modal = m.layout == InAppLayout.MODAL
-        val gravity = when (m.position) {
-            InAppPosition.TOP -> Gravity.TOP
-            InAppPosition.CENTER -> Gravity.CENTER_VERTICAL
-            InAppPosition.BOTTOM -> Gravity.BOTTOM
-        } or Gravity.CENTER_HORIZONTAL
-        val layer = FrameLayout(activity).apply {
-            setPadding(dp(16f), dp(40f), dp(16f), dp(24f))
-            if (modal) {
-                setBackgroundColor(Color.argb(115, 0, 0, 0))
-                isClickable = true
-                setOnClickListener { close("dismissed") }
+        val shell = FrameLayout(activity)
+        when {
+            full -> {
+                shell.setBackgroundColor(look.background)
+                shell.isClickable = true
+                val scroll = ScrollView(activity).apply { isFillViewport = true; setPadding(look.dp(8f), look.dp(48f), look.dp(8f), look.dp(24f)) }
+                scroll.addView(holder, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+                shell.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
-            addView(holder, FrameLayout.LayoutParams(dp(420f).coerceAtMost(resources.displayMetrics.widthPixels - dp(32f)), ViewGroup.LayoutParams.WRAP_CONTENT, gravity))
+            layout == "banner" -> {
+                shell.setPadding(look.dp(12f), look.dp(40f), look.dp(12f), look.dp(24f))
+                shell.addView(holder, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            else -> {
+                shell.setBackgroundColor(Color.argb((look.overlay * 255).toInt(), 0, 0, 0))
+                shell.isClickable = true
+                if (look.dismissOnTapOutside != false) shell.setOnClickListener { leave() }
+                val sheet = layout == "sheet"
+                shell.setPadding(if (sheet) 0 else look.dp(16f), look.dp(40f), if (sheet) 0 else look.dp(16f), if (sheet) 0 else look.dp(24f))
+                val width = if (sheet) ViewGroup.LayoutParams.MATCH_PARENT else look.dp(420f).coerceAtMost(activity.resources.displayMetrics.widthPixels - look.dp(32f))
+                val gravity = (if (sheet) Gravity.BOTTOM else when (position) { InAppPosition.TOP -> Gravity.TOP; InAppPosition.CENTER -> Gravity.CENTER_VERTICAL; InAppPosition.BOTTOM -> Gravity.BOTTOM }) or Gravity.CENTER_HORIZONTAL
+                shell.addView(holder, FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, gravity))
+            }
         }
-        root.addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (modal) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT))
-        layer.engageSensitive = true
-        overlay = WeakReference(layer)
-        if (!reduceMotion(activity)) {
-            holder.alpha = 0f
-            holder.translationY = dp(8f).toFloat()
-            holder.animate().alpha(1f).translationY(0f).setDuration(220).start()
+        layer = shell
+        val params = if (layout == "banner") {
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, if (position == InAppPosition.BOTTOM) Gravity.BOTTOM else Gravity.TOP)
+        } else {
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        engine.shown(m)
+        root.addView(shell, params)
+        shell.engageSensitive = true
+        overlay = WeakReference(shell)
+        animateIn(activity, holder, look, layout, position)
+        c.engine.shown(m)
+        return shell
     }
-
-    private fun reduceMotion(activity: Activity): Boolean =
-        runCatching { android.provider.Settings.Global.getFloat(activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
-
 }
