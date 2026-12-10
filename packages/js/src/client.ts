@@ -25,8 +25,10 @@ import { parseSupportChat, watchSupportChat } from './support_chat.ts';
 import type { Handoff, SupportChat } from './support_chat.ts';
 import { LiveLink } from './live_link.ts';
 import { SupportCall } from './support_call.ts';
+import { DeepLinkHub, deepLinkFromBody } from './deep_link.ts';
+import type { EngageDeepLink } from './deep_link.ts';
 
-export const SDK_VERSION = '0.27.0';
+export const SDK_VERSION = '0.28.0';
 
 type Value = string | number | boolean | null;
 type Props = Record<string, Value>;
@@ -59,6 +61,13 @@ export interface EngageConfig {
   inApp?: boolean;
   /** Send each flush as one GraphQL Sync request (default). False keeps the older one-request-per-kind REST calls. */
   sync?: boolean;
+  /**
+   * On an iPhone first open with nothing else to go on (React Native), ask FT.Engage to match the install to a recent
+   * link click by network and OS version. Matches are labelled `probable`. On by default; false attributes only exact signals.
+   */
+  probableMatching?: boolean;
+  /** The hosts of your FT.Engage links (such as `acme.links.example`). On the web, `autoTrack` reports a page opened on one of them. */
+  linkDomains?: string[];
   /** Real-screen frames and replay, masked on the device. Off until set. */
   frames?: FrameConfig;
   /** Whether the device is on Wi-Fi. The browser's own reading by default. */
@@ -147,6 +156,8 @@ export class FtEngage {
   private readonly struggle = new StruggleTracker();
   private lastCode: string | null = null;
   private screensSent: string | null = null;
+  /** Links the person opened or arrived through, delivered once to the app. */
+  private readonly links: DeepLinkHub;
   private openedAt = 0;
 
   private constructor(config: EngageConfig) {
@@ -155,6 +166,7 @@ export class FtEngage {
     this.send = config.fetch ?? ((url, init) => globalThis.fetch(url, init));
     this.now = config.now ?? (() => new Date());
     this.consent = !config.requireConsent;
+    this.links = new DeepLinkHub(this.storage, this.now);
   }
 
   static async init(config: EngageConfig): Promise<FtEngage> {
@@ -163,6 +175,8 @@ export class FtEngage {
     }
     const engage = new FtEngage(config);
     await engage.load();
+    await engage.links.load();
+    void engage.retryLinks().catch(() => undefined);
     if (config.frames) {
       engage.uploader = new FrameUploader({
         storage: engage.storage,
@@ -335,6 +349,8 @@ export class FtEngage {
   async forget() {
     await this.clearQueue();
     await this.inApp?.forget();
+    await this.links.forget();
+    await this.storage.remove('links.queue');
     for (const k of ['install', 'user', 'registered', 'consent', 'referrer', 'install_source.done', 'install_source.tries', 'integrity.at', 'integrity.band']) await this.storage.remove(k);
     this.userId = null;
     this.installId = newInstallId();
@@ -539,25 +555,112 @@ export class FtEngage {
   /**
    * Reports where the app was installed from, once: the Google Play install referrer or the Apple Search Ads token.
    * React Native reads both itself. A source the server cannot match yet is tried again on the next two calls.
+   * With `probable` (an iPhone first open that has nothing else), the install is matched to a recent link click by
+   * network and the OS version in `osVersion`, asked once, on the first call only. A link that led to the install is
+   * delivered once to `onDeepLink` with `deferred: true`.
    */
-  async reportInstallSource(found: { referrer?: string | null; appleToken?: string | null }): Promise<void> {
+  async reportInstallSource(found: {
+    referrer?: string | null;
+    appleToken?: string | null;
+    probable?: boolean;
+    osVersion?: string | null;
+  }): Promise<void> {
     if (!this.consent || (await this.storage.get('install_source.done'))) return;
     const tries = Number((await this.storage.get('install_source.tries')) ?? '0') || 0;
     if (tries >= 3) return;
     const referrer = found.referrer?.trim() || null;
     const appleToken = found.appleToken?.trim() || null;
-    if (!referrer && !appleToken) {
+    const probable = !referrer && !appleToken && found.probable === true && this.config.probableMatching !== false && tries === 0;
+    if (!referrer && !appleToken && !probable) {
       await this.storage.set('install_source.done', '1');
       return;
     }
     await this.storage.set('install_source.tries', String(tries + 1));
     await this.flush(true).catch(() => undefined);
-    const status = await this.post('/v1/attribution/install', {
+    const osVersion = found.osVersion?.trim().slice(0, 32);
+    const answer = await this.postJson('/v1/attribution/install', {
       installId: this.installId,
       ...(referrer ? { referrer } : {}),
       ...(appleToken ? { appleToken } : {}),
-    }).catch(() => 0);
-    if (status === 200 || status === 400) await this.storage.set('install_source.done', '1');
+      ...(probable ? { probable: true, ...(osVersion ? { osVersion } : {}) } : {}),
+    }).catch(() => ({ status: 0, body: null }));
+    if (answer.status === 200 || answer.status === 400 || probable) await this.storage.set('install_source.done', '1');
+    const body = answer.body as { attributed?: boolean } | null;
+    if (answer.status === 200 && body?.attributed === true && !(await this.links.deferredDone())) {
+      const link = deepLinkFromBody(answer.body, true);
+      if (link) {
+        await this.links.markDeferred();
+        await this.links.deliver(link, 'deferred');
+      }
+    }
+  }
+
+  /** Listens for where links lead. Returns the function that stops listening. A link that arrives earlier waits for you. */
+  onDeepLink(listener: (link: EngageDeepLink) => void): () => void {
+    return this.links.subscribe(listener);
+  }
+
+  /**
+   * Tells FT.Engage the app was opened from `url` (a universal link or app link on your link domain) and finds out
+   * where it leads. The answer also reaches `onDeepLink`. Only `https` links count. Offline, the link is kept and
+   * `retryLinks` tries again, for up to a day. Resolves with the link, or null when there is none or it will be retried.
+   */
+  async handleLink(url: string | URL): Promise<EngageDeepLink | null> {
+    const link = String(url);
+    if (!/^https:\/\/\S+$/.test(link) || link.length > 1000 || !this.consent) return null;
+    await this.flush(true).catch(() => undefined);
+    return (await this.openLink(link, true)).link;
+  }
+
+  /** Sends the links that could not be reported earlier. */
+  async retryLinks(): Promise<void> {
+    if (!this.consent) return;
+    const queued = await this.readLinkQueue();
+    if (queued.length === 0) return;
+    await this.flush(true).catch(() => undefined);
+    const keep: Array<{ url: string; at: number }> = [];
+    for (const item of queued) if ((await this.openLink(item.url, false)).retry) keep.push(item);
+    await this.writeLinkQueue(keep);
+  }
+
+  private async openLink(url: string, queue: boolean): Promise<{ link: EngageDeepLink | null; retry: boolean }> {
+    try {
+      const answer = await this.postJson('/v1/attribution/open', { installId: this.installId, url });
+      if (answer.status === 200) {
+        const link = deepLinkFromBody(answer.body);
+        if (link) await this.links.deliver(link, url);
+        return { link, retry: false };
+      }
+      if (answer.status === 429 || answer.status >= 500) {
+        if (queue) await this.queueLink(url);
+        return { link: null, retry: true };
+      }
+      return { link: null, retry: false };
+    } catch {
+      if (queue) await this.queueLink(url);
+      return { link: null, retry: true };
+    }
+  }
+
+  private async readLinkQueue(): Promise<Array<{ url: string; at: number }>> {
+    try {
+      const now = this.now().getTime();
+      const items = JSON.parse((await this.storage.get('links.queue')) ?? '[]') as Array<{ url?: unknown; at?: unknown }>;
+      return items.filter((i): i is { url: string; at: number } => typeof i.url === 'string' && typeof i.at === 'number' && now - i.at <= 24 * 3_600_000);
+    } catch {
+      return [];
+    }
+  }
+
+  private async writeLinkQueue(items: Array<{ url: string; at: number }>) {
+    if (items.length === 0) await this.storage.remove('links.queue');
+    else await this.storage.set('links.queue', JSON.stringify(items));
+  }
+
+  private async queueLink(url: string) {
+    const items = await this.readLinkQueue();
+    if (items.some((i) => i.url === url)) return;
+    await this.writeLinkQueue([...items, { url, at: this.now().getTime() }].slice(-5));
   }
 
   private async clearQueue() {
@@ -826,6 +929,22 @@ export class FtEngage {
   async removeFromInbox(ids: string[]): Promise<boolean> {
     if (!this.consent || ids.length === 0) return false;
     return (await this.post('/v1/inbox/delete', { installId: this.installId, ids: ids.slice(0, 100) }).catch(() => 0)) === 200;
+  }
+
+  private async postJson(path: string, body: unknown): Promise<{ status: number; body: unknown }> {
+    const url = `${this.config.endpoint.replace(/\/+$/, '')}${path}`;
+    const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}` };
+    if (this.config.appId) headers['x-engage-app'] = this.config.appId;
+    const res = await this.send(url, { method: 'POST', headers, body: JSON.stringify(body) });
+    let parsed: unknown = null;
+    if (res.status === 200 && res.text) {
+      try {
+        parsed = JSON.parse(await res.text());
+      } catch {
+        parsed = null;
+      }
+    }
+    return { status: res.status, body: parsed };
   }
 
   private async post(path: string, body: unknown) {

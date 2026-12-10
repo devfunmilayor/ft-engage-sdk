@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.0
+
+- Attribution: `attribution_install` takes `probable` and `osVersion` for a probable match on an iPhone first open and answers with `deepLinkValue` and `confidence`; new `attribution_open` for opens from a link, with fixtures.
+
 ## 0.27.0
 
 - `chat_session.theme` gains `palette` and `colors` (`light` and `dark`, each with background, header, onHeader, accent, onAccent, mine, onMine, theirs, onTheirs, muted, tick and link, contrast already checked by the server).

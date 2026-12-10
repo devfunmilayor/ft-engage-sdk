@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/attribution_open.schema.json",
+  "title": "The app was opened from a link",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "installId",
+    "url"
+  ],
+  "properties": {
+    "installId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,64}$"
+    },
+    "url": {
+      "description": "The full address the app was opened with (a universal link or app link on the project's link domain).",
+      "type": "string",
+      "maxLength": 1000,
+      "pattern": "^https://[^\\s]+$"
+    }
+  }
+}

@@ -71,6 +71,7 @@ class FtEngage with WidgetsBindingObserver {
     IntegrityTokenProvider? integrityToken,
     bool pushButtons = false,
     bool installSource = true,
+    bool probableMatching = true,
   }) async {
     WidgetsFlutterBinding.ensureInitialized();
     final store = storage ?? await HiveStorage.open();
@@ -83,6 +84,7 @@ class FtEngage with WidgetsBindingObserver {
         flushInterval: flushInterval,
         appVersion: appVersion,
         appId: appId,
+        probableMatching: probableMatching,
       ),
       transport: transport ?? HttpTransport(),
       storage: store,
@@ -181,8 +183,15 @@ class FtEngage with WidgetsBindingObserver {
       unawaited(instance.checkIntegrity().catchError((Object _) => null));
     }
     if (installSource && (platform == 'android' || platform == 'ios')) {
-      unawaited(reportInstallSource(client, store).catchError((Object _) {}));
+      unawaited(
+        reportInstallSource(
+          client,
+          store,
+          probable: probableMatching && platform == 'ios',
+        ).catchError((Object _) {}),
+      );
     }
+    unawaited(client.retryLinks().catchError((Object _) {}));
     return instance;
   }
 
@@ -325,6 +334,26 @@ class FtEngage with WidgetsBindingObserver {
   }) => client.reportAttribution(referrer: referrer, appleToken: appleToken);
 
   Future<void> trackLinkOpened(Uri link) => client.trackLinkOpened(link);
+
+  /// Tell FT.Engage the app was opened from [link] (a universal link or app
+  /// link on your link domain) and find out where it leads. The answer also
+  /// arrives through [onDeepLink]. Only `https` links count; offline, the link
+  /// is kept and tried again on the next start.
+  Future<EngageDeepLink?> handleLink(Uri link) => client.handleLink(link);
+
+  /// Where links lead: the ones passed to [handleLink], and, once, the link
+  /// that led to the install (`deferred` is true). A link that arrives before
+  /// anything listens waits until something does.
+  Stream<EngageDeepLink> get deepLinks => client.links.stream;
+
+  /// Listens to [deepLinks]:
+  ///
+  /// ```dart
+  /// engage.onDeepLink((l) => router.go(l.route ?? '/', extra: l.params));
+  /// ```
+  StreamSubscription<EngageDeepLink> onDeepLink(
+    void Function(EngageDeepLink link) listener,
+  ) => deepLinks.listen(listener);
 
   Future<void> setConsent(ConsentState state) async {
     await client.setConsent(state);

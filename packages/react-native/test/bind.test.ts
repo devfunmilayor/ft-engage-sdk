@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bind, currentRoute, trackNavigation } from '../src/bind.ts';
+import { bind, currentRoute, parseOsVersion, trackNavigation } from '../src/bind.ts';
+import { watchDeepLinks } from '../src/deep_link.ts';
 
 const fakes = () => {
   const store = new Map<string, string>();
@@ -174,4 +175,90 @@ test('reads the install source from the native module once, without app code', a
   await bind({ publicKey: 'pk_test_rn', endpoint: 'https://x', flushIntervalMs: null, inApp: false, links: false, installSource: false, fetch: off.fetch }, { ...off.deps, installSource: async () => ({ referrer: 'r=1' }) });
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(off.sent.filter((s) => s.path === '/v1/attribution/install').length, 0);
+});
+
+const deepLinkBody = { ok: true, deepLinkValue: { route: '/cards/gold', params: { id: 'gold' }, link: 'lnk_1', deferred: false, method: 'click_id' } };
+
+const linkRig = (os: string) => {
+  const f = fakes();
+  const calls: Array<{ path: string; body: any }> = [];
+  const fetch = async (url: string, init: { body?: string }) => {
+    const path = new URL(url).pathname;
+    calls.push({ path, body: JSON.parse(init.body ?? '{}') });
+    return { status: 200, text: async () => JSON.stringify(path === '/v1/attribution/open' ? deepLinkBody : {}) };
+  };
+  return { f, calls, fetch, deps: { ...f.deps, os } };
+};
+
+test('autoLinks reports an https link from a cold start and from a later tap, and hands it to onDeepLink once', async () => {
+  const r = linkRig('android');
+  r.deps.linking.getInitialURL = async () => 'https://acme.links.example/summer';
+  const { engage, stop } = await bind({ publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', flushIntervalMs: null, inApp: false, autoLinks: true, fetch: r.fetch }, r.deps);
+  const got: any[] = [];
+  engage.onDeepLink((l) => got.push(l));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(got.map((l) => [l.route, l.params, l.deferred]), [['/cards/gold', { id: 'gold' }, false]]);
+  r.f.listeners.url!({ url: 'myapp://cards/gold' });
+  r.f.listeners.url!({ url: 'https://acme.links.example/other' });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const opens = r.calls.filter((c) => c.path === '/v1/attribution/open');
+  assert.deepEqual(opens.map((c) => c.body.url), ['https://acme.links.example/summer', 'https://acme.links.example/other'], 'only https links are reported');
+  assert.equal(got.length, 2);
+  stop();
+});
+
+test('without autoLinks nothing is reported until the app calls handleLink', async () => {
+  const r = linkRig('android');
+  r.deps.linking.getInitialURL = async () => 'https://acme.links.example/summer';
+  const { engage } = await bind({ publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', flushIntervalMs: null, inApp: false, fetch: r.fetch }, r.deps);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(r.calls.filter((c) => c.path === '/v1/attribution/open').length, 0);
+  const link = await engage.handleLink('https://acme.links.example/summer');
+  assert.equal(link?.route, '/cards/gold');
+});
+
+test('an iPhone first open with no other signal asks for a probable match with the OS version, once, unless switched off', async () => {
+  const r = linkRig('ios');
+  const deps = { ...r.deps, osVersion: '17.2.1' };
+  const first = await bind({ publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', flushIntervalMs: null, inApp: false, links: false, fetch: r.fetch }, deps);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  first.stop();
+  const again = await bind({ publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', flushIntervalMs: null, inApp: false, links: false, fetch: r.fetch }, deps);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  again.stop();
+  const sent = r.calls.filter((c) => c.path === '/v1/attribution/install');
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0]!.body, { installId: first.engage.id, probable: true, osVersion: '17.2' });
+
+  const off = linkRig('ios');
+  await bind({ publicKey: 'pk_test_rn', endpoint: 'https://x', flushIntervalMs: null, inApp: false, links: false, probableMatching: false, fetch: off.fetch }, { ...off.deps, osVersion: '17.2' });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(off.calls.filter((c) => c.path === '/v1/attribution/install').length, 0);
+
+  const android = linkRig('android');
+  await bind({ publicKey: 'pk_test_rn', endpoint: 'https://x', flushIntervalMs: null, inApp: false, links: false, fetch: android.fetch }, { ...android.deps, osVersion: '14' });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(android.calls.filter((c) => c.path === '/v1/attribution/install').length, 0, 'Android sends only the Play referrer');
+});
+
+test('the OS version is the major and minor number', () => {
+  assert.equal(parseOsVersion('17.2.1'), '17.2');
+  assert.equal(parseOsVersion('18'), '18');
+  assert.equal(parseOsVersion(16.4), '16.4');
+  assert.equal(parseOsVersion(undefined), null);
+  assert.equal(parseOsVersion('beta'), null);
+});
+
+test('useDeepLink listens through watchDeepLinks and stops when told', async () => {
+  const r = linkRig('android');
+  const { engage } = await bind({ publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', flushIntervalMs: null, inApp: false, links: false, fetch: r.fetch }, r.deps);
+  await engage.handleLink('https://acme.links.example/summer');
+  const got: any[] = [];
+  const stop = watchDeepLinks(engage, (l) => got.push(l));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(got.length, 1, 'a link that arrived first is handed over');
+  stop();
+  r.calls.length = 0;
+  await engage.handleLink('https://acme.links.example/other');
+  assert.equal(got.length, 1);
 });

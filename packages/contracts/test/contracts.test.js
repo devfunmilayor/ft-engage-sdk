@@ -9,6 +9,7 @@ import {
   validateReplay,
   validateUnlink,
   validateAttributionInstall,
+  validateAttributionOpen,
   validateIssue,
   validateReplayFrame,
   validateIntegrity,
@@ -40,6 +41,7 @@ const validatorFor = (file) => {
   if (file.startsWith('replay_')) return validateReplay;
   if (file.startsWith('unlink_')) return validateUnlink;
   if (file.startsWith('attributioninstall_')) return validateAttributionInstall;
+  if (file.startsWith('attributionopen_')) return validateAttributionOpen;
   if (file.startsWith('issue_')) return validateIssue;
   if (file.startsWith('replayframe_')) return validateReplayFrame;
   if (file.startsWith('integrity_')) return validateIntegrity;

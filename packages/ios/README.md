@@ -5,7 +5,7 @@ FT.Engage for native iOS apps (Swift Package Manager, iOS 14+). It follows the s
 Add the package in Xcode (File > Add Package Dependencies) or in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/devfunmilayor/ft-engage-sdk.git", from: "0.27.0")
+.package(url: "https://github.com/devfunmilayor/ft-engage-sdk.git", from: "0.28.0")
 ```
 
 Then:
@@ -29,6 +29,25 @@ Set `view.engageSensitive = true` on any view to keep it out of screen reading. 
 `FtEngageUIKit.start` asks AdServices for the Apple Search Ads token once, on the first launch, and reports it after the install is registered. The token needs no permission prompt and no tracking consent from Apple; FT.Engage exchanges it with Apple and only learns whether the install came from a Search Ads campaign. Apple can take a moment to know about a new install, so the token is sent up to 3 times, 30 seconds apart.
 
 In a SwiftUI app without `FtEngageUIKit.start`, call `await engage.reportAppleSearchAds()` once after `FtEngage` is created.
+
+## Links that open the right screen (0.28)
+
+Give each link a destination in the console and register your link domain as an associated domain (`applinks:go.example.com`). When the app is opened from a link, pass it to FT.Engage and open the screen it names:
+
+```swift
+engage.onDeepLink { link in
+    router.open(link.route ?? "/", params: link.params)   // runs on the main actor
+}
+
+// SwiftUI
+.onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { engage.handleUserActivity($0) }
+// UIKit: in application(_:continue:restorationHandler:)
+engage.handleUserActivity(userActivity)
+```
+
+`link` is an `EngageDeepLink` with `route`, `params`, `url`, `source`, `campaign`, `link`, `deferred`, `method` and `confidence`. `handleLink(url)` takes a URL you got another way. Only `https` links are used. A link is reported once, kept for up to 24 hours when the network is down, and delivered to the handler once. One that arrives before the handler is registered is kept for it.
+
+If someone taps a link before installing, the first launch asks the server whether a recent click from the same network and OS version matches (`deferred` is true and `confidence` is `"probable"`). Set `config.probableMatching = false` to turn that off.
 
 ## Chat
 

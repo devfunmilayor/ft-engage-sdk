@@ -209,4 +209,62 @@ void main() {
     expect(engage.client.installId, isNot(before));
     engage.dispose();
   });
+
+  test(
+    'a link is reported through the app and arrives on onDeepLink once',
+    () async {
+      final transport = LinkTransport();
+      final engage = await start(transport);
+      final got = <EngageDeepLink>[];
+      final sub = engage.onDeepLink(got.add);
+      final link = await engage.handleLink(
+        Uri.parse('https://acme.links.example/summer'),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(link?.route, '/cards/gold');
+      expect(got.single.params, {'id': 'gold'});
+      expect(got.single.deferred, false);
+      expect(
+        transport.calls.where((c) => c.$1.path == '/v1/attribution/open'),
+        hasLength(1),
+      );
+      await sub.cancel();
+    },
+  );
+
+  test(
+    'a link opened before the app listens is handed over when it does',
+    () async {
+      final transport = LinkTransport();
+      final engage = await start(transport);
+      await engage.handleLink(Uri.parse('https://acme.links.example/summer'));
+      final got = <EngageDeepLink>[];
+      engage.onDeepLink(got.add);
+      await Future<void>.delayed(Duration.zero);
+      expect(got.single.link, 'lnk_1');
+      expect(
+        await engage.handleLink(Uri.parse('myapp://cards/gold')),
+        isNull,
+        reason: 'only https links are reported',
+      );
+    },
+  );
+}
+
+class LinkTransport extends RecordingTransport {
+  @override
+  Future<TransportResponse> post(
+    Uri url,
+    Map<String, String> headers,
+    String body,
+  ) async {
+    await super.post(url, headers, body);
+    if (url.path == '/v1/attribution/open') {
+      return const TransportResponse(
+        200,
+        '{"ok":true,"deepLinkValue":{"route":"/cards/gold","params":{"id":"gold"},"link":"lnk_1","deferred":false,"method":"click_id"}}',
+      );
+    }
+    return const TransportResponse(200, '{}');
+  }
 }

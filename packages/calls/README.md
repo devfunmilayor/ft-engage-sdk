@@ -5,8 +5,8 @@ peer to peer over WebRTC; the call is set up through FT.Engage's live socket.
 
 ```yaml
 dependencies:
-  ft_engage_flutter: ^0.27.0
-  ft_engage_calls: ^0.27.0
+  ft_engage_flutter: ^0.28.0
+  ft_engage_calls: ^0.28.0
 ```
 
 ```dart

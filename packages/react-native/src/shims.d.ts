@@ -1,5 +1,5 @@
 declare module 'react-native' {
-  export const Platform: { OS: string };
+  export const Platform: { OS: string; Version: string | number };
   export const AppState: { addEventListener(type: 'change', fn: (state: string) => void): { remove(): void } };
   export const Linking: { getInitialURL(): Promise<string | null>; addEventListener(type: 'url', fn: (e: { url: string }) => void): { remove(): void }; openURL(url: string): Promise<void> };
   export const Alert: { alert: (title: string, message?: string, ...rest: unknown[]) => void };
@@ -25,6 +25,7 @@ declare module 'react' {
   export function useCallback<T>(callback: T, deps: unknown[]): T;
   export function useEffect(effect: () => void | (() => void), deps?: unknown[]): void;
   export function useMemo<T>(factory: () => T, deps: unknown[]): T;
+  export function useRef<T>(initial: T): { current: T };
 }
 declare module '@react-native-async-storage/async-storage' {
   const AsyncStorage: { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void> };

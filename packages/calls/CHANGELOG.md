@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.0
+
+- Updated for ft_engage_core 0.28.0.
+
 ## 0.27.0
 
 - Updated for ft_engage_core 0.27.0.

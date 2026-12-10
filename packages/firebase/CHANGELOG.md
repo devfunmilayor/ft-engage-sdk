@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.0
+
+- Updated for ft_engage_flutter 0.28.0.
+
 ## 0.27.0
 
 - `PushTracker(onChat:)`: called with the chat id when the person taps a support chat reply, so the app can open its chat screen (`EngageChatScreen.open(context, chat)`). `PushTracker.chatOf(data)` reads it from a notification you drew yourself.

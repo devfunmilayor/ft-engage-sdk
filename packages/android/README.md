@@ -16,7 +16,7 @@ dependencyResolutionManagement {
 
 ```kotlin
 dependencies {
-    implementation("com.github.devfunmilayor:ft-engage-sdk:v0.27.0")
+    implementation("com.github.devfunmilayor:ft-engage-sdk:v0.28.0")
 }
 ```
 
@@ -50,6 +50,32 @@ dependencies {
 ```
 
 Without the library nothing is read, and links the app is opened with are still reported. `engage.reportInstallSource(referrer)` reports a referrer you read yourself.
+
+## Links that open the right screen (0.28)
+
+Give each link a destination in the console, and add your link domain to the manifest so Android opens it in your app:
+
+```xml
+<activity android:name=".MainActivity" android:launchMode="singleTop">
+  <intent-filter android:autoVerify="true">
+    <action android:name="android.intent.action.VIEW" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <category android:name="android.intent.category.BROWSABLE" />
+    <data android:scheme="https" android:host="go.example.com" />
+  </intent-filter>
+</activity>
+```
+
+```kotlin
+engage.onDeepLink { link -> navigate(link.route ?: "/", link.params) }   // runs on the main thread
+
+override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); engage.handleIntent(intent) }
+override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); engage.handleIntent(intent) }
+```
+
+`link` is an `EngageDeepLink` with `route`, `params`, `url`, `source`, `campaign`, `link`, `deferred`, `method` and `confidence`. `handleLink(url)` takes an address you got another way. Only `https` links are used. A link is reported once, kept for up to 24 hours when the network is down, and delivered to the handler once. One that arrives before the handler is registered is kept for it.
+
+When the install referrer carries a link (someone tapped it before installing), the first launch delivers it with `deferred` set to true.
 
 ## Chat
 
