@@ -67,9 +67,9 @@ class FtEngageTest {
         t.status = 503
         e.track("a.one")
         e.flushNow()
-        assertEquals(2, e.pending)
+        assertEquals("session.started, app.opened and the event", 3, e.pending)
         val again = make(FakeTransport(), s)
-        assertEquals(2, again.pending)
+        assertEquals(3, again.pending)
         assertEquals(e.installId, again.installId)
     }
 
