@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased 0.28.0
+## 0.28.0
 
 - Deferred deep links. `EngageDeepLink` (`route`, `params`, `url`, `source`, `campaign`, `link`, `deferred`, `method`, `confidence`) says where a link leads. `client.handleLink(Uri)` reports an `https` universal or app link to `/v1/attribution/open` and delivers the answer; other schemes are ignored. Offline, or on a busy server, the link is kept and `retryLinks()` sends it on the next start, for up to 24 hours.
 - `client.links.stream` delivers each link once. A link that arrives before anything listens waits (one is kept, across restarts, for a day), and a link delivered in the last five minutes is not delivered again, so a launch link replayed by the system does not navigate twice.

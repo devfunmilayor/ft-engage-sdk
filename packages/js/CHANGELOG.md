@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased 0.28.0
+## 0.28.0
 
 - Deferred deep links. `engage.handleLink(url)` reports an `https` universal or app link and resolves with `EngageDeepLink` (`route`, `params`, `url`, `source`, `campaign`, `link`, `deferred`, `method`, `confidence`). `engage.onDeepLink(callback)` delivers each link once and returns a function that stops it; a link that arrives before you listen waits for you, across restarts, for a day. Offline, a link is kept and tried again on the next start, for up to a day.
 - `linkDomains: ['go.acme.com']` in the config makes `autoTrack` call `handleLink(location.href)` on load when the page is on one of those hosts. Without it, call `handleLink` yourself.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased 0.28.0
+## 0.28.0
 
 - Deferred deep links. `engage.handleLink(url)` and `useDeepLink((link) => ...)` (or `useDeepLink(engage, callback)`) deliver where a link leads, once, including the link that led to the install (`link.deferred`). `initEngage({ autoLinks: true })` reports every `https` link from `Linking.getInitialURL()` and the `url` event for you. Off until set.
 - On an iPhone first open with no Apple Search Ads token, the SDK asks for a probable match by network and OS version, once. Matches are labelled `link.confidence === 'probable'`. Turn it off with `probableMatching: false`. Android sends only the Play install referrer.
