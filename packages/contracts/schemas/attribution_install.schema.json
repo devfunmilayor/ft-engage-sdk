@@ -21,6 +21,15 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 4096
+    },
+    "probable": {
+      "description": "On a first open: also try to match a recent click from the same network and OS (iPhone).",
+      "type": "boolean"
+    },
+    "osVersion": {
+      "description": "The device's OS version, such as 17.2, used for the probable match.",
+      "type": "string",
+      "maxLength": 32
     }
   },
   "anyOf": [
@@ -38,6 +47,14 @@
       ],
       "properties": {
         "appleToken": true
+      }
+    },
+    {
+      "required": [
+        "probable"
+      ],
+      "properties": {
+        "probable": true
       }
     }
   ]

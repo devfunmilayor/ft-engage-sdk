@@ -58,6 +58,7 @@ export const validateRegister: (value: unknown) => ValidationResult;
 export const validateBatch: (value: unknown) => ValidationResult;
 export const validateIdentify: (value: unknown) => ValidationResult;
 export const validateUnlink: (value: unknown) => ValidationResult;
+export const validateAttributionOpen: (value: unknown) => ValidationResult;
 export const validateAttributionInstall: (value: unknown) => ValidationResult;
 
 export type IssueKind =
