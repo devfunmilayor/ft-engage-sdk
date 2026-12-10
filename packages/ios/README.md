@@ -47,6 +47,47 @@ Add `NSMicrophoneUsageDescription` for voice notes.
 FtEngagePush.onChatOpened = { _ in router.present(EngageChatView(chat: chat)) }
 ```
 
+## In-app messages
+
+Messages built in the console are drawn over your app. Attach once, after `FtEngageUIKit.start`:
+
+```swift
+FtEngageInApp.attach(
+    engage,
+    style: InAppStyle(accent: .systemGreen),
+    onAction: { action in
+        switch action {
+        case .openScreen(let route, let params):   // "/transfer/:id" with ["id": "123"]
+            router.go(route, params)
+            return true
+        case .openChat:
+            presentSupportChat()
+            return true
+        default:
+            return false                              // the SDK opens links and asks for push itself
+        }
+    },
+    onCustom: { payload in drawMySurvey(payload) }   // layout "custom"; call FtEngageInApp.customClicked() or customDismissed()
+)
+```
+
+SwiftUI: `.engageInApp(engage, style:, onAction:, onCustom:)`. The older `open:` parameter still works for links your `onAction` did not handle.
+
+A message can be a card, a banner, a bottom sheet, full screen, a swipeable carousel, a picture with tappable areas, or your own. It can hold headings, text, pictures, up to three buttons with several actions each, a rating, a countdown and a code to copy. It sets its own colours, corner radius and animation on top of your `InAppStyle`, follows Dark Mode, Dynamic Type, VoiceOver and Reduce Motion, and keeps its pictures on the device.
+
+`onAction` is offered `openScreen`, `openUrl`, `deepLink`, `openChat` and `pushPermission`. Return `true` when you handled one. Without a handler, `openUrl` and `deepLink` open with the system (never `javascript:`, `data:` or `file:`), and `pushPermission` asks for notification permission. `close`, `page`, `copy` and `track` are always handled by the SDK. Tapping a button counts one click however many actions it runs.
+
+Tell the console which screens your app can open, so every button, push and link can pick one from a list. Call it on every launch; it sends once and only when the list changed:
+
+```swift
+await engage.registerScreens([
+    EngageScreen(route: "/cards", name: "Cards"),
+    EngageScreen(route: "/transfer/:id", name: "Transfer"),   // :id is a parameter
+])
+```
+
+From 0.27 the SDK also reports `app.opened` when a session starts, which is what the console's "App opened" trigger listens for.
+
 ## Report issues
 
 ```swift

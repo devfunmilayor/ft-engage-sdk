@@ -18,13 +18,18 @@ final class InAppTests: XCTestCase {
             let feed = try JSONSerialization.data(withJSONObject: ["messages": (c["feed"] as! [String]).map { messages[$0]! }])
             let body = String(data: feed, encoding: .utf8)!
             let engine = InAppEngine(storage: MemoryStorage(), now: { clock.date }, deliver: { $0() })
-            engine.bind(report: { _, _ in }, fetch: { body })
-            final class Seen: @unchecked Sendable { var ids: [String] = [] }
+            final class Seen: @unchecked Sendable { var ids: [String] = []; var reports: [(String, [String: String])] = [] }
             let seen = Seen()
+            engine.bind(report: { seen.reports.append(($0, $1)) }, fetch: { body })
             engine.subscribe { seen.ids.append($0.id) }
             var byId: [String: InAppMessage] = [:]
             for step in c["steps"] as! [[String: Any]] {
                 let before = seen.ids.count
+                let reportsBefore = seen.reports.count
+                defer {
+                    let held = seen.reports[reportsBefore...].filter { $0.0 == "inapp.held" }.map { $0.1["message"] }
+                    XCTAssertEqual(held, (step["reportedHeld"] as? String).map { [$0] } ?? [], "\(name): held reports")
+                }
                 if step["refresh"] != nil {
                     await engine.refresh(force: true)
                     engine.messages.forEach { byId[$0.id] = $0 }
@@ -52,6 +57,7 @@ final class InAppTests: XCTestCase {
             let m = InAppMessage.parse(messages[id]!)!
             XCTAssertEqual(m.position.rawValue, want["position"] as? String, id)
             XCTAssertEqual(m.parts.map(\.rawValue), want["parts"] as? [String], id)
+            XCTAssertEqual(m.design?.pages.count, want["designPages"] as? Int, id)
         }
         XCTAssertNil(InAppMessage.parse(messages["broken"]!))
     }

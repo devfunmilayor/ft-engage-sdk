@@ -62,11 +62,11 @@ final class FtEngageTests: XCTestCase {
         t.status = 503
         await engage.flush()
         let waiting = await engage.pending
-        XCTAssertEqual(waiting, 2)
+        XCTAssertEqual(waiting, 3, "session.started, app.opened and the event")
         let restarted = try make(FakeTransport(), s)
         let pendingAfter = await restarted.pending
         let sameId = await restarted.installId == engage.installId
-        XCTAssertEqual(pendingAfter, 2)
+        XCTAssertEqual(pendingAfter, 3)
         XCTAssertTrue(sameId)
     }
 

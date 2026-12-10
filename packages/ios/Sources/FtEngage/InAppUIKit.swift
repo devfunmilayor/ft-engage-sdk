@@ -4,17 +4,19 @@ import UIKit
 import SwiftUI
 #endif
 
-/// Colours and shape for in-app messages.
+/// Colours and shape for in-app messages. A message can set its own on top of these in the console.
 public struct InAppStyle: Sendable {
     public var accent: UIColor
     public var background: UIColor
     public var text: UIColor
     public var radius: CGFloat
-    public init(accent: UIColor = UIColor(red: 0.36, green: 0.36, blue: 0.96, alpha: 1), background: UIColor = .systemBackground, text: UIColor = .label, radius: CGFloat = 16) {
+    public var buttonText: UIColor
+    public init(accent: UIColor = UIColor(red: 0.36, green: 0.36, blue: 0.96, alpha: 1), background: UIColor = .systemBackground, text: UIColor = .label, radius: CGFloat = 16, buttonText: UIColor = .white) {
         self.accent = accent
         self.background = background
         self.text = text
         self.radius = radius
+        self.buttonText = buttonText
     }
 }
 
@@ -22,15 +24,28 @@ public struct InAppStyle: Sendable {
 @MainActor public enum FtEngageInApp {
     private static var stop: (() -> Void)?
     private static var observer: NSObjectProtocol?
-    private static weak var overlay: UIView?
+    static weak var overlay: InAppOverlay?
+    private static var custom: (message: InAppMessage, engine: InAppEngine, timeout: DispatchWorkItem)?
 
     /// Starts drawing messages for `engage`. Call once, after `FtEngageUIKit.start`.
-    public static func attach(_ engage: FtEngage, style: InAppStyle = InAppStyle(), open: (@MainActor (URL) -> Void)? = nil) {
+    ///
+    /// - Parameters:
+    ///   - onAction: offered every action that leaves the message (open a screen, a link, the chat, ask for push).
+    ///     Return true when you handled it. Without it, web and app links open with the system and the rest is ignored.
+    ///   - onCustom: draws messages whose layout is `custom`. Call `customClicked()` or `customDismissed()` when
+    ///     the person uses or closes yours, so the console counts it. Without it, the message is drawn as a card.
+    ///   - open: the older way to open links; use `onAction`.
+    public static func attach(
+        _ engage: FtEngage,
+        style: InAppStyle = InAppStyle(),
+        open: (@MainActor (URL) -> Void)? = nil,
+        onAction: EngageActionHandler? = nil,
+        onCustom: (@MainActor ([String: Any]) -> Void)? = nil
+    ) {
         guard let engine = engage.inApp else { return }
-        let open: @MainActor (URL) -> Void = open ?? { UIApplication.shared.open($0) }
         stop?()
         stop = engine.subscribe { message in
-            Task { @MainActor in present(message, engine: engine, style: style, open: open) }
+            Task { @MainActor in present(message, engage: engage, engine: engine, style: style, open: open, onAction: onAction, onCustom: onCustom) }
         }
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
@@ -39,22 +54,58 @@ public struct InAppStyle: Sendable {
         Task { await engine.refresh(force: true) }
     }
 
-    private static func keyWindow() -> UIWindow? {
+    /// The person used the custom message you drew.
+    public static func customClicked() { finishCustom(clicked: true) }
+    /// The person closed the custom message you drew.
+    public static func customDismissed() { finishCustom(clicked: false) }
+
+    private static func finishCustom(clicked: Bool) {
+        guard let c = custom else { return }
+        custom = nil
+        c.timeout.cancel()
+        if clicked { c.engine.clicked(c.message) } else { c.engine.dismissed(c.message) }
+    }
+
+    static func keyWindow() -> UIWindow? {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first { $0.isKeyWindow } }.first
     }
 
-    private static func present(_ m: InAppMessage, engine: InAppEngine, style: InAppStyle, open: @escaping @MainActor (URL) -> Void) {
-        guard let window = keyWindow() else { return }
-        overlay?.removeFromSuperview()
-        let host = InAppOverlay(message: m, style: style) { how in
-            overlay?.removeFromSuperview()
-            if how == .clicked {
-                engine.clicked(m)
-                if let raw = m.actionUrl, let url = URL(string: raw), !["javascript", "data"].contains(url.scheme?.lowercased() ?? "") { open(url) }
-            } else {
-                engine.dismissed(m)
+    /// The design to draw: the version 2 one, or a card made from the plain fields older messages have.
+    static func design(for m: InAppMessage) -> InAppDesign {
+        if let d = m.design { return d }
+        var blocks: [InAppBlock] = []
+        for part in m.parts {
+            switch part {
+            case .image: if let url = m.imageUrl { blocks.append(.image(url: url, alt: nil, aspect: .wide, hotspots: [])) }
+            case .title: blocks.append(.heading(m.title))
+            case .body: blocks.append(.text(m.body))
+            case .button:
+                guard let label = m.buttonLabel else { break }
+                let action: EngageAction = m.actionUrl.flatMap(URL.init(string:)).map { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? .openUrl($0) : .deepLink($0) } ?? .close
+                blocks.append(.button(label: label, style: .primary, actions: [action]))
             }
         }
+        return InAppDesign(layout: m.layout == .banner ? .banner : .modal, position: m.position, pages: [blocks], style: InAppDesignStyle(), customJSON: nil)
+    }
+
+    static func present(
+        _ m: InAppMessage, engage: FtEngage, engine: InAppEngine, style: InAppStyle,
+        open: (@MainActor (URL) -> Void)?, onAction: EngageActionHandler?, onCustom: (@MainActor ([String: Any]) -> Void)?,
+        window target: UIWindow? = nil
+    ) {
+        let design = design(for: m)
+        if design.layout == .custom, let onCustom, let payload = design.custom {
+            engine.shown(m)
+            let timeout = DispatchWorkItem { Task { @MainActor in finishCustom(clicked: false) } }
+            custom = (m, engine, timeout)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 600, execute: timeout)
+            onCustom(payload)
+            return
+        }
+        guard let window = target ?? keyWindow() else { return }
+        overlay?.removeFromSuperview()
+        let runner = InAppRunner(message: m, engine: engine, engage: engage, handler: onAction, legacyOpen: open, plain: m.design == nil)
+        let host = InAppOverlay(design: design, look: InAppLook(style, design), runner: runner)
         host.engageSensitive = true
         host.frame = window.bounds
         host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -65,57 +116,192 @@ public struct InAppStyle: Sendable {
     }
 }
 
-private enum InAppAction { case clicked, dismissed }
-
-private final class InAppOverlay: UIView {
-    private let message: InAppMessage
-    private let act: (InAppAction) -> Void
+/// The message on screen: a dimmed backdrop (except for banners) and a card, sheet, full screen or carousel.
+@MainActor final class InAppOverlay: UIView, UIScrollViewDelegate {
+    let design: InAppDesign
+    private let look: InAppLook
+    private let runner: InAppRunner
     private let card = UIView()
+    private var closeButton: UIButton?
+    private var closeDisc: UIView?
+    let pager = UIScrollView()
+    let dots = UIPageControl()
+    private var pageViews: [UIView] = []
+    private var layout: InAppDesign.Layout { design.layout == .custom ? .modal : design.layout }
+    private var dimmed: Bool { layout != .banner }
+    private var startsWithImage: Bool {
+        if case .image = design.pages.first?.first { return true }
+        return false
+    }
 
-    init(message: InAppMessage, style: InAppStyle, act: @escaping (InAppAction) -> Void) {
-        self.message = message
-        self.act = act
+    init(design: InAppDesign, look: InAppLook, runner: InAppRunner) {
+        self.design = design
+        self.look = look
+        self.runner = runner
         super.init(frame: .zero)
-        backgroundColor = message.layout == .modal ? UIColor.black.withAlphaComponent(0.45) : .clear
-        accessibilityViewIsModal = message.layout == .modal
-        card.backgroundColor = style.background
-        card.layer.cornerRadius = style.radius
+        runner.overlay = self
+        backgroundColor = dimmed ? UIColor.black.withAlphaComponent(look.overlay) : .clear
+        accessibilityViewIsModal = dimmed
+        card.backgroundColor = look.background
+        card.layer.cornerRadius = layout == .fullscreen ? 0 : look.radius
         card.layer.shadowColor = UIColor.black.cgColor
-        card.layer.shadowOpacity = 0.25
+        card.layer.shadowOpacity = dimmed ? 0 : 0.25
         card.layer.shadowRadius = 24
         card.translatesAutoresizingMaskIntoConstraints = false
         addSubview(card)
-        let stack = UIStackView()
+        place(layout == .carousel || design.pages.count > 1 ? carousel() : page(design.pages[0]))
+        if look.closeButton { addClose() }
+        position()
+        UIAccessibility.post(notification: .screenChanged, argument: card)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    private func page(_ blocks: [InAppBlock]) -> UIStackView {
+        let stack = UIStackView(arrangedSubviews: blocks.map { InAppBlocks.view($0, look, runner) })
         stack.axis = .vertical
-        stack.spacing = 8
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(stack)
-        for part in message.parts { if let view = view(for: part, style) { stack.addArrangedSubview(view) } }
+        stack.spacing = layout == .image ? 0 : 10
+        return stack
+    }
+
+    private func carousel() -> UIView {
+        let box = UIStackView()
+        box.axis = .vertical
+        box.spacing = 8
+        pager.isPagingEnabled = true
+        pager.showsHorizontalScrollIndicator = false
+        pager.delegate = self
+        let row = UIStackView(arrangedSubviews: design.pages.map { page($0) })
+        row.axis = .horizontal
+        row.alignment = .top
+        row.translatesAutoresizingMaskIntoConstraints = false
+        pager.addSubview(row)
+        pageViews = row.arrangedSubviews
+        NSLayoutConstraint.activate([
+            row.topAnchor.constraint(equalTo: pager.contentLayoutGuide.topAnchor), row.bottomAnchor.constraint(equalTo: pager.contentLayoutGuide.bottomAnchor),
+            row.leadingAnchor.constraint(equalTo: pager.contentLayoutGuide.leadingAnchor), row.trailingAnchor.constraint(equalTo: pager.contentLayoutGuide.trailingAnchor),
+            row.heightAnchor.constraint(equalTo: pager.frameLayoutGuide.heightAnchor), pager.heightAnchor.constraint(equalTo: row.heightAnchor),
+        ])
+        for v in pageViews { v.widthAnchor.constraint(equalTo: pager.frameLayoutGuide.widthAnchor).isActive = true }
+        dots.numberOfPages = design.pages.count
+        dots.currentPageIndicatorTintColor = look.accent
+        dots.pageIndicatorTintColor = look.text.withAlphaComponent(0.25)
+        dots.isUserInteractionEnabled = false
+        dots.accessibilityLabel = "Page"
+        box.addArrangedSubview(pager)
+        box.addArrangedSubview(dots)
+        return box
+    }
+
+    private func place(_ content: UIView) {
+        content.translatesAutoresizingMaskIntoConstraints = false
+        let inset: CGFloat = layout == .image ? 0 : 20
+        let top: CGFloat = layout == .image ? 0 : (layout == .sheet ? 28 : (look.closeButton && layout != .banner && !startsWithImage ? 48 : 20))
+        let trailing: CGFloat = layout == .banner && look.closeButton ? 44 : inset
+        if layout == .sheet { addHandle() }
+        if layout == .image { card.clipsToBounds = true }
+        if layout == .fullscreen {
+            let scroll = UIScrollView()
+            scroll.translatesAutoresizingMaskIntoConstraints = false
+            card.addSubview(scroll)
+            scroll.addSubview(content)
+            let g = safeAreaLayoutGuide
+            NSLayoutConstraint.activate([
+                scroll.topAnchor.constraint(equalTo: card.topAnchor), scroll.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+                scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+                content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 64), content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -32),
+                content.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 24), content.widthAnchor.constraint(equalTo: g.widthAnchor, constant: -48),
+            ])
+            return
+        }
+        card.addSubview(content)
+        let bottom = layout == .sheet
+            ? content.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -12)
+            : content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: layout == .image ? 0 : -20)
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: card.topAnchor, constant: top),
+            content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: inset),
+            content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -trailing),
+            bottom,
+        ])
+    }
+
+    private func addHandle() {
+        let handle = UIView()
+        handle.backgroundColor = look.text.withAlphaComponent(0.25)
+        handle.layer.cornerRadius = 2
+        handle.isAccessibilityElement = false
+        handle.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(handle)
+        NSLayoutConstraint.activate([handle.topAnchor.constraint(equalTo: card.topAnchor, constant: 8), handle.centerXAnchor.constraint(equalTo: card.centerXAnchor), handle.widthAnchor.constraint(equalToConstant: 36), handle.heightAnchor.constraint(equalToConstant: 4)])
+    }
+
+    private func addClose() {
         let close = UIButton(type: .system)
-        close.setTitle("×", for: .normal)
-        close.titleLabel?.font = .systemFont(ofSize: 24)
-        close.tintColor = style.text.withAlphaComponent(0.6)
         close.accessibilityLabel = "Close"
         close.translatesAutoresizingMaskIntoConstraints = false
-        close.addAction(UIAction { [weak self] _ in self?.act(.dismissed) }, for: .touchUpInside)
-        card.addSubview(close)
+        let disc = UIView()
+        disc.layer.cornerRadius = 15
+        disc.isUserInteractionEnabled = false
+        disc.translatesAutoresizingMaskIntoConstraints = false
+        close.insertSubview(disc, at: 0)
+        close.addAction(UIAction { [weak self] _ in self?.runner.dismiss() }, for: .touchUpInside)
+        addSubview(close)
+        closeButton = close
+        closeDisc = disc
+        let full = layout == .fullscreen
+        let onPicture = startsWithImage && !full && layout != .banner && layout != .image
+        NSLayoutConstraint.activate([
+            disc.centerXAnchor.constraint(equalTo: close.centerXAnchor), disc.centerYAnchor.constraint(equalTo: close.centerYAnchor),
+            disc.widthAnchor.constraint(equalToConstant: 30), disc.heightAnchor.constraint(equalToConstant: 30),
+            close.widthAnchor.constraint(equalToConstant: 44), close.heightAnchor.constraint(equalToConstant: 44),
+            close.topAnchor.constraint(equalTo: full ? safeAreaLayoutGuide.topAnchor : card.topAnchor, constant: full ? 4 : (onPicture ? 24 : 0)),
+            close.trailingAnchor.constraint(equalTo: full ? safeAreaLayoutGuide.trailingAnchor : card.trailingAnchor, constant: full ? -8 : (onPicture ? -24 : 0)),
+        ])
+    }
+
+    /// The close button is drawn from the card's colour as the screen resolves it now (light or dark), so it stays
+    /// readable; over a picture it is white on a dark disc.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let close = closeButton, let disc = closeDisc else { return }
+        let ink: UIColor
+        if startsWithImage && layout != .fullscreen && layout != .banner {
+            ink = .white
+            disc.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        } else {
+            let bg = look.background.resolvedColor(with: traitCollection)
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            bg.getRed(&r, green: &g, blue: &b, alpha: &a)
+            let light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5
+            ink = light ? UIColor(white: 0.15, alpha: 1) : UIColor(white: 0.95, alpha: 1)
+            disc.backgroundColor = (light ? UIColor.black : UIColor.white).withAlphaComponent(0.08)
+        }
+        let glyph = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .bold))?.withTintColor(ink, renderingMode: .alwaysOriginal)
+        if close.image(for: .normal) !== glyph { close.setImage(glyph, for: .normal) }
+    }
+
+    private func position() {
         let guide = safeAreaLayoutGuide
+        if layout == .fullscreen {
+            NSLayoutConstraint.activate([card.topAnchor.constraint(equalTo: topAnchor), card.bottomAnchor.constraint(equalTo: bottomAnchor), card.leadingAnchor.constraint(equalTo: leadingAnchor), card.trailingAnchor.constraint(equalTo: trailingAnchor)])
+            return
+        }
+        if layout == .sheet {
+            card.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+            NSLayoutConstraint.activate([card.leadingAnchor.constraint(equalTo: leadingAnchor), card.trailingAnchor.constraint(equalTo: trailingAnchor), card.bottomAnchor.constraint(equalTo: bottomAnchor)])
+            return
+        }
         var constraints = [
             card.leadingAnchor.constraint(greaterThanOrEqualTo: guide.leadingAnchor, constant: 16),
             card.trailingAnchor.constraint(lessThanOrEqualTo: guide.trailingAnchor, constant: -16),
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
             card.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
-            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 20),
-            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -40),
-            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -20),
-            close.topAnchor.constraint(equalTo: card.topAnchor, constant: 4),
-            close.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -8),
         ]
         let wide = card.widthAnchor.constraint(equalTo: guide.widthAnchor, constant: -32)
         wide.priority = .defaultHigh
         constraints.append(wide)
-        switch message.position {
+        switch design.position ?? (layout == .banner ? .top : .center) {
         case .top: constraints.append(card.topAnchor.constraint(equalTo: guide.topAnchor, constant: 12))
         case .center: constraints.append(card.centerYAnchor.constraint(equalTo: centerYAnchor))
         case .bottom: constraints.append(card.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -12))
@@ -123,79 +309,69 @@ private final class InAppOverlay: UIView {
         NSLayoutConstraint.activate(constraints)
     }
 
-    required init?(coder: NSCoder) { nil }
-
-    private func view(for part: InAppPart, _ style: InAppStyle) -> UIView? {
-        switch part {
-        case .image:
-            guard let url = message.imageUrl else { return nil }
-            let image = UIImageView()
-            image.contentMode = .scaleAspectFill
-            image.clipsToBounds = true
-            image.layer.cornerRadius = max(0, style.radius - 6)
-            image.heightAnchor.constraint(equalToConstant: 160).isActive = true
-            URLSession.shared.dataTask(with: url) { data, _, _ in
-                guard let data, let picture = UIImage(data: data) else { return }
-                DispatchQueue.main.async { image.image = picture }
-            }.resume()
-            return image
-        case .title:
-            let label = UILabel()
-            label.text = message.title
-            label.font = .preferredFont(forTextStyle: .headline)
-            label.adjustsFontForContentSizeCategory = true
-            label.textColor = style.text
-            label.numberOfLines = 0
-            label.accessibilityTraits = .header
-            return label
-        case .body:
-            let label = UILabel()
-            label.text = message.body
-            label.font = .preferredFont(forTextStyle: .subheadline)
-            label.adjustsFontForContentSizeCategory = true
-            label.textColor = style.text.withAlphaComponent(0.85)
-            label.numberOfLines = 0
-            return label
-        case .button:
-            guard let title = message.buttonLabel else { return nil }
-            let button = UIButton(type: .system)
-            button.setTitle(title, for: .normal)
-            button.titleLabel?.font = .preferredFont(forTextStyle: .headline)
-            button.setTitleColor(.white, for: .normal)
-            button.backgroundColor = style.accent
-            button.layer.cornerRadius = 10
-            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-            button.addAction(UIAction { [weak self] _ in self?.act(.clicked) }, for: .touchUpInside)
-            return button
+    func go(to page: Int) {
+        guard !pageViews.isEmpty else { return }
+        let i = min(max(0, page), pageViews.count - 1)
+        layoutIfNeeded()
+        let target = CGPoint(x: CGFloat(i) * pager.bounds.width, y: 0)
+        if UIAccessibility.isReduceMotionEnabled {
+            pager.contentOffset = target
+        } else {
+            UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) { self.pager.contentOffset = target }
         }
+        dots.currentPage = i
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard scrollView.bounds.width > 0 else { return }
+        dots.currentPage = Int((scrollView.contentOffset.x / scrollView.bounds.width).rounded())
     }
 
     func animateIn() {
-        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        guard look.animation != "none" else { return }
         alpha = 0
-        card.transform = CGAffineTransform(translationX: 0, y: 8).scaledBy(x: 0.98, y: 0.98)
-        UIView.animate(withDuration: 0.22, delay: 0, options: .curveEaseOut) {
+        switch look.animation {
+        case "slide": card.transform = CGAffineTransform(translationX: 0, y: layout == .sheet ? 300 : (design.position == .bottom ? 60 : (layout == .banner ? -60 : 40)))
+        case "pop": card.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
+        default: break
+        }
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0.4, options: [.curveEaseOut]) {
             self.alpha = 1
             self.card.transform = .identity
         }
     }
 
+    func remove() {
+        guard window != nil, look.animation != "none" else {
+            removeFromSuperview()
+            return
+        }
+        UIView.animate(withDuration: 0.16, animations: { self.alpha = 0 }) { _ in self.removeFromSuperview() }
+    }
+
+    override func accessibilityPerformEscape() -> Bool {
+        runner.dismiss()
+        return true
+    }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
-        if message.layout == .banner, hit === self { return nil }
+        if layout == .banner, hit === self { return nil }
         return hit
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        if message.layout == .modal, let touch = touches.first, !card.frame.contains(touch.location(in: self)) { act(.dismissed) }
+        guard dimmed, look.dismissOnTapOutside, layout != .fullscreen, let touch = touches.first, !card.frame.contains(touch.location(in: self)) else { return }
+        runner.dismiss()
     }
 }
 
 #if canImport(SwiftUI)
 public extension View {
-    /// Draws FT.Engage in-app messages over this view.
-    func engageInApp(_ engage: FtEngage, style: InAppStyle = InAppStyle()) -> some View {
-        onAppear { FtEngageInApp.attach(engage, style: style) }
+    /// Draws FT.Engage in-app messages over this view. `onAction` is offered every action that leaves the message and
+    /// `onCustom` draws messages whose layout is `custom`; see `FtEngageInApp.attach`.
+    func engageInApp(_ engage: FtEngage, style: InAppStyle = InAppStyle(), onAction: EngageActionHandler? = nil, onCustom: (@MainActor ([String: Any]) -> Void)? = nil) -> some View {
+        onAppear { FtEngageInApp.attach(engage, style: style, onAction: onAction, onCustom: onCustom) }
     }
 }
 #endif

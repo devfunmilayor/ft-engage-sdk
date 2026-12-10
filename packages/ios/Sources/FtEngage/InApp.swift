@@ -22,6 +22,12 @@ public struct InAppMessage: Sendable, Equatable {
     public let minHoursBetween: Int
     public let updatedAt: Date?
     public let direct: Bool
+    /// Higher shows first when several messages match (0 to 100).
+    public let priority: Int
+    /// This person is in the holdout: the message is never shown, and the server is told it was held back.
+    public let holdout: Bool
+    /// The version 2 design, when the server sent one this SDK can draw. The plain fields above are always set.
+    public let design: InAppDesign?
 
     /// Reads one message from the feed, or nil when it is not well formed.
     public static func parse(_ raw: Any) -> InAppMessage? {
@@ -40,7 +46,8 @@ public struct InAppMessage: Sendable, Equatable {
             id: id, triggerEvent: event, triggerScreen: trigger["screen"] as? String, layout: layout, position: position, parts: parts,
             title: title, body: body, buttonLabel: label, actionUrl: j["actionUrl"] as? String, imageUrl: image,
             delay: TimeInterval(int("delaySeconds", 0, 60, 0)), maxShows: int("maxShows", 1, 20, 1), minHoursBetween: int("minHoursBetween", 0, 720, 24),
-            updatedAt: updated, direct: j["direct"] as? Bool == true
+            updatedAt: updated, direct: j["direct"] as? Bool == true,
+            priority: int("priority", 0, 100, 50), holdout: j["holdout"] as? Bool == true, design: InAppDesign.parse(j["design"])
         )
     }
 }
@@ -57,6 +64,8 @@ public final class InAppEngine: @unchecked Sendable {
     private var list: [InAppMessage] = []
     private var history: [String: (shows: Int, last: Date)] = [:]
     private var onScreen: String?
+    private var clickedOnScreen = false
+    private var held: Set<String> = []
     private var waiting = false
     private var fetchedAt: Date?
     private var listeners: [UUID: @Sendable (InAppMessage) -> Void] = [:]
@@ -80,6 +89,7 @@ public final class InAppEngine: @unchecked Sendable {
 
     private func load() {
         list = Self.parseFeed(storage.get("inapp.messages")) ?? []
+        if let data = storage.get("inapp.held")?.data(using: .utf8), let ids = try? JSONSerialization.jsonObject(with: data) as? [String] { held = Set(ids) }
         if let data = storage.get("inapp.history")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Double]] {
             history = saved.compactMapValues { v in v["shows"].flatMap { s in v["last"].map { (Int(s), Date(timeIntervalSince1970: $0)) } } }
         }
@@ -105,16 +115,29 @@ public final class InAppEngine: @unchecked Sendable {
         offerDirect()
     }
 
-    /// Called with every tracked event. Offers at most one matching message.
+    /// Called with every tracked event. Offers at most one matching message: the highest priority, then the most
+    /// recently updated. A message the person is held back from is reported once and never shown.
     public func onEvent(_ name: String, screen: String?) {
+        var newlyHeld: [(id: String, send: @Sendable (String, [String: String]) -> Void)] = []
         let pick: InAppMessage? = lock.withLock {
             guard !name.hasPrefix("inapp."), onScreen == nil, !waiting else { return nil }
             let t = now()
             let found = list.filter { $0.triggerEvent == name && ($0.triggerScreen == nil || $0.triggerScreen == screen) && allowed($0, t) }
-                .sorted { ($0.updatedAt ?? t) > ($1.updatedAt ?? t) }.first
-            if found != nil { waiting = true }
-            return found
+                .sorted { $0.priority != $1.priority ? $0.priority > $1.priority : ($0.updatedAt ?? t) > ($1.updatedAt ?? t) }
+            var chosen: InAppMessage?
+            for m in found {
+                if m.holdout {
+                    if held.insert(m.id).inserted { newlyHeld.append((m.id, report)) }
+                    continue
+                }
+                chosen = m
+                break
+            }
+            if !newlyHeld.isEmpty { storage.set("inapp.held", (try? JSONSerialization.data(withJSONObject: Array(held).sorted())).flatMap { String(data: $0, encoding: .utf8) }) }
+            if chosen != nil { waiting = true }
+            return chosen
         }
+        for h in newlyHeld { h.send("inapp.held", ["message": h.id]) }
         guard let pick else { return }
         let go: @Sendable () -> Void = { [weak self] in
             guard let self else { return }
@@ -147,25 +170,57 @@ public final class InAppEngine: @unchecked Sendable {
         send("inapp.shown", ["message": m.id])
     }
 
-    public func clicked(_ m: InAppMessage) { close("inapp.clicked", m) }
+    /// The person tapped through. With `closing: false` the message stays on screen (a page turn, a copied code) and
+    /// the click is still counted once; `released` frees the slot later.
+    public func clicked(_ m: InAppMessage, closing: Bool = true) {
+        if closing {
+            close("inapp.clicked", m)
+            return
+        }
+        let send: (@Sendable (String, [String: String]) -> Void)? = lock.withLock {
+            guard onScreen == m.id, !clickedOnScreen else { return nil }
+            clickedOnScreen = true
+            return report
+        }
+        send?("inapp.clicked", ["message": m.id])
+    }
+
     public func dismissed(_ m: InAppMessage) { close("inapp.dismissed", m) }
+
+    /// The message left the screen after its click was already counted.
+    public func released(_ m: InAppMessage) {
+        lock.withLock { if onScreen == m.id { onScreen = nil; clickedOnScreen = false } }
+    }
+
+    /// Records something the person did inside a message, such as a rating or a button's event.
+    public func event(_ name: String, _ m: InAppMessage, _ props: [String: String] = [:]) {
+        let send = lock.withLock { report }
+        send(name, props.merging(["message": m.id]) { $1 })
+    }
 
     public func forget() {
         lock.withLock {
             list = []
             history = [:]
+            held = []
             onScreen = nil
+            clickedOnScreen = false
         }
+        storage.set("inapp.held", nil)
         storage.set("inapp.messages", nil)
         storage.set("inapp.history", nil)
     }
 
     private func close(_ name: String, _ m: InAppMessage) {
-        let send = lock.withLock { () -> @Sendable (String, [String: String]) -> Void in
-            if onScreen == m.id { onScreen = nil }
-            return report
+        let (send, already) = lock.withLock { () -> (@Sendable (String, [String: String]) -> Void, Bool) in
+            let counted = clickedOnScreen && onScreen == m.id
+            if onScreen == m.id {
+                onScreen = nil
+                clickedOnScreen = false
+            }
+            return (report, counted)
         }
-        send(name, ["message": m.id])
+        if !already || name != "inapp.clicked" { send(name, ["message": m.id]) }
     }
 
     private func allowed(_ m: InAppMessage, _ t: Date) -> Bool {
@@ -187,7 +242,7 @@ public final class InAppEngine: @unchecked Sendable {
         offer(InAppMessage(
             id: id, triggerEvent: "ui.struggle", triggerScreen: nil, layout: .banner, position: .bottom, parts: [.title, .body],
             title: help.title, body: help.body, buttonLabel: nil, actionUrl: nil, imageUrl: nil, delay: 0, maxShows: 1,
-            minHoursBetween: 24, updatedAt: nil, direct: false
+            minHoursBetween: 24, updatedAt: nil, direct: false, priority: 50, holdout: false, design: nil
         ))
     }
 
@@ -204,6 +259,7 @@ public final class InAppEngine: @unchecked Sendable {
         let targets: [@Sendable (InAppMessage) -> Void] = lock.withLock {
             guard !listeners.isEmpty else { return [] }
             onScreen = m.id
+            clickedOnScreen = false
             return Array(listeners.values)
         }
         for listener in targets { deliver { listener(m) } }

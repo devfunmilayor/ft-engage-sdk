@@ -335,6 +335,23 @@ public actor FtEngage {
 
     public var pending: Int { queue.count }
 
+    private var screensSent: String?
+
+    /// Tells FT.Engage which screens your app can open, so every button, push and link in the console can pick one
+    /// from a list instead of a typed address. Use `:name` for a parameter, as in `/transfer/:id`. Safe to call on
+    /// every launch: it sends once per launch, only when something changed, and stays quiet when offline.
+    @discardableResult
+    public func registerScreens(_ screens: [EngageScreen]) async -> Bool {
+        let valid = Dictionary(screens.filter(\.valid).map { ($0.route, $0.name.trimmingCharacters(in: .whitespaces)) }, uniquingKeysWith: { _, last in last })
+        guard !valid.isEmpty, valid.count <= 300 else { return false }
+        let routes = valid.sorted { $0.key < $1.key }.map { ["route": $0.key, "name": $0.value] }
+        let fingerprint = Self.encode(routes)
+        if screensSent == fingerprint { return true }
+        guard let status = try? await post("/v1/app/routes", ["routes": routes]), status == 200 else { return false }
+        screensSent = fingerprint
+        return true
+    }
+
     private static func encode(_ value: Any) -> String {
         (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? ""
     }
@@ -348,6 +365,7 @@ public actor FtEngage {
             reported.removeAll()
             lastActivity = t
             enqueue("session.started", ["sid": sid!])
+            enqueue("app.opened", ["sid": sid!])
         }
         lastActivity = t
         return sid!
