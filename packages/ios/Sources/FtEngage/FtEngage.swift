@@ -96,6 +96,8 @@ public struct EngageConfig: Sendable {
     public var sync = true
     /// Your bundle id, to detect a repackaged app.
     public var bundleId: String?
+    /// On a first open with no other signal, ask the server for a probable match with a recent link click (same network and OS version within 30 minutes), so a link tapped before installing can still open the right screen. False turns it off.
+    public var probableMatching = true
     public init(publicKey: String, endpoint: URL, appVersion: String? = nil, appId: String? = nil, requireConsent: Bool = false) {
         self.publicKey = publicKey
         self.endpoint = endpoint
@@ -111,9 +113,10 @@ public actor FtEngage {
     /// Decides which in-app message to show, or nil when `inAppMessages` is off.
     public nonisolated let inApp: InAppEngine?
     public nonisolated let trail = Trail()
-    private let storage: EngageStorage
+    nonisolated let deepLinks = DeepLinkState()
+    let storage: EngageStorage
     let transport: EngageTransport
-    private let now: @Sendable () -> Date
+    let now: @Sendable () -> Date
     public private(set) var installId: String
     private var queue: [[String: Any]] = []
     private var pendingRegister: [String: Any]?
@@ -713,13 +716,17 @@ public actor FtEngage {
 
     /// Reports an Apple Search Ads token, or a referrer, once per install. It waits for the install to be registered
     /// and is kept until the server has answered, so a launch without network is not lost.
-    public func reportInstallSource(referrer: String? = nil, appleToken: String? = nil) async {
+    public func reportInstallSource(referrer: String? = nil, appleToken: String? = nil, probable: Bool = false, osVersion: String? = nil) async {
         guard canCollect, needsInstallSource else { return }
         let r = referrer?.trimmingCharacters(in: .whitespaces).prefix(1000)
         let a = appleToken?.trimmingCharacters(in: .whitespaces).prefix(4096)
         var body: [String: Any] = [:]
         if let r, !r.isEmpty { body["referrer"] = String(r) }
         if let a, !a.isEmpty { body["appleToken"] = String(a) }
+        if probable {
+            body["probable"] = true
+            if let v = osVersion?.trimmingCharacters(in: .whitespaces).prefix(32), !v.isEmpty { body["osVersion"] = String(v) }
+        }
         guard !body.isEmpty else { return }
         pendingInstallSource = body
         storage.set("install_source", Self.encode(body))
@@ -728,8 +735,14 @@ public actor FtEngage {
 
     /// Asks AdServices for this install's Apple Search Ads token and reports it. Does nothing where AdServices is missing.
     public func reportAppleSearchAds() async {
-        guard canCollect, needsInstallSource, let token = AppleSearchAds.token() else { return }
-        await reportInstallSource(appleToken: token)
+        guard canCollect, needsInstallSource else { return }
+        if let token = AppleSearchAds.token() {
+            await reportInstallSource(appleToken: token)
+            return
+        }
+        guard config.probableMatching, storage.get("registered") == nil, storage.get("probable.tried") == nil else { return }
+        storage.set("probable.tried", "1")
+        await reportInstallSource(probable: true, osVersion: Self.osVersion())
     }
 
     /// Apple can take a little while to know about an install, and the answer to that is in a body the transport does
@@ -741,7 +754,8 @@ public actor FtEngage {
         payload["tries"] = nil
         payload["next"] = nil
         payload["installId"] = installId
-        guard let status = try? await post("/v1/attribution/install", payload), status == 200 || status == 400 else { return }
+        guard let (status, reply) = await installSourceExchange(payload), status == 200 || status == 400 else { return }
+        if status == 200 { await deliverDeferred(reply) }
         let tries = ((body["tries"] as? Int) ?? 0) + 1
         if status == 200, body["appleToken"] != nil, tries < 3 {
             var again = body
@@ -756,7 +770,7 @@ public actor FtEngage {
         }
     }
 
-    private func post(_ path: String, _ body: Any) async throws -> Int {
+    func post(_ path: String, _ body: Any) async throws -> Int {
         var base = config.endpoint.absoluteString
         while base.hasSuffix("/") { base.removeLast() }
         var headers = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)"]
@@ -863,6 +877,7 @@ public actor FtEngage {
             if Self.same(pendingRegister, r) { pendingRegister = nil }
         }
         await sendInstallSource()
+        await sendPendingLink()
         if pendingLogout {
             guard await step("/v1/logout", ["installId": installId], [200, 400, 404]) else { return }
             pendingLogout = false
