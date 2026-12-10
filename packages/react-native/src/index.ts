@@ -1,11 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert, AppState, Linking, NativeModules, Platform } from 'react-native';
 import { bind } from './bind.ts';
+import { setActiveEngage } from './deep_link.ts';
 import type { BoundEngage, RnConfig } from './bind.ts';
 
 export { trackNavigation, currentRoute } from './bind.ts';
 export { trackPush, chatOf } from './push.ts';
 export { useInbox } from './inbox.ts';
+export { useDeepLink } from './deep_link.ts';
 export { useSupportChat } from './support_chat.ts';
 export { useChat } from './chat.ts';
 export { chatController } from './chat_controller.ts';
@@ -22,9 +24,10 @@ export * from '@ft-engage/sdk';
 declare const ErrorUtils: { getGlobalHandler(): (e: unknown, f?: boolean) => void; setGlobalHandler(fn: (e: unknown, f?: boolean) => void): void } | undefined;
 
 /** Starts FT.Engage in a React Native app: offline queue in AsyncStorage, flush on background, crash and error reporting, and deep links with ad click ids. */
-export const initEngage = (config: RnConfig): Promise<BoundEngage> =>
-  bind(config, {
+export const initEngage = async (config: RnConfig): Promise<BoundEngage> => {
+  const bound = await bind(config, {
     os: Platform.OS,
+    osVersion: Platform.Version,
     appState: AppState,
     linking: Linking,
     alert: Alert,
@@ -43,3 +46,6 @@ export const initEngage = (config: RnConfig): Promise<BoundEngage> =>
     asyncStorage: AsyncStorage,
     ...(typeof ErrorUtils !== 'undefined' && ErrorUtils ? { errorUtils: ErrorUtils } : {}),
   });
+  setActiveEngage(bound.engage);
+  return bound;
+};

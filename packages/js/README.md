@@ -109,6 +109,15 @@ autoTrack(engage, {
 - `app.opened` is reported at every session start and whenever the tab comes back, so the console's default trigger works.
 - Esc closes, Tab stays inside dialogs, arrow keys and swipes turn carousel pages, and animations stop under "reduce motion". Pass `style` in `inAppOptions` to match your brand.
 
+## Deep links
+
+```ts
+const engage = await FtEngage.init({ ..., linkDomains: ['go.acme.com'] });
+engage.onDeepLink((l) => router.push(l.route ?? '/'));
+```
+
+With `linkDomains`, `autoTrack` reports the page you opened when its host is on the list. Otherwise call `engage.handleLink(location.href)` yourself. Only `https` links count, each link is delivered once, and a link that arrives before you listen waits.
+
 ## Report issues
 
 ```ts

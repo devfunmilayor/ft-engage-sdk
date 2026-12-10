@@ -150,6 +150,7 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
   stops.push(() => w.document.removeEventListener('visibilitychange', onHide));
   if (options.inApp !== false) stops.push(mountInApp(engage, { ...options.inAppOptions, document: w.document }));
   void engage.openedFrom(w.location.href);
+  if (engage.config.linkDomains?.includes(w.location.host)) void engage.handleLink(w.location.href);
   const params = new URL(w.location.href).searchParams;
   const pushed = params.get(PUSH_PARAM);
   if (pushed) engage.pushOpened({ stepId: pushed }, params.get(BUTTON_PARAM));

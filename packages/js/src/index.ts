@@ -5,6 +5,8 @@ export type { CapturedFrame, FrameConfig, FrameReason, PrivacyLevel } from './fr
 export type { ScreenContent, ScreenError, ScreenField } from './digest.ts';
 export { Trail, errorReport } from './errors.ts';
 export { readLink, CLICK_IDS } from './links.ts';
+export { DeepLinkHub, deepLinkFromBody } from './deep_link.ts';
+export type { EngageDeepLink } from './deep_link.ts';
 export type { LinkSource } from './links.ts';
 export { redactText } from './redact.ts';
 export { buildIssue } from './issues.ts';
