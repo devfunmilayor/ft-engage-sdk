@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.min
 
-const val SDK_VERSION = "0.25.0"
+const val SDK_VERSION = "0.27.0"
 
 interface EngageTransport {
     fun post(url: String, headers: Map<String, String>, body: String): Int
@@ -325,10 +325,15 @@ class FtEngage(
         if (sid == null || t - lastActivity > config.sessionTimeoutMs) {
             sid?.let { enqueue("session.ended", mapOf("sid" to it), lastActivity) }
             sid = Ids.session()
+            appOpenedInSession = false
             reportedInSession = 0
             reported.clear()
             lastActivity = t
             enqueue("session.started", mapOf("sid" to sid))
+            if (canCollect) {
+                appOpenedInSession = true
+                enqueue("app.opened", mapOf("sid" to sid))
+            }
         }
         lastActivity = t
         return sid!!
@@ -536,10 +541,36 @@ class FtEngage(
 
     val pendingIssueCount: Int @Synchronized get() = pendingIssues.size
 
+    /** True once this session has reported `app.opened`, which every session does by itself from 0.27. */
+    private var appOpenedInSession = false
+
     @Synchronized fun track(name: String, props: Map<String, Any?> = emptyMap()) {
         if (!NAME.matches(name)) return
         active()
+        if (name == "app.opened" && appOpenedInSession) return
         enqueue(name, cleanProps(props))
+    }
+
+    private var screensSent: String? = null
+
+    /**
+     * Tells FT.Engage the screens your app can open, so the console offers them when someone picks where a button, push
+     * or link should go. Give each a route (`/cards`, or `/transfer/:id` with a `:name` for each parameter) and a name
+     * people will recognise. Call it once at start; it is sent once per run unless the list changes, and quietly
+     * skipped when offline.
+     */
+    fun registerScreens(screens: List<EngageScreen>) {
+        val clean = screens.filter { it.valid() }.distinctBy { it.route }.take(300)
+        if (clean.isEmpty() || !canCollect) return
+        val body = JSONObject().put("routes", JSONArray(clean.map { JSONObject().put("route", it.route).put("name", it.name.trim()) })).toString()
+        synchronized(this) {
+            if (screensSent == body) return
+            screensSent = body
+        }
+        executor.execute {
+            val sent = runCatching { post("/v1/app/routes", body) }.getOrNull()
+            if (sent == null || sent !in 200..299) synchronized(this) { if (screensSent == body) screensSent = null }
+        }
     }
 
     @Synchronized fun screen(name: String) {

@@ -1,77 +1,523 @@
 {
-  "about": "How every SDK decides which in-app message to offer. Each case starts empty at `start`. Steps run in order. `event` reports an event (with an optional screen) and `expect` is the id offered, or null. `shown`, `clicked` and `dismissed` report what the person did. `advanceHours` moves the clock. `refresh` loads `feed` and `expect` is the direct message offered at once, or null. `parts` and `position` give what each message draws.",
+  "about": "How every SDK decides which in-app message to offer. Each case starts empty at `start`. Steps run in order. `event` reports an event (with an optional screen) and `expect` is the id offered, or null. `shown`, `clicked` and `dismissed` report what the person did. `advanceHours` moves the clock. `refresh` loads `feed` and `expect` is the direct message offered at once, or null. `parts` and `position` give what each message draws. Version 2: a message may carry `design` (kept as given and drawn by the SDK), `priority` (0 to 100, default 50, higher is offered first, ties go to the most recently updated) and `holdout: true` (the device must not show it; it reports `inapp.held` once for that message and `reportedHeld` in a step names the id it just reported). `designPages` in `layouts` is the number of pages the design has.",
   "start": "2026-11-27T09:00:00Z",
   "messages": {
-    "welcome": { "id": "welcome", "trigger": { "event": "app.opened" }, "layout": "modal", "title": "Hi", "body": "Welcome back.", "buttonLabel": "Go", "actionUrl": "myapp://home", "delaySeconds": 0, "maxShows": 2, "minHoursBetween": 24, "updatedAt": "2026-11-27T10:00:00.000Z" },
-    "wallet": { "id": "wallet", "trigger": { "event": "screen.viewed", "screen": "wallet" }, "layout": "banner", "title": "Top up", "body": "Add money in seconds.", "delaySeconds": 0, "maxShows": 1, "minHoursBetween": 0, "updatedAt": "2026-11-27T11:00:00.000Z" },
-    "newer": { "id": "newer", "trigger": { "event": "app.opened" }, "layout": "modal", "title": "New", "body": "Something new.", "delaySeconds": 0, "maxShows": 1, "minHoursBetween": 24, "updatedAt": "2026-11-27T12:00:00.000Z" },
-    "styled": { "id": "styled", "trigger": { "event": "promo.seen" }, "layout": "modal", "position": "bottom", "imageUrl": "https://cdn.example.com/a.png", "blocks": ["button", "image", "body", "title"], "title": "Sale", "body": "Today only.", "buttonLabel": "Shop", "delaySeconds": 0, "maxShows": 3, "minHoursBetween": 0 },
-    "plain": { "id": "plain", "trigger": { "event": "promo.seen" }, "layout": "banner", "imageUrl": "http://insecure.example.com/a.png", "blocks": ["image", "title"], "title": "Plain", "body": "No button.", "delaySeconds": 0, "maxShows": 3, "minHoursBetween": 0, "updatedAt": "2020-01-01T00:00:00.000Z" },
-    "reply": { "id": "reply", "direct": true, "trigger": { "event": "screen.viewed" }, "layout": "modal", "position": "center", "title": "Having trouble signing in?", "body": "We are on it.", "buttonLabel": "OK", "delaySeconds": 0, "maxShows": 1, "minHoursBetween": 24 },
-    "broken": { "broken": true }
+    "welcome": {
+      "id": "welcome",
+      "trigger": {
+        "event": "app.opened"
+      },
+      "layout": "modal",
+      "title": "Hi",
+      "body": "Welcome back.",
+      "buttonLabel": "Go",
+      "actionUrl": "myapp://home",
+      "delaySeconds": 0,
+      "maxShows": 2,
+      "minHoursBetween": 24,
+      "updatedAt": "2026-11-27T10:00:00.000Z"
+    },
+    "wallet": {
+      "id": "wallet",
+      "trigger": {
+        "event": "screen.viewed",
+        "screen": "wallet"
+      },
+      "layout": "banner",
+      "title": "Top up",
+      "body": "Add money in seconds.",
+      "delaySeconds": 0,
+      "maxShows": 1,
+      "minHoursBetween": 0,
+      "updatedAt": "2026-11-27T11:00:00.000Z"
+    },
+    "newer": {
+      "id": "newer",
+      "trigger": {
+        "event": "app.opened"
+      },
+      "layout": "modal",
+      "title": "New",
+      "body": "Something new.",
+      "delaySeconds": 0,
+      "maxShows": 1,
+      "minHoursBetween": 24,
+      "updatedAt": "2026-11-27T12:00:00.000Z"
+    },
+    "styled": {
+      "id": "styled",
+      "trigger": {
+        "event": "promo.seen"
+      },
+      "layout": "modal",
+      "position": "bottom",
+      "imageUrl": "https://cdn.example.com/a.png",
+      "blocks": [
+        "button",
+        "image",
+        "body",
+        "title"
+      ],
+      "title": "Sale",
+      "body": "Today only.",
+      "buttonLabel": "Shop",
+      "delaySeconds": 0,
+      "maxShows": 3,
+      "minHoursBetween": 0
+    },
+    "plain": {
+      "id": "plain",
+      "trigger": {
+        "event": "promo.seen"
+      },
+      "layout": "banner",
+      "imageUrl": "http://insecure.example.com/a.png",
+      "blocks": [
+        "image",
+        "title"
+      ],
+      "title": "Plain",
+      "body": "No button.",
+      "delaySeconds": 0,
+      "maxShows": 3,
+      "minHoursBetween": 0,
+      "updatedAt": "2020-01-01T00:00:00.000Z"
+    },
+    "reply": {
+      "id": "reply",
+      "direct": true,
+      "trigger": {
+        "event": "screen.viewed"
+      },
+      "layout": "modal",
+      "position": "center",
+      "title": "Having trouble signing in?",
+      "body": "We are on it.",
+      "buttonLabel": "OK",
+      "delaySeconds": 0,
+      "maxShows": 1,
+      "minHoursBetween": 24
+    },
+    "broken": {
+      "broken": true
+    },
+    "urgent": {
+      "id": "urgent",
+      "trigger": {
+        "event": "promo.v2"
+      },
+      "layout": "modal",
+      "title": "Urgent",
+      "body": "Read me first.",
+      "delaySeconds": 0,
+      "maxShows": 1,
+      "minHoursBetween": 0,
+      "priority": 90,
+      "updatedAt": "2026-11-27T08:00:00.000Z"
+    },
+    "recent": {
+      "id": "recent",
+      "trigger": {
+        "event": "promo.v2"
+      },
+      "layout": "modal",
+      "title": "Recent",
+      "body": "Newer but lower priority.",
+      "delaySeconds": 0,
+      "maxShows": 1,
+      "minHoursBetween": 0,
+      "priority": 50,
+      "updatedAt": "2026-11-27T12:00:00.000Z"
+    },
+    "designed": {
+      "id": "designed",
+      "trigger": {
+        "event": "design.seen"
+      },
+      "layout": "modal",
+      "title": "Designed",
+      "body": "Plain fallback.",
+      "delaySeconds": 0,
+      "maxShows": 1,
+      "minHoursBetween": 0,
+      "priority": 50,
+      "design": {
+        "layout": "carousel",
+        "pages": [
+          {
+            "blocks": [
+              {
+                "type": "heading",
+                "text": "One"
+              },
+              {
+                "type": "text",
+                "text": "First page"
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "type": "heading",
+                "text": "Two"
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "spacer",
+                "size": 16
+              },
+              {
+                "type": "button",
+                "label": "Next",
+                "style": "secondary",
+                "actions": [
+                  {
+                    "type": "page",
+                    "page": 2
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "type": "rating",
+                "kind": "emoji",
+                "event": "nps.rated",
+                "label": "How was it?"
+              },
+              {
+                "type": "countdown",
+                "until": "2026-12-31T00:00:00Z",
+                "label": "Ends in"
+              },
+              {
+                "type": "code",
+                "code": "GOLD25",
+                "label": "Use code"
+              },
+              {
+                "type": "button",
+                "label": "Done",
+                "style": "primary",
+                "actions": [
+                  {
+                    "type": "close"
+                  },
+                  {
+                    "type": "copy",
+                    "value": "GOLD25"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "updatedAt": "2026-11-27T12:00:00.000Z"
+    },
+    "heldback": {
+      "id": "heldback",
+      "trigger": {
+        "event": "hold.seen"
+      },
+      "layout": "modal",
+      "title": "Held",
+      "body": "You are in the holdout.",
+      "delaySeconds": 0,
+      "maxShows": 1,
+      "minHoursBetween": 0,
+      "priority": 50,
+      "holdout": true,
+      "updatedAt": "2026-11-27T12:00:00.000Z"
+    }
   },
   "cases": [
     {
       "name": "a matching event offers the message and broken entries are skipped",
-      "feed": ["welcome", "wallet", "broken"],
-      "steps": [{ "refresh": true, "expect": null }, { "event": "app.opened", "expect": "welcome" }]
+      "feed": [
+        "welcome",
+        "wallet",
+        "broken"
+      ],
+      "steps": [
+        {
+          "refresh": true,
+          "expect": null
+        },
+        {
+          "event": "app.opened",
+          "expect": "welcome"
+        }
+      ]
     },
     {
       "name": "a screen narrows the trigger",
-      "feed": ["wallet"],
-      "steps": [{ "refresh": true, "expect": null }, { "event": "screen.viewed", "screen": "home", "expect": null }, { "event": "screen.viewed", "screen": "wallet", "expect": "wallet" }]
+      "feed": [
+        "wallet"
+      ],
+      "steps": [
+        {
+          "refresh": true,
+          "expect": null
+        },
+        {
+          "event": "screen.viewed",
+          "screen": "home",
+          "expect": null
+        },
+        {
+          "event": "screen.viewed",
+          "screen": "wallet",
+          "expect": "wallet"
+        }
+      ]
     },
     {
       "name": "only one message is on screen until it is closed",
-      "feed": ["welcome", "wallet"],
+      "feed": [
+        "welcome",
+        "wallet"
+      ],
       "steps": [
-        { "refresh": true, "expect": null },
-        { "event": "app.opened", "expect": "welcome" },
-        { "shown": "welcome" },
-        { "event": "screen.viewed", "screen": "wallet", "expect": null },
-        { "dismissed": "welcome" },
-        { "event": "screen.viewed", "screen": "wallet", "expect": "wallet" }
+        {
+          "refresh": true,
+          "expect": null
+        },
+        {
+          "event": "app.opened",
+          "expect": "welcome"
+        },
+        {
+          "shown": "welcome"
+        },
+        {
+          "event": "screen.viewed",
+          "screen": "wallet",
+          "expect": null
+        },
+        {
+          "dismissed": "welcome"
+        },
+        {
+          "event": "screen.viewed",
+          "screen": "wallet",
+          "expect": "wallet"
+        }
       ]
     },
     {
       "name": "limits: the gap between showings and the most showings",
-      "feed": ["welcome"],
+      "feed": [
+        "welcome"
+      ],
       "steps": [
-        { "refresh": true, "expect": null },
-        { "event": "app.opened", "expect": "welcome" }, { "shown": "welcome" }, { "clicked": "welcome" },
-        { "event": "app.opened", "expect": null },
-        { "advanceHours": 25 },
-        { "event": "app.opened", "expect": "welcome" }, { "shown": "welcome" }, { "dismissed": "welcome" },
-        { "advanceHours": 25 },
-        { "event": "app.opened", "expect": null }
+        {
+          "refresh": true,
+          "expect": null
+        },
+        {
+          "event": "app.opened",
+          "expect": "welcome"
+        },
+        {
+          "shown": "welcome"
+        },
+        {
+          "clicked": "welcome"
+        },
+        {
+          "event": "app.opened",
+          "expect": null
+        },
+        {
+          "advanceHours": 25
+        },
+        {
+          "event": "app.opened",
+          "expect": "welcome"
+        },
+        {
+          "shown": "welcome"
+        },
+        {
+          "dismissed": "welcome"
+        },
+        {
+          "advanceHours": 25
+        },
+        {
+          "event": "app.opened",
+          "expect": null
+        }
       ]
     },
     {
       "name": "the most recently updated message wins",
-      "feed": ["welcome", "newer"],
-      "steps": [{ "refresh": true, "expect": null }, { "event": "app.opened", "expect": "newer" }]
+      "feed": [
+        "welcome",
+        "newer"
+      ],
+      "steps": [
+        {
+          "refresh": true,
+          "expect": null
+        },
+        {
+          "event": "app.opened",
+          "expect": "newer"
+        }
+      ]
     },
     {
       "name": "its own events never trigger a message",
-      "feed": ["welcome"],
-      "steps": [{ "refresh": true, "expect": null }, { "event": "inapp.shown", "expect": null }]
+      "feed": [
+        "welcome"
+      ],
+      "steps": [
+        {
+          "refresh": true,
+          "expect": null
+        },
+        {
+          "event": "inapp.shown",
+          "expect": null
+        }
+      ]
     },
     {
       "name": "a reply to a reported issue is offered as soon as it arrives, once",
-      "feed": ["reply", "welcome"],
+      "feed": [
+        "reply",
+        "welcome"
+      ],
       "steps": [
-        { "refresh": true, "expect": "reply" },
-        { "shown": "reply" }, { "dismissed": "reply" },
-        { "refresh": true, "expect": null },
-        { "event": "app.opened", "expect": "welcome" }
+        {
+          "refresh": true,
+          "expect": "reply"
+        },
+        {
+          "shown": "reply"
+        },
+        {
+          "dismissed": "reply"
+        },
+        {
+          "refresh": true,
+          "expect": null
+        },
+        {
+          "event": "app.opened",
+          "expect": "welcome"
+        }
+      ]
+    },
+    {
+      "name": "version 2: a higher priority is offered before a newer message",
+      "feed": [
+        "urgent",
+        "recent"
+      ],
+      "steps": [
+        {
+          "refresh": true,
+          "expect": null
+        },
+        {
+          "event": "promo.v2",
+          "expect": "urgent"
+        }
+      ]
+    },
+    {
+      "name": "version 2: a held-back message is never shown, and is reported held once",
+      "feed": [
+        "heldback"
+      ],
+      "steps": [
+        {
+          "refresh": true,
+          "expect": null
+        },
+        {
+          "event": "hold.seen",
+          "expect": null,
+          "reportedHeld": "heldback"
+        },
+        {
+          "event": "hold.seen",
+          "expect": null
+        }
+      ]
+    },
+    {
+      "name": "version 2: a design is kept for drawing",
+      "feed": [
+        "designed"
+      ],
+      "steps": [
+        {
+          "refresh": true,
+          "expect": null
+        },
+        {
+          "event": "design.seen",
+          "expect": "designed"
+        }
       ]
     }
   ],
   "layouts": {
-    "welcome": { "position": "center", "parts": ["title", "body", "button"] },
-    "wallet": { "position": "top", "parts": ["title", "body"] },
-    "styled": { "position": "bottom", "parts": ["button", "image", "body", "title"] },
-    "plain": { "position": "top", "parts": ["title", "body"] },
-    "reply": { "position": "center", "parts": ["title", "body", "button"] }
+    "welcome": {
+      "position": "center",
+      "parts": [
+        "title",
+        "body",
+        "button"
+      ]
+    },
+    "wallet": {
+      "position": "top",
+      "parts": [
+        "title",
+        "body"
+      ]
+    },
+    "styled": {
+      "position": "bottom",
+      "parts": [
+        "button",
+        "image",
+        "body",
+        "title"
+      ]
+    },
+    "plain": {
+      "position": "top",
+      "parts": [
+        "title",
+        "body"
+      ]
+    },
+    "reply": {
+      "position": "center",
+      "parts": [
+        "title",
+        "body",
+        "button"
+      ]
+    },
+    "designed": {
+      "position": "center",
+      "parts": [
+        "title",
+        "body"
+      ],
+      "designPages": 3
+    }
   }
 }

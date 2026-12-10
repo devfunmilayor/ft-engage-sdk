@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.26.0 (unreleased)
+## 0.27.0
+
+- In-app messages, version 2: `InAppMessage.design` (`InAppDesign`) carries layouts (card, banner, sheet, full screen, carousel, tappable image, custom), pages of blocks (heading, text, image with hotspots, buttons, divider, spacer, rating, countdown, code) and style, with `priority` (higher first, ties to the newest) and `holdout`. A message in the holdout is never shown; `inapp.held` is reported once.
+- `EngageAction` (`openScreen`, `openUrl`, `deepLink`, `close`, `pushPermission`, `openChat`, `track`, `copy`, `page`) and `EngageActionHandler`. `javascript:`, `data:` and `file:` addresses are never passed on. A plain message's link becomes an action through `plainAction`.
+- `registerScreens(List<EngageScreen>)` and `retryScreens()` tell FT.Engage which screens your app can open, so the console can offer them as destinations. An unchanged list is not sent again for a week; offline, it is kept.
+
 
 - Chat: `snapshot.theme.light`/`dark` (`ChatPalette`) carry the server's colours for each mode; null from older servers.
 - Rep identity: `conversation.agentAvatarUrl`, `message.authorAvatarUrl` and `meta.avatarUrl` on "joined" lines.

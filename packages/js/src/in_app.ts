@@ -1,3 +1,5 @@
+import { parseDesign } from './in_app_design.ts';
+import type { InAppDesign } from './in_app_design.ts';
 import type { KeyValueStorage } from './storage.ts';
 
 export type InAppLayout = 'modal' | 'banner';
@@ -22,6 +24,12 @@ export interface InAppMessage {
   minHoursBetween: number;
   updatedAt: number | null;
   direct: boolean;
+  /** The version 2 design, or null for the plain card. */
+  design: InAppDesign | null;
+  /** 0 to 100, default 50. Higher is offered first. */
+  priority: number;
+  /** In the holdout: never shown, only reported as held back. */
+  holdout: boolean;
 }
 
 const PARTS: InAppPart[] = ['image', 'title', 'body', 'button'];
@@ -67,6 +75,9 @@ export const parseInApp = (raw: unknown): InAppMessage | null => {
     minHoursBetween: clamp(j.minHoursBetween, 0, 720, 24),
     updatedAt: Number.isNaN(updated) ? null : updated,
     direct: j.direct === true,
+    design: parseDesign(j.design),
+    priority: clamp(j.priority, 0, 100, 50),
+    holdout: j.holdout === true,
   };
 };
 
@@ -95,7 +106,7 @@ export interface InAppOptions {
 export class InAppEngine {
   private list: InAppMessage[] = [];
   private raw = '[]';
-  private history: Record<string, { shows: number; last: number }> = {};
+  private history: Record<string, { shows: number; last: number; held?: boolean }> = {};
   private onScreen: string | null = null;
   private waiting = false;
   private fetchedAt = 0;
@@ -137,9 +148,11 @@ export class InAppEngine {
   onEvent(name: string, screen: string | null) {
     if (name.startsWith('inapp.') || this.onScreen !== null || this.waiting) return;
     const now = this.options.now().getTime();
-    const pick = this.list
-      .filter((m) => m.triggerEvent === name && (m.triggerScreen === null || m.triggerScreen === screen) && this.allowed(m, now))
-      .sort((a, b) => (b.updatedAt ?? now) - (a.updatedAt ?? now))[0];
+    const matching = this.list.filter((m) => m.triggerEvent === name && (m.triggerScreen === null || m.triggerScreen === screen) && this.allowed(m, now));
+    for (const m of matching) if (m.holdout && !this.history[m.id]?.held) this.hold(m);
+    const pick = matching
+      .filter((m) => !m.holdout)
+      .sort((a, b) => b.priority - a.priority || (b.updatedAt ?? now) - (a.updatedAt ?? now))[0];
     if (!pick) return;
     this.waiting = true;
     setTimeout(() => {
@@ -157,13 +170,23 @@ export class InAppEngine {
 
   async shown(m: InAppMessage) {
     const seen = this.history[m.id];
-    this.history[m.id] = { shows: (seen?.shows ?? 0) + 1, last: this.options.now().getTime() };
+    this.history[m.id] = { shows: (seen?.shows ?? 0) + 1, last: this.options.now().getTime(), ...(seen?.held ? { held: true } : {}) };
     await this.options.storage.set('inapp.history', JSON.stringify(this.history));
     this.options.track('inapp.shown', { message: m.id });
   }
 
-  clicked(m: InAppMessage) {
-    this.close('inapp.clicked', m);
+  clicked(m: InAppMessage, props: Record<string, string> = {}) {
+    this.close('inapp.clicked', m, props);
+  }
+
+  /** Reports a tap on a button or image area without closing the message, for designs with several pages. */
+  tapped(m: InAppMessage, props: Record<string, string> = {}) {
+    this.options.track('inapp.clicked', { message: m.id, ...props });
+  }
+
+  /** The message left the screen after a tap was already reported. */
+  release(m: InAppMessage) {
+    if (this.onScreen === m.id) this.onScreen = null;
   }
 
   dismissed(m: InAppMessage) {
@@ -178,9 +201,16 @@ export class InAppEngine {
     await this.options.storage.remove('inapp.history');
   }
 
-  private close(name: string, m: InAppMessage) {
+  private close(name: string, m: InAppMessage, props: Record<string, string> = {}) {
     if (this.onScreen === m.id) this.onScreen = null;
-    this.options.track(name, { message: m.id });
+    this.options.track(name, { message: m.id, ...props });
+  }
+
+  private hold(m: InAppMessage) {
+    const seen = this.history[m.id];
+    this.history[m.id] = { shows: seen?.shows ?? 0, last: seen?.last ?? 0, held: true };
+    void this.options.storage.set('inapp.history', JSON.stringify(this.history));
+    this.options.track('inapp.held', { message: m.id });
   }
 
   private allowed(m: InAppMessage, now: number): boolean {
@@ -213,6 +243,9 @@ export class InAppEngine {
       minHoursBetween: 24,
       updatedAt: null,
       direct: false,
+      design: null,
+      priority: 50,
+      holdout: false,
     };
     const seen = this.history[m.id];
     if (seen && this.options.now().getTime() - seen.last < 24 * 3_600_000) return;

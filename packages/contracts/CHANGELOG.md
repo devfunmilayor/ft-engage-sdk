@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.26.0 (unreleased)
+## 0.27.0
 
 - `chat_session.theme` gains `palette` and `colors` (`light` and `dark`, each with background, header, onHeader, accent, onAccent, mine, onMine, theirs, onTheirs, muted, tick and link, contrast already checked by the server).
 - `chat_conversation.agentAvatarUrl`, `chat_message.authorAvatarUrl` and `meta.avatarUrl` on "joined" lines: the rep's photo. `authorName` and `agentName` are the rep's display name.

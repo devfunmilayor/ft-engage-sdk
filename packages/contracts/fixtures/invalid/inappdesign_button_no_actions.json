@@ -1,0 +1,14 @@
+{
+  "layout": "modal",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "type": "button",
+          "label": "Go",
+          "actions": []
+        }
+      ]
+    }
+  ]
+}

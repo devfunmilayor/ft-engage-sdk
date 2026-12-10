@@ -1,5 +1,6 @@
 package io.ftengage
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 import java.text.SimpleDateFormat
@@ -30,7 +31,15 @@ data class InAppMessage(
     val minHoursBetween: Int,
     val updatedAt: Long?,
     val direct: Boolean,
+    /** 0 to 100; the higher one is offered first when several match. */
+    val priority: Int = 50,
+    /** True when this person is in the holdout: the message is never shown and the server is told once. */
+    val holdout: Boolean = false,
+    /** The version 2 design, or null when the server sent the plain card (or an older server did). */
+    val design: InAppDesign? = null,
 ) {
+    val designPages: Int get() = design?.pages?.size ?: 0
+
     companion object {
         private fun time(raw: String): Long? = listOf("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", "yyyy-MM-dd'T'HH:mm:ss'Z'").firstNotNullOfOrNull { pattern ->
             runCatching { SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.parse(raw)?.time }.getOrNull()
@@ -62,6 +71,7 @@ data class InAppMessage(
                 id, event, trigger.opt("screen") as? String, layout, position, parts, title, body, label, j.opt("actionUrl") as? String, image,
                 int("delaySeconds", 0, 60, 0) * 1000L, int("maxShows", 1, 20, 1), int("minHoursBetween", 0, 720, 24),
                 (j.opt("updatedAt") as? String)?.let(::time), j.optBoolean("direct", false),
+                int("priority", 0, 100, 50), j.optBoolean("holdout", false), InAppDesign.parse(j.optJSONObject("design")),
             )
         }
 
@@ -87,6 +97,9 @@ class InAppEngine(
 ) {
     private var list: List<InAppMessage> = InAppMessage.parseFeed(storage.get("inapp.messages")) ?: emptyList()
     private val history = HashMap<String, Pair<Int, Long>>()
+    private val held = HashSet<String>().apply {
+        runCatching { JSONArray(storage.get("inapp.held") ?: "[]") }.getOrNull()?.let { a -> for (i in 0 until a.length()) add(a.optString(i)) }
+    }
     private var onScreen: String? = null
     private var waiting = false
     private var fetchedAt = 0L
@@ -121,14 +134,23 @@ class InAppEngine(
         offerDirect()
     }
 
-    /** Called with every tracked event. Offers at most one matching message. */
+    /**
+     * Called with every tracked event. Offers at most one matching message: the highest priority first, then the most
+     * recently updated. A message the person is held back from is never offered; the server hears about it once.
+     */
     fun onEvent(name: String, screen: String?) {
+        var heldNow: List<String> = emptyList()
         val pick = synchronized(this) {
             if (name.startsWith("inapp.") || onScreen != null || waiting) return
             val t = now()
-            list.filter { it.triggerEvent == name && (it.triggerScreen == null || it.triggerScreen == screen) && allowed(it, t) }
-                .sortedByDescending { it.updatedAt ?: t }.firstOrNull()?.also { waiting = true }
-        } ?: return
+            val ordered = list.filter { it.triggerEvent == name && (it.triggerScreen == null || it.triggerScreen == screen) && allowed(it, t) }
+                .sortedWith(compareByDescending<InAppMessage> { it.priority }.thenByDescending { it.updatedAt ?: t })
+            heldNow = ordered.filter { it.holdout && held.add(it.id) }.map { it.id }
+            if (heldNow.isNotEmpty()) storage.set("inapp.held", JSONArray(held.toList()).toString())
+            ordered.firstOrNull { !it.holdout }?.also { waiting = true }
+        }
+        for (id in heldNow) report("inapp.held", mapOf("message" to id))
+        if (pick == null) return
         val go = {
             val ready = synchronized(this) { waiting = false; onScreen == null }
             if (ready) offer(pick)
@@ -153,6 +175,12 @@ class InAppEngine(
         report("inapp.shown", mapOf("message" to m.id))
     }
 
+    /** Reports the first tap on a message that stays open (a page change, a copy), without closing it. */
+    fun tapped(m: InAppMessage) = report("inapp.clicked", mapOf("message" to m.id))
+
+    /** The message closed after it was already reported as tapped. */
+    fun finished(m: InAppMessage) = synchronized(this) { if (onScreen == m.id) onScreen = null }
+
     fun clicked(m: InAppMessage) = close("inapp.clicked", m)
     fun dismissed(m: InAppMessage) = close("inapp.dismissed", m)
 
@@ -160,8 +188,10 @@ class InAppEngine(
         synchronized(this) {
             list = emptyList()
             history.clear()
+            held.clear()
             onScreen = null
         }
+        storage.set("inapp.held", null)
         storage.set("inapp.messages", null)
         storage.set("inapp.history", null)
     }

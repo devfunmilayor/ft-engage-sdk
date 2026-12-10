@@ -1,0 +1,13 @@
+{
+  "layout": "modal",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "type": "image",
+          "url": "http://insecure.example.com/a.png"
+        }
+      ]
+    }
+  ]
+}

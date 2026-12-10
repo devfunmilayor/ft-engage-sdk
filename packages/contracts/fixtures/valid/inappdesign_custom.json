@@ -1,0 +1,19 @@
+{
+  "layout": "custom",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "type": "heading",
+          "text": "Fallback"
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "kind": "survey",
+    "questions": [
+      "How are we doing?"
+    ]
+  }
+}

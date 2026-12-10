@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.26.0 (unreleased)
+## 0.27.0
 
 - `PushTracker(onChat:)`: called with the chat id when the person taps a support chat reply, so the app can open its chat screen (`EngageChatScreen.open(context, chat)`). `PushTracker.chatOf(data)` reads it from a notification you drew yourself.
 

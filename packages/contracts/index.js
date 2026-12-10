@@ -9,6 +9,8 @@ const ajv = new Ajv2020.default({ allErrors: true, strict: true, allowUnionTypes
 addFormats.default(ajv);
 
 for (const shared of ['chat_message', 'chat_conversation']) ajv.addSchema(load(shared));
+const inAppDesign = load('in_app_design');
+ajv.addSchema(inAppDesign);
 
 const compile = (name) => {
   const schema = load(name);
@@ -43,4 +45,5 @@ export const validateChatSend = compile('chat_send');
 export const validateChatMessage = compile('chat_message');
 export const validateChatConversation = compile('chat_conversation');
 export const validateChatEvent = compile('chat_event');
+export const validateInAppDesign = compile('in_app_design');
 export const MAX_BATCH_SIZE = 50;

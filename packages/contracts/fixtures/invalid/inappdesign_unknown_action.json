@@ -1,0 +1,19 @@
+{
+  "layout": "modal",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "type": "button",
+          "label": "Go",
+          "style": "primary",
+          "actions": [
+            {
+              "type": "teleport"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

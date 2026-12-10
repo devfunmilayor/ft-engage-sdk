@@ -23,12 +23,15 @@ class InAppTest {
             val engine = InAppEngine(MemoryStorage(), { now })
             engine.fetcher = { feed }
             val seen = mutableListOf<String>()
+            val heldReports = mutableListOf<String>()
+            engine.report = { event, props -> if (event == "inapp.held") heldReports += props.getValue("message") }
             engine.subscribe { seen += it.id }
             val byId = HashMap<String, InAppMessage>()
             val steps = c.getJSONArray("steps")
             for (k in 0 until steps.length()) {
                 val step = steps.getJSONObject(k)
                 val before = seen.size
+                val heldBefore = heldReports.size
                 val expect = if (step.isNull("expect")) null else step.optString("expect", null)
                 when {
                     step.has("refresh") -> {
@@ -45,6 +48,8 @@ class InAppTest {
                     step.has("dismissed") -> engine.dismissed(byId.getValue(step.getString("dismissed")))
                     step.has("advanceHours") -> now += step.getInt("advanceHours") * 3_600_000L
                 }
+                val reported = heldReports.drop(heldBefore)
+                assertEquals("$name: held reports at step $k", if (step.has("reportedHeld")) listOf(step.getString("reportedHeld")) else emptyList<String>(), reported)
             }
         }
     }
@@ -57,6 +62,7 @@ class InAppTest {
             assertEquals(id, want.getString("position"), m.position.wire)
             val parts = want.getJSONArray("parts")
             assertEquals(id, (0 until parts.length()).map { parts.getString(it) }, m.parts.map { it.wire })
+            assertEquals(id, want.optInt("designPages", 0), m.designPages)
         }
         assertNull(InAppMessage.parse(messages.get("broken")))
     }

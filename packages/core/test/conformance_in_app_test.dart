@@ -24,10 +24,12 @@ void main() {
       final body = jsonEncode({
         'messages': [for (final id in c['feed'] as List) messages[id]],
       });
+      final tracked = <(String, Object?)>[];
       final engine = InAppEngine(
         store: MemoryStore(),
         clock: clock,
-        track: (_, {props = const {}}) async {},
+        track: (name, {props = const {}}) async =>
+            tracked.add((name, props['message'])),
         fetch: () async => body,
       );
       final seen = <String>[];
@@ -54,12 +56,21 @@ void main() {
           );
         } else if (step.containsKey('event')) {
           final before = seen.length;
+          final heldBefore = tracked.where((t) => t.$1 == 'inapp.held').length;
           engine.onEvent(step['event'] as String, step['screen'] as String?);
           await settle();
           expect(
             seen.length > before ? seen.last : null,
             step['expect'],
             reason: '${step['event']} ${step['screen'] ?? ''}',
+          );
+          final held = [
+            for (final t in tracked.where((t) => t.$1 == 'inapp.held')) t.$2,
+          ].skip(heldBefore).toList();
+          expect(
+            held,
+            step.containsKey('reportedHeld') ? [step['reportedHeld']] : isEmpty,
+            reason: 'held reports',
           );
         } else if (step.containsKey('shown')) {
           await engine.shown(byId[step['shown']]!);
@@ -82,6 +93,9 @@ void main() {
       final want = e.value as Map<String, dynamic>;
       expect(m.position.name, want['position'], reason: e.key);
       expect(m.parts.map((p) => p.name).toList(), want['parts'], reason: e.key);
+      if (want.containsKey('designPages')) {
+        expect(m.design?.pages.length, want['designPages'], reason: e.key);
+      }
     }
   });
 }
