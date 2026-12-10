@@ -30,6 +30,25 @@ Set `view.engageSensitive = true` on any view to keep it out of screen reading. 
 
 In a SwiftUI app without `FtEngageUIKit.start`, call `await engage.reportAppleSearchAds()` once after `FtEngage` is created.
 
+## Links that open the right screen (0.28)
+
+Give each link a destination in the console and register your link domain as an associated domain (`applinks:go.example.com`). When the app is opened from a link, pass it to FT.Engage and open the screen it names:
+
+```swift
+engage.onDeepLink { link in
+    router.open(link.route ?? "/", params: link.params)   // runs on the main actor
+}
+
+// SwiftUI
+.onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { engage.handleUserActivity($0) }
+// UIKit: in application(_:continue:restorationHandler:)
+engage.handleUserActivity(userActivity)
+```
+
+`link` is an `EngageDeepLink` with `route`, `params`, `url`, `source`, `campaign`, `link`, `deferred`, `method` and `confidence`. `handleLink(url)` takes a URL you got another way. Only `https` links are used. A link is reported once, kept for up to 24 hours when the network is down, and delivered to the handler once. One that arrives before the handler is registered is kept for it.
+
+If someone taps a link before installing, the first launch asks the server whether a recent click from the same network and OS version matches (`deferred` is true and `confidence` is `"probable"`). Set `config.probableMatching = false` to turn that off.
+
 ## Chat
 
 `FtEngageChat` (in `FtEngage`) is the chat engine; the `FtEngageChatUI` product adds the SwiftUI screen (iOS 16 and later).

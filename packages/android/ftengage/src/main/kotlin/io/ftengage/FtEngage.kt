@@ -140,13 +140,14 @@ internal fun isoNow(date: Date): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:s
 /** FT.Engage for Android. Follows the shared SDK protocol in docs/PROTOCOL.md. */
 class FtEngage(
     val config: EngageConfig,
-    private val storage: EngageStorage = MemoryStorage(),
+    internal val storage: EngageStorage = MemoryStorage(),
     internal val transport: EngageTransport = HttpTransport(),
-    private val now: () -> Long = { System.currentTimeMillis() },
+    internal val now: () -> Long = { System.currentTimeMillis() },
     private val executor: Executor = Executors.newSingleThreadExecutor(),
     unmetered: (() -> Boolean)? = null,
 ) {
     val trail = Trail()
+    internal val deepLinks = DeepLinks(storage, now)
 
     /** Decides which in-app message to show, or null when `inAppMessages` is off. */
     val inApp: InAppEngine? = if (config.inAppMessages) InAppEngine(storage, now) else null
@@ -748,8 +749,10 @@ class FtEngage(
         if (synchronized(this) { storage.get("registered") } == null) return
         if (now() < (body.optLong("next", 0L))) return
         val payload = JSONObject(body.toString()).apply { remove("tries"); remove("next") }.put("installId", installId)
-        val status = runCatching { post("/v1/attribution/install", payload.toString()) }.getOrNull()
+        val answer = runCatching { exchangeApi("/v1/attribution/install", payload.toString()) }.getOrNull()
+        val status = answer?.first
         if (status != 200 && status != 400) return
+        if (status == 200) deliverDeferred(answer?.second.orEmpty())
         synchronized(this) {
             val tries = body.optInt("tries", 0) + 1
             if (status == 200 && body.has("appleToken") && tries < 3) {
@@ -761,6 +764,66 @@ class FtEngage(
                 storage.set("install_source", null)
                 storage.set("install_source.done", "1")
             }
+        }
+    }
+
+    internal fun exchangeApi(path: String, body: String): Pair<Int, String> {
+        val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}")
+        config.appId?.let { headers["x-engage-app"] = it }
+        return transport.exchange(config.endpoint.trimEnd('/') + path, headers, body)
+    }
+
+    private fun deliverDeferred(reply: String) {
+        if (synchronized(this) { storage.get("deferred_link.done") } != null) return
+        val json = runCatching { JSONObject(reply) }.getOrNull() ?: return
+        val link = EngageDeepLink.parse(json.optJSONObject("deepLinkValue"), json.optString("confidence"), deferred = true) ?: return
+        synchronized(this) { storage.set("deferred_link.done", "1") }
+        deepLinks.deliver(link)
+    }
+
+    /**
+     * Registers the one handler that opens the screen a link points at. A link that arrives before it is registered
+     * is kept (the latest one) and delivered the moment it is. The handler runs on the main thread.
+     */
+    fun onDeepLink(handler: (EngageDeepLink) -> Unit) = deepLinks.register(handler)
+
+    /**
+     * Call with the address your app was opened with (a verified app link on your link domain). Addresses that are not
+     * `https` are ignored. The link is reported once, so turning the screen does not repeat it, and when the network is
+     * down it is kept for up to 24 hours and reported with the next flush.
+     */
+    fun handleLink(url: String) {
+        if (!canCollect || !deepLinks.acceptable(url) || deepLinks.recentlyDelivered(url)) return
+        deepLinks.setPending(DeepLinks.Pending(url, now()))
+        if (synchronized(this) { storage.get("registered") } == null) flush(force = true) else executor.execute { sendPendingLink() }
+    }
+
+    /** For `onCreate` and `onNewIntent`. Returns true when the intent was a web link, which is then handled. */
+    fun handleIntent(intent: android.content.Intent?): Boolean {
+        val url = deepLinks.urlOf(intent) ?: return false
+        handleLink(url)
+        return true
+    }
+
+    internal fun sendPendingLink() {
+        val pending = deepLinks.pending() ?: return
+        if (!deepLinks.begin()) return
+        try {
+            if (now() - pending.at > 24 * 3_600_000L) {
+                deepLinks.setPending(null)
+                return
+            }
+            if (synchronized(this) { storage.get("registered") } == null) return
+            val body = JSONObject().put("installId", installId).put("url", pending.url).toString()
+            val (status, reply) = runCatching { exchangeApi("/v1/attribution/open", body) }.getOrNull() ?: return
+            if (status == 429 || status >= 500 || status == 0) return
+            deepLinks.setPending(null)
+            deepLinks.remember(pending.url)
+            if (status != 200) return
+            val json = runCatching { JSONObject(reply) }.getOrNull() ?: return
+            EngageDeepLink.parse(json.optJSONObject("deepLinkValue"), json.optString("confidence"))?.let { deepLinks.deliver(it) }
+        } finally {
+            deepLinks.end()
         }
     }
 
@@ -862,6 +925,7 @@ class FtEngage(
             synchronized(this) { storage.set("registered", r.toString()); if (pendingRegister === r) pendingRegister = null }
         }
         sendInstallSource()
+        sendPendingLink()
         if (synchronized(this) { pendingLogout }) {
             if (!step("/v1/logout", JSONObject().put("installId", installId).toString(), setOf(200, 400, 404))) return
             synchronized(this) { pendingLogout = false }
