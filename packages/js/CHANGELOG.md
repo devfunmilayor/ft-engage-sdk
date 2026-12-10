@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.27.0 (unreleased)
+## 0.27.0
 
 - In-app messages version 2: designs with cards, banners, sheets, full screens, carousels (dots, swipe, arrow keys), image areas with up to four tappable hotspots and a custom layout (`onCustom`). Blocks: heading, text, image, buttons (primary, secondary, text, up to three actions each), divider, spacer, rating, countdown and a copyable code. Style overrides, animations, light and dark mode and reduced motion are respected; Esc closes, Tab stays inside dialogs.
 - `onAction(action)` on `mountInApp` and `autoTrack({ inAppOptions })` for `openScreen`, `openUrl`, `deepLink`, `openChat` and `pushPermission`; `close`, `page`, `track` and `copy` run in the SDK. Script and data links never open. The old `open(url)` option still works. Exports `EngageAction`, `runActions`, `parseAction`, `safeUrl` and `fillRoute`.

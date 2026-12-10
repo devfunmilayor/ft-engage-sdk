@@ -1,13 +1,12 @@
 # Changelog
 
-## Unreleased 0.27.0
+## 0.27.0
 
 - `EngageInApp` draws every version 2 design: card, banner, sheet, full screen, carousel (swipe and page dots), tappable image, with the console's colours, corner radius, overlay, animation and close button, in light and dark, and without animation when the person asked for less motion.
 - New `onEngageAction`, asked first about screens, links, the chat and push permission (return `true` when handled); the SDK closes, pages, copies codes and tracks events itself. New `onCustom` draws messages with a custom design while taps are still counted (`EngageCustomMessage.tapped()`, `.dismiss()`).
 - The older `onAction(Uri)` still works and is deprecated. Screens now reach it too, as `Uri.parse('/route')`; before, a link without a scheme was dropped without a word.
 - `engage.registerScreens([EngageScreen(route: '/cards', name: 'Cards')])` lists your app's screens in the console, and is retried when the app comes back to the front.
 
-## 0.26.0 (unreleased)
 
 - The chat screen uses the colours from the console (Support → Settings → Chat), in light and dark mode, with readable text on any brand colour.
 - In a chat with a person, the header shows that rep's photo, name and "Online"; while the AI answers, an "AI assistant" badge. Rep messages show a small photo, and "joined" lines show the photo too.

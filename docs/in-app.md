@@ -1,63 +1,135 @@
 # In-app messages
 
-Every SDK draws in-app messages from 0.16.0: Flutter, the web and React, React Native, iOS and Android. They all decide when to show a message in exactly the same way, checked against one shared set of cases in `packages/contracts/fixtures/conformance/in_app.json`, and they all follow the console's drag-and-drop editor: the message sits at the top, middle or bottom, and its image, title, text and button appear in the order you set.
+Cards, banners, sheets, full screens, carousels and tappable pictures shown inside your app when someone does something. You design and publish them in the FT.Engage console under In-app. Nothing ships in your app binary: you publish a message and devices pick it up.
 
-Cards and banners shown inside your app when someone does something, written and published in the FT.Engage console under In-app. Nothing ships in your app binary: you publish a message and devices pick it up.
+Every SDK draws them the same way (Flutter, the web and React, React Native, iOS and Android) and decides when to show one by the same rules, checked against one shared set of cases in `packages/contracts/fixtures/conformance/in_app.json`.
+
+**Version 2 needs SDK 0.27.0 or later.** Older apps keep working: the server sends them a plain card (title, text, one button) instead of the design, and the "App opened" trigger as the event they send.
+
+## What a message can be
+
+- **Layouts:** card, banner (top or bottom), bottom sheet, full screen, carousel of up to 5 pages, one picture with up to 4 tappable areas, or a custom message your app draws.
+- **Blocks:** heading, text, picture, buttons (up to 3, primary, secondary or text), divider, spacer, a star or emoji rating, a countdown, and a promo code with a copy button.
+- **Style:** your brand kit by default, with per-message colours, corner radius, overlay, tap-outside-to-close, close button and animation. Light and dark mode both work.
+- **Delivery:** a segment, a trigger event (default "App opened") and an optional screen, a delay, how often it may show, a start and end, a priority, a goal and a held-back group to measure the lift.
+
+When several messages match, the highest priority shows first and ties go to the most recently updated. Only one is on screen at a time.
+
+## Where a button goes
+
+Each button has an ordered list of actions. An action is one of:
+
+| Action | What it does |
+|---|---|
+| `openScreen` | Opens a screen of your app, with parameters such as `{id: 'gold'}`. |
+| `openUrl` | Opens a web page. |
+| `deepLink` | Opens a link with your app's scheme or another app's. |
+| `pushPermission` | Asks for notification permission. |
+| `openChat` | Opens the support chat. |
+| `track` | Sends an event you name. |
+| `copy` | Copies text, such as a promo code. |
+| `page` | Turns to a page of a carousel. |
+| `close` | Closes the message. |
+
+The SDK does `close`, `track`, `copy` and `page` itself. The others go to your `onAction` handler first. Return that you handled it, or the SDK falls back (opening web links in the browser, `deepLink` through the system). `javascript:`, `data:`, `vbscript:` and `file:` addresses are never opened.
+
+## Tell FT.Engage which screens your app has
+
+So the console can offer a list of destinations instead of a typed address, register your screens once at start:
+
+```dart
+engage.registerScreens([
+  EngageScreen(route: '/cards', name: 'Cards'),
+  EngageScreen(route: '/transfer/:id', name: 'Transfer'),
+]);
+```
+
+```ts
+engage.registerScreens([{ route: '/cards', name: 'Cards' }, { route: '/transfer/:id', name: 'Transfer' }]);
+```
+
+```swift
+engage.registerScreens([EngageScreen(route: "/cards", name: "Cards")])
+```
+
+```kotlin
+engage.registerScreens(listOf(EngageScreen("/cards", "Cards")))
+```
+
+`:id` parts become parameters in the console. An unchanged list is not sent again for a week, and a failed send is kept and retried. Until you register, the console also offers the screens people have visited.
 
 ## Set up
 
-In-app messages are on by default. Put `EngageInApp` in `MaterialApp.builder` so it sits above every screen, and route the button's link yourself:
+In-app messages are on by default. Pass `inAppMessages: false` to `FtEngage.init` to turn them off.
+
+### Flutter
+
+Put `EngageInApp` in `MaterialApp.builder` so it sits above every screen:
 
 ```dart
 MaterialApp(
   builder: (context, child) => EngageInApp(
     engage: engage,
-    onAction: (link) => router.go(link.path),
+    onEngageAction: (action) async {
+      if (action.type == EngageActionType.openScreen) {
+        router.go(action.route!);
+        return true;
+      }
+      return false;
+    },
+    onCustom: (message) => showMyOwnCard(message),
     child: child!,
   ),
 );
 ```
 
-Pass `inAppMessages: false` to `FtEngage.init` to turn them off. Pass `style: InAppStyle(...)` to `EngageInApp` to match your colors.
+`onAction(Uri)` still works but is deprecated: screens arrive as `Uri.parse('/route')`. Pass `style: InAppStyle(...)` to match your colours when a message has none.
 
 ### Web and React
 
-`autoTrack` draws messages for you, in a shadow root so your page's styles and the card's never mix. Without `autoTrack`, or in React:
+`autoTrack` draws messages in a shadow root, so your page's styles and the card's never mix:
 
 ```ts
-import { mountInApp } from '@ft-engage/sdk/web';
+import { autoTrack } from '@ft-engage/sdk/web';
 
-useEffect(() => mountInApp(engage, { style: { accent: '#0a7' } }), [engage]);
+autoTrack(engage, { inAppOptions: { onAction: (a) => a.type === 'openScreen' && router.push(a.route!), style: { accent: '#0a7' } } });
 ```
 
-Pass `inApp: false` to `FtEngage.init` to turn them off, or `autoTrack(engage, { inApp: false })` to draw them yourself from `engage.inApp.subscribe(...)`.
+Without `autoTrack`, or in React, call `mountInApp(engage, { onAction })` in an effect. Pass `inApp: false` to `FtEngage.init` to turn them off.
 
 ### React Native
 
 ```tsx
-import { EngageInApp } from '@ft-engage/react-native';
-
 <NavigationContainer>{/* your screens */}</NavigationContainer>
-<EngageInApp engage={engage} style={{ accent: '#0a7' }} />
+<EngageInApp engage={engage} onAction={(a) => a.type === 'openScreen' && navigation.navigate(a.route)} />
 ```
 
-Links open with `Linking.openURL`, or pass `onOpenUrl` to route them yourself.
+Banners float without blocking touches on the app underneath.
 
 ### iOS
 
 ```swift
-FtEngageInApp.attach(engage, style: InAppStyle(accent: .systemGreen))
+FtEngageInApp.attach(engage, style: InAppStyle(accent: .systemGreen), onAction: { action in
+    if case .openScreen(let route, _) = action { router.open(route); return true }
+    return false
+})
 // or in SwiftUI
-ContentView().engageInApp(engage)
+ContentView().engageInApp(engage, onAction: { action in /* ... */ false })
 ```
 
 ### Android
 
 ```kotlin
-FtEngageInApp.attach(engage, application, InAppStyle(accent = Color.parseColor("#00AA77")))
+FtEngageInApp.attach(engage, application, onAction = { action ->
+    if (action is EngageAction.OpenScreen) { navigate(action.route); true } else false
+})
 ```
 
-The card is drawn over the current activity, so it works with Views and Jetpack Compose alike. Set `inAppMessages = false` in `EngageConfig` to turn them off.
+The card is drawn over the current activity, so it works with Views and Jetpack Compose alike.
+
+### Custom messages
+
+For a layout of your own, choose Custom in the console and add your own fields. Your `onCustom` handler gets them and draws the message. Impressions and taps are still counted: call `customClicked(id)` and `customDismissed(id)` (or the platform's equivalent).
 
 ### Replies to issues
 
@@ -65,23 +137,25 @@ A reply to a problem the person reported (see [issues](issues.md)) comes in the 
 
 ## How a message is chosen
 
-- The SDK fetches the live messages for this install at start and when the app returns to the foreground, at most every five minutes, and keeps them on the device. A message that was fetched once still shows offline.
-- The server only sends messages whose segment includes this install.
+- The SDK fetches the live messages for this install at start and when the app returns to the foreground, at most every five minutes, and keeps them on the device. A message fetched once still shows offline.
+- The server only sends messages whose segment includes this install and whose start and end include now.
+- Every SDK reports `app.opened` when a session starts and when the app comes back to the foreground. It is the default trigger. Before 0.27, only Flutter sent it.
 - When your app tracks an event that matches a message's trigger (and its screen, if one is set), the message appears after its delay.
-- One message is on screen at a time. The person sees a message at most `maxShows` times, with at least `minHoursBetween` hours between showings. These counts are kept on the device.
+- The person sees a message at most `maxShows` times, with at least `minHoursBetween` hours between showings. These counts are kept on the device.
+- A message in the held-back group is never shown. The SDK reports `inapp.held` once for it, so the console can compare the two groups against the goal.
 
 ## What is reported
 
 | Event | When |
 |---|---|
 | `inapp.shown` | The message appeared. |
-| `inapp.clicked` | The person tapped the button. Its link goes to `onAction`. |
-| `inapp.dismissed` | The person closed it, or tapped outside a card. |
+| `inapp.clicked` | The person tapped a button or a tappable area. |
+| `inapp.dismissed` | The person closed it, tapped outside, or tapped a button that only closes it. |
+| `inapp.held` | The person was in the held-back group, so nothing was shown. |
 
 Each carries `message`, the id of the message. The console counts each person once per message. Like every event, these follow `setConsent`: with `requireConsent: true` and no consent, nothing is fetched or shown.
 
 ## Notes
 
-- The link must be `https://` or your app's scheme. The SDK hands it to you and never opens it itself.
 - A custom `Transport` must also implement `ReadTransport` for messages to be fetched. The built-in `HttpTransport` does.
 - `engage.inApp` is the `InAppEngine` if you want to show messages your own way: listen to `due`, and call `shown`, `clicked` or `dismissed`.
