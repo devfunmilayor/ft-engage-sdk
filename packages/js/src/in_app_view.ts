@@ -1,5 +1,9 @@
 import type { FtEngage } from './client.ts';
 import type { InAppMessage } from './in_app.ts';
+import { runActions, safeUrl } from './in_app_actions.ts';
+import type { ActionHandler } from './in_app_actions.ts';
+import { drawDesign } from './in_app_design_view.ts';
+import type { DrawnDesign } from './in_app_design_view.ts';
 
 export interface InAppStyle {
   accent?: string;
@@ -25,15 +29,7 @@ p{margin:0 0 12px;font-size:14px;line-height:1.5;opacity:.85}
 .x{position:absolute;top:8px;right:8px;width:32px;height:32px;border:0;border-radius:16px;background:transparent;color:inherit;font-size:20px;line-height:32px;cursor:pointer;opacity:.6}
 .x:hover,.x:focus-visible{opacity:1}`;
 
-const safeLink = (url: string | null): string | null => {
-  if (!url) return null;
-  try {
-    const u = new URL(url, 'https://placeholder.invalid');
-    return u.protocol === 'javascript:' || u.protocol === 'data:' ? null : url;
-  } catch {
-    return null;
-  }
-};
+const safeLink = (url: string | null): string | null => (url ? safeUrl(url) : null);
 
 /** Builds the card for one message. Text is set as text, never as HTML. */
 export const buildCard = (doc: Document, m: InAppMessage, act: (how: 'clicked' | 'dismissed') => void): HTMLElement => {
@@ -72,23 +68,103 @@ export const buildCard = (doc: Document, m: InAppMessage, act: (how: 'clicked' |
   return card;
 };
 
+/** What a custom design (`layout: 'custom'`) gets, so your app can draw it and still report what the person did. */
+export interface CustomInApp {
+  id: string;
+  /** The payload you set in the console. */
+  custom: Record<string, unknown>;
+  /** The person tapped something; `button` says what, for reports. */
+  tap(button?: string): void;
+  /** The message is done: it reports a dismissal, or nothing more if a tap was already reported. */
+  close(): void;
+}
+
+export interface MountInAppOptions {
+  document?: Document;
+  style?: InAppStyle;
+  /** Deprecated: use `onAction`. Opens links when your app does not handle them. */
+  open?: (url: string) => void;
+  /** Called for `openScreen`, `openUrl`, `deepLink`, `openChat` and `pushPermission`. Return true when your app handled it. */
+  onAction?: ActionHandler;
+  /** Draws designs whose layout is `custom`. */
+  onCustom?: (info: CustomInApp) => void;
+}
+
 /**
  * Draws in-app messages on a web page, in a shadow root so your styles and theirs never mix. Works in any
  * framework; in React call it once in a `useEffect` and return the function it gives you.
  */
-export const mountInApp = (engage: FtEngage, options: { document?: Document; style?: InAppStyle; open?: (url: string) => void } = {}): (() => void) => {
+export const mountInApp = (engage: FtEngage, options: MountInAppOptions = {}): (() => void) => {
   const engine = engage.inApp;
   if (!engine) return () => undefined;
   const doc = options.document ?? globalThis.document;
   const style: Required<InAppStyle> = { accent: '#5b5bf6', background: '#ffffff', text: '#14161c', radius: 16, font: 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif', ...options.style };
-  const open = options.open ?? ((url: string) => globalThis.location?.assign(url));
+  const openUrl = (url: string) => {
+    if (options.open) return options.open(url);
+    const w = globalThis.window as Window | undefined;
+    try {
+      if (w && new URL(url, w.location.href).origin !== w.location.origin) w.open(url, '_blank', 'noopener');
+      else globalThis.location?.assign(url);
+    } catch {
+      globalThis.location?.assign(url);
+    }
+  };
+  const base = {
+    onAction: options.onAction,
+    openUrl,
+    deepLink: (url: string) => (options.open ? options.open(url) : globalThis.location?.assign(url)),
+    copy: (value: string) => globalThis.navigator?.clipboard?.writeText(value),
+    pushPermission: () => (globalThis as { Notification?: { requestPermission?: () => Promise<unknown> } }).Notification?.requestPermission?.(),
+  };
   let host: HTMLElement | null = null;
+  let drawn: DrawnDesign | null = null;
   const remove = () => {
+    drawn?.destroy(false);
+    drawn = null;
     host?.remove();
     host = null;
   };
   const stop = engine.subscribe((m) => {
     remove();
+    const design = m.design;
+    if (design?.layout === 'custom' && options.onCustom) {
+      void engine.shown(m);
+      let tapped = false;
+      let ended = false;
+      options.onCustom({
+        id: m.id,
+        custom: design.custom ?? {},
+        tap: (button) => {
+          if (tapped || ended) return;
+          tapped = true;
+          engine.tapped(m, button ? { button: button.slice(0, 60) } : {});
+        },
+        close: () => {
+          if (ended) return;
+          ended = true;
+          if (tapped) engine.release(m);
+          else engine.dismissed(m);
+        },
+      });
+      return;
+    }
+    if (design && design.pages.length > 0) {
+      drawn = drawDesign(doc, m, design, {
+        look: options.style ?? {},
+        base,
+        track: (name, props) => engage.track(name, props),
+        tapped: (props) => engine.tapped(m, props),
+        done: (tapped) => {
+          drawn = null;
+          if (tapped) engine.release(m);
+          else engine.dismissed(m);
+        },
+      });
+      doc.body.appendChild(drawn.host);
+      drawn.focus();
+      void engine.shown(m);
+      return;
+    }
     host = doc.createElement('div');
     host.setAttribute('data-engage-sensitive', '');
     const root = host.attachShadow({ mode: 'open' });
@@ -101,7 +177,10 @@ export const mountInApp = (engage: FtEngage, options: { document?: Document; sty
       if (how === 'clicked') {
         engine.clicked(m);
         const link = safeLink(m.actionUrl);
-        if (link) open(link);
+        if (link) {
+          const kind = /^(https?:|\/)/i.test(link) ? 'openUrl' : 'deepLink';
+          void runActions([{ type: kind, url: link }], { ...base, close: () => undefined, page: () => undefined, track: () => undefined });
+        }
       } else engine.dismissed(m);
     };
     wrap.appendChild(buildCard(doc, m, act));

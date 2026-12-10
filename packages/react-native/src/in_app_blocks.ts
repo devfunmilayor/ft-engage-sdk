@@ -1,0 +1,154 @@
+import { createElement as h, useEffect, useState } from 'react';
+import { Image, Pressable, Text, View } from 'react-native';
+import { countdownText } from '@ft-engage/sdk';
+import type { DesignBlock, EngageAction } from '@ft-engage/sdk';
+
+export interface Look {
+  accent: string;
+  background: string;
+  text: string;
+  buttonText: string;
+  radius: number;
+  line: string;
+}
+
+export interface BlockContext {
+  look: Look;
+  /** Presses a button or image area. */
+  press(actions: EngageAction[], label: string): void;
+  rate(event: string, value: number): void;
+  copy(text: string): void | Promise<unknown>;
+}
+
+const ASPECT = { wide: 16 / 9, square: 1, tall: 3 / 4 } as const;
+const FACES = ['😠', '🙁', '😐', '🙂', '😍'];
+
+const Img = ({ block, ctx }: { block: Extract<DesignBlock, { type: 'image' }>; ctx: BlockContext }) => {
+  const [broken, setBroken] = useState(false);
+  if (broken) return null;
+  const fit = block.aspect === 'fit';
+  const ratio = block.aspect === 'fit' ? 1 : ASPECT[block.aspect];
+  return h(
+    View,
+    { style: { width: '100%', ...(fit ? { height: 180 } : { aspectRatio: ratio }), borderRadius: Math.max(0, ctx.look.radius - 6), overflow: 'hidden', backgroundColor: ctx.look.line, marginBottom: 12 } },
+    h(Image, { source: { uri: block.url }, accessibilityLabel: block.alt || undefined, accessibilityIgnoresInvertColors: true, resizeMode: fit ? 'contain' : 'cover', onError: () => setBroken(true), style: { width: '100%', height: '100%' } }),
+    ...block.hotspots.map((s, i) =>
+      h(Pressable, {
+        key: `hot${i}`,
+        accessibilityRole: 'button',
+        accessibilityLabel: s.label || 'Open',
+        onPress: () => ctx.press(s.actions, s.label),
+        style: { position: 'absolute', left: `${s.x * 100}%`, top: `${s.y * 100}%`, width: `${s.w * 100}%`, height: `${s.h * 100}%` },
+      }),
+    ),
+  );
+};
+
+const Rating = ({ block, ctx }: { block: Extract<DesignBlock, { type: 'rating' }>; ctx: BlockContext }) => {
+  const [value, setValue] = useState(0);
+  const emoji = block.kind === 'emoji';
+  const row = h(
+    View,
+    { accessibilityRole: 'radiogroup', accessibilityLabel: block.label || 'Rating', style: { flexDirection: 'row', justifyContent: 'center', marginBottom: 12 } },
+    ...[1, 2, 3, 4, 5].map((n) => {
+      const on = emoji ? value === n : n <= value;
+      return h(
+        Pressable,
+        {
+          key: `r${n}`,
+          accessibilityRole: 'radio',
+          accessibilityLabel: `${n} of 5`,
+          accessibilityState: { selected: value === n },
+          hitSlop: 6,
+          onPress: () => {
+            setValue(n);
+            ctx.rate(block.event, n);
+          },
+          style: { padding: 4 },
+        },
+        h(Text, { style: { fontSize: 28, color: on ? '#f5b301' : ctx.look.line, opacity: emoji && value !== 0 && !on ? 0.45 : 1 } }, emoji ? FACES[n - 1] : '★'),
+      );
+    }),
+  );
+  return block.label ? h(View, null, h(Text, { style: { fontSize: 13, opacity: 0.7, textAlign: 'center', color: ctx.look.text, marginBottom: 4 } }, block.label), row) : row;
+};
+
+const Countdown = ({ block, ctx }: { block: Extract<DesignBlock, { type: 'countdown' }>; ctx: BlockContext }) => {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return h(
+    View,
+    { accessible: true, accessibilityRole: 'timer', style: { alignItems: 'center', marginBottom: 12 } },
+    block.label ? h(Text, { style: { fontSize: 13, opacity: 0.7, color: ctx.look.text } }, block.label) : null,
+    h(Text, { style: { fontSize: 26, fontWeight: '700', color: ctx.look.text } }, countdownText(block.until - now)),
+  );
+};
+
+const Code = ({ block, ctx }: { block: Extract<DesignBlock, { type: 'code' }>; ctx: BlockContext }) => {
+  const [copied, setCopied] = useState(false);
+  return h(
+    View,
+    { style: { marginBottom: 12 } },
+    block.label ? h(Text, { style: { fontSize: 13, opacity: 0.7, textAlign: 'center', color: ctx.look.text, marginBottom: 4 } }, block.label) : null,
+    h(
+      View,
+      { style: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderStyle: 'dashed', borderColor: ctx.look.line, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 10 } },
+      h(Text, { selectable: true, style: { flex: 1, fontSize: 16, fontWeight: '700', letterSpacing: 1, color: ctx.look.text } }, block.code),
+      h(
+        Pressable,
+        {
+          accessibilityRole: 'button',
+          accessibilityLabel: `Copy code ${block.code}`,
+          onPress: () => {
+            void Promise.resolve(ctx.copy(block.code)).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            });
+          },
+          style: { backgroundColor: ctx.look.accent, borderRadius: 8, paddingVertical: 6, paddingHorizontal: 10 },
+        },
+        h(Text, { style: { color: ctx.look.buttonText, fontSize: 13 } }, copied ? 'Copied' : 'Copy'),
+      ),
+    ),
+  );
+};
+
+/** One block of a design, drawn with React Native components. */
+export const Block = ({ block, ctx, index }: { block: DesignBlock; ctx: BlockContext; index: number }) => {
+  const { look } = ctx;
+  switch (block.type) {
+    case 'heading':
+      return h(Text, { key: index, accessibilityRole: 'header', style: { fontSize: 20, fontWeight: '700', color: look.text, marginBottom: 8 } }, block.text);
+    case 'text':
+      return h(Text, { key: index, style: { fontSize: 14, lineHeight: 21, color: look.text, opacity: 0.85, marginBottom: 12 } }, block.text);
+    case 'divider':
+      return h(View, { key: index, style: { height: 1, backgroundColor: look.line, marginVertical: 12 } });
+    case 'spacer':
+      return h(View, { key: index, style: { height: block.size } });
+    case 'image':
+      return h(Img, { key: index, block, ctx });
+    case 'rating':
+      return h(Rating, { key: index, block, ctx });
+    case 'countdown':
+      return h(Countdown, { key: index, block, ctx });
+    case 'code':
+      return h(Code, { key: index, block, ctx });
+    case 'button': {
+      const primary = block.style === 'primary';
+      const outline = block.style === 'secondary';
+      return h(
+        Pressable,
+        {
+          key: index,
+          accessibilityRole: 'button',
+          onPress: () => ctx.press(block.actions, block.label),
+          style: { backgroundColor: primary ? look.accent : 'transparent', borderWidth: outline ? 1.5 : 0, borderColor: look.accent, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginBottom: 8 },
+        },
+        h(Text, { style: { fontWeight: '600', color: primary ? look.buttonText : outline ? look.accent : look.text } }, block.label),
+      );
+    }
+  }
+};

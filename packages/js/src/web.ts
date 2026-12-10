@@ -1,6 +1,7 @@
 import type { FtEngage } from './client.ts';
 import { BUTTON_PARAM, PUSH_PARAM } from './push.ts';
 import { mountInApp } from './in_app_view.ts';
+import type { MountInAppOptions } from './in_app_view.ts';
 import { snapshotDom } from './dom_frame.ts';
 import { frameDefaults } from './frames.ts';
 import type { FrameReason } from './frames.ts';
@@ -9,7 +10,8 @@ export { mountChatWidget, startChatWidget } from './chat_widget/widget.ts';
 export type { WidgetOptions } from './chat_widget/widget.ts';
 export { consentChoices, mountConsentBanner } from './consent_banner.ts';
 export type { BannerPurpose, ConsentBannerOptions } from './consent_banner.ts';
-export type { InAppStyle } from './in_app_view.ts';
+export type { CustomInApp, InAppStyle, MountInAppOptions } from './in_app_view.ts';
+export type { ActionHandler, EngageAction } from './in_app_actions.ts';
 import type { ScreenContent, ScreenError, ScreenField } from './digest.ts';
 
 export interface AutoTrackOptions {
@@ -21,6 +23,8 @@ export interface AutoTrackOptions {
   screenName?: (location: Location) => string;
   /** Draw in-app messages on the page. On by default. */
   inApp?: boolean;
+  /** How in-app messages behave: `onAction` for buttons that open screens, `onCustom` for custom designs, `style`. */
+  inAppOptions?: Omit<MountInAppOptions, 'document'>;
 }
 
 const SENSITIVE = '[data-engage-sensitive]';
@@ -140,10 +144,11 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
   const onHide = () => {
     engage.mark(w.document.visibilityState === 'hidden' ? 'bg' : 'fg');
     if (w.document.visibilityState === 'hidden') void engage.flush(true);
+    else engage.track('app.opened');
   };
   w.document.addEventListener('visibilitychange', onHide);
   stops.push(() => w.document.removeEventListener('visibilitychange', onHide));
-  if (options.inApp !== false) stops.push(mountInApp(engage, { document: w.document }));
+  if (options.inApp !== false) stops.push(mountInApp(engage, { ...options.inAppOptions, document: w.document }));
   void engage.openedFrom(w.location.href);
   const params = new URL(w.location.href).searchParams;
   const pushed = params.get(PUSH_PARAM);

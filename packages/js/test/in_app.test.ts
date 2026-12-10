@@ -11,7 +11,8 @@ for (const c of fixture.cases) {
   test(`conformance: ${c.name}`, async () => {
     let now = Date.parse(fixture.start);
     const body = JSON.stringify({ messages: c.feed.map((id: string) => fixture.messages[id]) });
-    const engine = new InAppEngine({ storage: new MemoryStorage(), now: () => new Date(now), track: () => undefined, fetch: async () => body });
+    const tracked: string[] = [];
+    const engine = new InAppEngine({ storage: new MemoryStorage(), now: () => new Date(now), track: (name, props) => tracked.push(`${name}:${props.message}`), fetch: async () => body });
     const seen: string[] = [];
     engine.subscribe((m) => seen.push(m.id));
     const byId = new Map<string, InAppMessage>();
@@ -24,9 +25,12 @@ for (const c of fixture.cases) {
         assert.equal(seen.length > before ? seen.at(-1) : null, step.expect, 'refresh');
       } else if ('event' in step) {
         const before = seen.length;
+        const heldBefore = tracked.filter((t) => t.startsWith('inapp.held:')).length;
         engine.onEvent(step.event, step.screen ?? null);
         await tick();
         assert.equal(seen.length > before ? seen.at(-1) : null, step.expect, `${step.event} ${step.screen ?? ''}`);
+        const held = tracked.filter((t) => t.startsWith('inapp.held:')).slice(heldBefore);
+        assert.deepEqual(held, step.reportedHeld ? [`inapp.held:${step.reportedHeld}`] : [], 'held reports');
       } else if ('shown' in step) await engine.shown(byId.get(step.shown)!);
       else if ('clicked' in step) engine.clicked(byId.get(step.clicked)!);
       else if ('dismissed' in step) engine.dismissed(byId.get(step.dismissed)!);
@@ -40,6 +44,7 @@ test('conformance: layouts', () => {
     const m = parseInApp(fixture.messages[id])!;
     assert.equal(m.position, want.position, id);
     assert.deepEqual(m.parts, want.parts, id);
+    if (want.designPages !== undefined) assert.equal(m.design?.pages.length, want.designPages, `${id} design pages`);
   }
   assert.equal(parseInApp(fixture.messages.broken), null);
 });
