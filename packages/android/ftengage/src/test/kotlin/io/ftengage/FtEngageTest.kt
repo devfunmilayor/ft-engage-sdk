@@ -3,6 +3,7 @@ package io.ftengage
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -30,6 +31,18 @@ class FtEngageTest {
 
     private fun make(t: FakeTransport, s: EngageStorage = MemoryStorage()) =
         FtEngage(EngageConfig("pk_test_android", "https://api.example.com/", appVersion = "4.0.0", appId = "examplewallet-android", appPackage = "com.examplewallet"), s, t, { clock }, direct)
+
+    @Test fun registersTheAppIdAndFallsBackToThePackageName() {
+        val named = FakeTransport()
+        make(named).also { it.flushNow() }
+        assertEquals("examplewallet-android", named.sent.first { it.first == "/v1/register" }.third.getString("appId"))
+        val packageOnly = FakeTransport()
+        FtEngage(EngageConfig("pk_test_android", "https://api.example.com/", appPackage = "ng.example.wallet"), MemoryStorage(), packageOnly, { clock }, direct).also { it.flushNow() }
+        assertEquals("ng.example.wallet", packageOnly.sent.first { it.first == "/v1/register" }.third.getString("appId"))
+        val none = FakeTransport()
+        FtEngage(EngageConfig("pk_test_android", "https://api.example.com/", appPackage = "not a package!"), MemoryStorage(), none, { clock }, direct).also { it.flushNow() }
+        assertFalse(none.sent.first { it.first == "/v1/register" }.third.has("appId"))
+    }
 
     @Test fun masksLikeEveryOtherPlatform() {
         assertEquals("Send ₦••• to •••@•••, account ••••••••••, step 2", redactText("Send ₦5,000 to ada@example.com, account 0123456789, step 2"))

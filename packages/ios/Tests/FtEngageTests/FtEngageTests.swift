@@ -47,10 +47,19 @@ final class FtEngageTests: XCTestCase {
         XCTAssertEqual(t.sent[0].headers["authorization"], "Bearer pk_test_ios")
         XCTAssertEqual(t.sent[0].headers["x-engage-app"], "examplewallet-ios")
         XCTAssertEqual(t.sent[0].body["platform"] as? String, "ios")
+        XCTAssertEqual(t.sent[0].body["appId"] as? String, "examplewallet-ios")
         let sent = t.named("transfer.sent").first
         XCTAssertEqual(sent?["userId"] as? String, "ada")
         XCTAssertNotNil((sent?["eventId"] as? String)?.range(of: "^evt_[a-z0-9]{24}$", options: .regularExpression))
         XCTAssertTrue(t.named("Bad Name").isEmpty)
+    }
+
+    func testRegistersTheBundleIdWhenNoAppIdIsSet() async throws {
+        let t = FakeTransport()
+        let engage = try FtEngage(config: EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com/")!), storage: MemoryStorage(), transport: t, now: { Date(timeIntervalSince1970: 1_796_000_000) })
+        await engage.flush()
+        let sent = t.sent.first { $0.path == "/v1/register" }?.body["appId"] as? String
+        XCTAssertEqual(sent, Bundle.main.bundleIdentifier)
     }
 
     func testKeepsEventsOnFailureAndSurvivesRestart() async throws {

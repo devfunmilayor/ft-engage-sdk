@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.0
+
+- Registration sends `appId`: the one you set in the config, else the one the platform SDK reads (`RegisterInfo.appId`), so every install says which app it belongs to.
+
 ## 0.28.0
 
 - Deferred deep links. `EngageDeepLink` (`route`, `params`, `url`, `source`, `campaign`, `link`, `deferred`, `method`, `confidence`) says where a link leads. `client.handleLink(Uri)` reports an `https` universal or app link to `/v1/attribution/open` and delivers the answer; other schemes are ignored. Offline, or on a busy server, the link is kept and `retryLinks()` sends it on the next start, for up to 24 hours.

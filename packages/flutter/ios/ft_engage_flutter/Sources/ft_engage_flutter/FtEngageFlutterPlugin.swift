@@ -17,6 +17,10 @@ public class FtEngageFlutterPlugin: NSObject, FlutterPlugin {
     }
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        if call.method == "appId" {
+            result(Bundle.main.bundleIdentifier)
+            return
+        }
         guard call.method == "read" else {
             result(FlutterMethodNotImplemented)
             return

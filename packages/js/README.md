@@ -125,3 +125,7 @@ await engage.reportIssue('sign_in_failed', { code: 'wrong_credentials', httpStat
 ```
 
 Records a problem the person just hit and, when they are known in your project, reaches them within a minute. Never pass a password. See [issues](../../docs/issues.md).
+
+## App id
+
+Each install tells FT.Engage which app it belongs to, so the console can show it. In the browser this is the site's hostname. Set `appId` in the config to use your own name instead (letters, digits, dots, dashes and underscores, up to 150). Setting `appId` also restricts what a key may be used from, if you turned that on for the key.

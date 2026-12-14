@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.0
+
+- Version bump with the web and native SDKs; registration sends the app id (see the SDK changelog).
+
 ## 0.28.0
 
 - Deferred deep links. `engage.handleLink(url)` and `useDeepLink((link) => ...)` (or `useDeepLink(engage, callback)`) deliver where a link leads, once, including the link that led to the install (`link.deferred`). `initEngage({ autoLinks: true })` reports every `https` link from `Linking.getInitialURL()` and the `url` event for you. Off until set.

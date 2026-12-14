@@ -29,6 +29,7 @@ class RegisterInfo {
   const RegisterInfo({
     required this.platform,
     this.appVersion,
+    this.appId,
     this.timezone,
     this.locale,
     this.pushStatus = 'unknown',
@@ -38,6 +39,7 @@ class RegisterInfo {
 
   final String platform;
   final String? appVersion;
+  final String? appId;
   final String? timezone;
   final String? locale;
   final String pushStatus;
@@ -467,6 +469,7 @@ class EngageClient {
       'platform': info.platform,
       'sdkVersion': sdkVersion,
       'appVersion': ?(info.appVersion ?? config.appVersion),
+      'appId': ?(config.appId ?? info.appId),
       'timezone': ?info.timezone,
       'locale': ?info.locale,
       'pushStatus': info.pushStatus,

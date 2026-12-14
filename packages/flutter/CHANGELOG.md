@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.0
+
+- Registration sends the app's package name (Android) or bundle id (iOS) as `appId`, read natively, unless you set `appId` yourself.
+
 ## 0.28.0
 
 - Deferred deep links. `engage.handleLink(Uri)` reports a universal link or app link and finds out where it leads; `engage.deepLinks` and `engage.onDeepLink((link) => ...)` deliver each link once, including the link that led to the install (`link.deferred`). A link that arrives before you listen is handed over when you do. `trackLinkOpened` still works.

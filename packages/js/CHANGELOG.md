@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.0
+
+- Registration sends `appId`: the one you set, else the site's hostname in the browser. The `x-engage-app` key restriction still uses only the one you set.
+
 ## 0.28.0
 
 - Deferred deep links. `engage.handleLink(url)` reports an `https` universal or app link and resolves with `EngageDeepLink` (`route`, `params`, `url`, `source`, `campaign`, `link`, `deferred`, `method`, `confidence`). `engage.onDeepLink(callback)` delivers each link once and returns a function that stops it; a link that arrives before you listen waits for you, across restarts, for a day. Offline, a link is kept and tried again on the next start, for up to a day.

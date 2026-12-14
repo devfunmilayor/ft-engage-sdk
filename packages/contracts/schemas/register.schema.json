@@ -24,6 +24,10 @@
       "type": "string",
       "maxLength": 32
     },
+    "appId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,150}$"
+    },
     "sdkVersion": {
       "type": "string",
       "maxLength": 32

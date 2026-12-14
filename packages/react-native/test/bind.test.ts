@@ -177,6 +177,20 @@ test('reads the install source from the native module once, without app code', a
   assert.equal(off.sent.filter((s) => s.path === '/v1/attribution/install').length, 0);
 });
 
+test('registers the package name or bundle id the native module reads, unless the app set its own', async () => {
+  const f = fakes();
+  const base = { publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', flushIntervalMs: null, inApp: false, links: false, sync: false, fetch: f.fetch };
+  const read = await bind(base, { ...f.deps, appId: async () => 'ng.example.wallet' });
+  await read.engage.flush();
+  read.stop();
+  assert.equal(f.sent.find((s) => s.path === '/v1/register')!.body.appId, 'ng.example.wallet');
+  const g = fakes();
+  const own = await bind({ ...base, fetch: g.fetch, appId: 'own-name' }, { ...g.deps, appId: async () => 'ng.example.wallet' });
+  await own.engage.flush();
+  own.stop();
+  assert.equal(g.sent.find((s) => s.path === '/v1/register')!.body.appId, 'own-name');
+});
+
 const deepLinkBody = { ok: true, deepLinkValue: { route: '/cards/gold', params: { id: 'gold' }, link: 'lnk_1', deferred: false, method: 'click_id' } };
 
 const linkRig = (os: string) => {

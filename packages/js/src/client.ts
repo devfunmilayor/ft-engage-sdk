@@ -28,7 +28,7 @@ import { SupportCall } from './support_call.ts';
 import { DeepLinkHub, deepLinkFromBody } from './deep_link.ts';
 import type { EngageDeepLink } from './deep_link.ts';
 
-export const SDK_VERSION = '0.28.0';
+export const SDK_VERSION = '0.29.0';
 
 type Value = string | number | boolean | null;
 type Props = Record<string, Value>;
@@ -223,6 +223,12 @@ export class FtEngage {
     if ((await s.get('registered')) !== JSON.stringify(registration)) this.pendingRegister = registration;
   }
 
+  /** What the company set, else the site's own address on the web, so each install says which app it came from. */
+  private appId(): string | undefined {
+    const found = this.config.appId ?? (this.config.platform === 'web' ? (globalThis as { location?: { hostname?: string } }).location?.hostname : undefined);
+    return found && /^[A-Za-z0-9._-]{1,150}$/.test(found) ? found : undefined;
+  }
+
   private async registration(): Promise<Record<string, unknown>> {
     const push = JSON.parse((await this.storage.get('push')) ?? 'null') as { status?: string; token?: string } | null;
     return {
@@ -230,6 +236,7 @@ export class FtEngage {
       platform: this.config.platform,
       sdkVersion: SDK_VERSION,
       ...(this.config.appVersion ? { appVersion: this.config.appVersion } : {}),
+      ...(this.appId() ? { appId: this.appId() } : {}),
       timezone: this.config.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       ...(this.config.locale ? { locale: this.config.locale } : {}),
       ...(push?.status ? { pushStatus: push.status } : {}),

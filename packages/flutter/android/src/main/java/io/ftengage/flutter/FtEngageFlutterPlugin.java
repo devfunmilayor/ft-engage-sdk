@@ -68,6 +68,10 @@ public class FtEngageFlutterPlugin implements FlutterPlugin, ActivityAware, Meth
 
     @Override
     public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
+        if ("appId".equals(call.method)) {
+            result.success(context.getPackageName());
+            return;
+        }
         if (!"read".equals(call.method)) {
             result.notImplemented();
             return;

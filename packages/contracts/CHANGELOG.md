@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.0
+
+- `register.appId`: the app's package name on Android, bundle id on iOS and site hostname on web (letters, digits, dots, dashes and underscores, up to 150). Optional, so older devices and servers keep working. It lets a company see which app each install belongs to.
+
 ## 0.28.0
 
 - Attribution: `attribution_install` takes `probable` and `osVersion` for a probable match on an iPhone first open and answers with `deepLinkValue` and `confidence`; new `attribution_open` for opens from a link, with fixtures.

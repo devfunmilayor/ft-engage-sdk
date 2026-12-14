@@ -166,6 +166,9 @@ class FtEngageCaptureModule(context: ReactApplicationContext) : ReactContextBase
     fun integrityVerified(promise: Promise) = promise.resolve(null)
 
     @ReactMethod
+    fun appId(promise: Promise) = promise.resolve(reactApplicationContext.packageName)
+
+    @ReactMethod
     fun installSource(promise: Promise) = PlayInstallReferrer.read(reactApplicationContext) { referrer ->
         promise.resolve(Arguments.createMap().apply { if (referrer != null) putString("referrer", referrer) })
     }

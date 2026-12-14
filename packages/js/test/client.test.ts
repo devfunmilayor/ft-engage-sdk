@@ -48,7 +48,7 @@ test('registers first, then identifies, then sends events with the right headers
   assert.deepEqual(r.calls.map((c) => c.path), ['/v1/register', '/v1/identify', '/v1/events']);
   assert.equal(r.calls[0]!.headers.authorization, 'Bearer pk_test_abc');
   assert.equal(r.calls[0]!.headers['x-engage-app'], 'examplewallet-web');
-  assert.deepEqual(r.calls[0]!.body, { installId: r.engage.id, platform: 'web', sdkVersion: SDK_VERSION, appVersion: '2.1.0', timezone: 'Africa/Lagos' });
+  assert.deepEqual(r.calls[0]!.body, { installId: r.engage.id, platform: 'web', sdkVersion: SDK_VERSION, appVersion: '2.1.0', appId: 'examplewallet-web', timezone: 'Africa/Lagos' });
   assert.deepEqual(r.calls[1]!.body.traits, { plan: 'gold' });
   const sent = r.named('transfer.sent')[0];
   assert.deepEqual(sent.props, { method: 'bank' });
@@ -146,4 +146,29 @@ test('nothing is collected without consent when consent is required, and forget 
 
 test('masking matches the platform', () => {
   assert.equal(redactText('Send ₦5,000 to ada@example.com, account 0123456789, step 2'), 'Send ₦••• to •••@•••, account ••••••••••, step 2');
+});
+
+test('registers the app id: what the app set, else the site address on the web, never an address that is not a valid id', async () => {
+  const g = globalThis as { location?: unknown };
+  const before = g.location;
+  try {
+    g.location = { hostname: 'wallet.example.com' };
+    const web = await rig({ sync: false, appId: undefined as never });
+    await web.engage.flush();
+    assert.equal(web.calls[0]!.body.appId, 'wallet.example.com');
+    assert.equal(web.calls[0]!.headers['x-engage-app'], undefined, 'the key restriction still needs an app id set on purpose');
+    const set = await rig({ sync: false, appId: 'ng.example.wallet' });
+    await set.engage.flush();
+    assert.equal(set.calls[0]!.body.appId, 'ng.example.wallet');
+    g.location = { hostname: '[::1]' };
+    const odd = await rig({ sync: false, appId: undefined as never });
+    await odd.engage.flush();
+    assert.equal('appId' in odd.calls[0]!.body, false);
+    g.location = { hostname: 'wallet.example.com' };
+    const phone = await rig({ sync: false, appId: undefined as never, platform: 'ios' });
+    await phone.engage.flush();
+    assert.equal('appId' in phone.calls[0]!.body, false, 'a phone app names itself');
+  } finally {
+    g.location = before;
+  }
 });
