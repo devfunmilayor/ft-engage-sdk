@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.0
+
+- Version bump with the other packages; no change.
+
 ## 0.28.0
 
 - Updated for ft_engage_core 0.28.0.

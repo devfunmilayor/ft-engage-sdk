@@ -1,6 +1,6 @@
 import Foundation
 
-public let ftEngageSdkVersion = "0.28.0"
+public let ftEngageSdkVersion = "0.29.0"
 
 public protocol EngageTransport: Sendable {
     func post(_ url: URL, headers: [String: String], body: Data) async throws -> Int
@@ -418,6 +418,7 @@ public actor FtEngage {
     private static func registration(_ id: String, _ config: EngageConfig, _ storage: EngageStorage) -> [String: Any] {
         var body: [String: Any] = ["installId": id, "platform": config.platform, "sdkVersion": ftEngageSdkVersion, "timezone": TimeZone.current.identifier]
         body["appVersion"] = config.appVersion
+        if let appId = config.appId ?? Bundle.main.bundleIdentifier, appId.range(of: "^[A-Za-z0-9._-]{1,150}$", options: .regularExpression) != nil { body["appId"] = appId }
         if let data = storage.get("push")?.data(using: .utf8), let push = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
             body["pushStatus"] = push["status"]
             body["pushToken"] = push["token"]

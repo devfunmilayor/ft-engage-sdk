@@ -10,6 +10,17 @@ const _channel = MethodChannel('ft_engage/install_source');
 
 typedef InstallSource = ({String? referrer, String? appleToken});
 
+/// The app's package name on Android or bundle id on iOS, or null when the
+/// native side is not available. Sent at registration so each install says
+/// which app it belongs to.
+Future<String?> readAppId() async {
+  try {
+    return await _channel.invokeMethod<String>('appId');
+  } on Object {
+    return null;
+  }
+}
+
 /// Reads where the app was installed from: the Google Play install referrer
 /// on Android, the Apple Search Ads token on iOS 14.3 and later. Empty when
 /// the platform has neither or the native side is not available.

@@ -13,7 +13,8 @@ import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.min
 
-const val SDK_VERSION = "0.28.0"
+const val SDK_VERSION = "0.29.0"
+private val APP_ID = Regex("^[A-Za-z0-9._-]{1,150}$")
 
 interface EngageTransport {
     fun post(url: String, headers: Map<String, String>, body: String): Int
@@ -385,6 +386,7 @@ class FtEngage(
     private fun registration(): JSONObject {
         val body = JSONObject().put("installId", installId).put("platform", "android").put("sdkVersion", SDK_VERSION).put("timezone", TimeZone.getDefault().id)
         config.appVersion?.let { body.put("appVersion", it) }
+        (config.appId ?: config.appPackage)?.takeIf { APP_ID.matches(it) }?.let { body.put("appId", it) }
         if (config.pushButtons) body.put("pushButtons", true)
         storage.get("push")?.let { saved ->
             runCatching { JSONObject(saved) }.getOrNull()?.let { push ->

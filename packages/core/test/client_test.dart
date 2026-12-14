@@ -153,6 +153,25 @@ void main() {
     },
   );
 
+  test('register carries the app id the platform read', () async {
+    final transport = ScriptedTransport();
+    final client = await makeClient(transport: transport);
+    await client.register(
+      const RegisterInfo(platform: 'android', appId: 'ng.example.wallet'),
+    );
+    await client.flush(force: true);
+    expect(
+      transport.to('/v1/register').last.json['appId'],
+      'ng.example.wallet',
+    );
+    await client.register(const RegisterInfo(platform: 'android'));
+    await client.flush(force: true);
+    expect(
+      transport.to('/v1/register').last.json.containsKey('appId'),
+      isFalse,
+    );
+  });
+
   test(
     'with consent required nothing is collected or sent until granted',
     () async {

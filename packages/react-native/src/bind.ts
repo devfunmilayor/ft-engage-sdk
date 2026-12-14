@@ -19,6 +19,8 @@ export interface NativeDeps {
     verified(): Promise<void>;
   };
   installSource?: () => Promise<{ referrer?: string | null; appleToken?: string | null } | null>;
+  /** The app's package name (Android) or bundle id (iOS), so every install says which app it belongs to. */
+  appId?: () => Promise<string | null>;
   /** The OS version, such as `17.2` or `17.2.1`, for the probable match on an iPhone first open. */
   osVersion?: string | number;
   asyncStorage: { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void> };
@@ -82,7 +84,8 @@ export const bind = async (config: RnConfig, deps: NativeDeps): Promise<BoundEng
           },
         }
       : config.integrity === true;
-  const engage = await FtEngage.init({ ...config, integrity, platform, storage: asyncStorageAdapter(deps.asyncStorage) });
+  const appId = config.appId ?? (await deps.appId?.().catch(() => null)) ?? undefined;
+  const engage = await FtEngage.init({ ...config, ...(appId ? { appId } : {}), integrity, platform, storage: asyncStorageAdapter(deps.asyncStorage) });
   if (config.integrity && native) {
     void engage
       .checkIntegrity()

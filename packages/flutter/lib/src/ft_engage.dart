@@ -38,6 +38,7 @@ class FtEngage with WidgetsBindingObserver {
   final PushSource? _pushSource;
   final String? _platform;
   final String? _appVersion;
+  String? _appId;
   final String? _timezone;
   final SessionTracker? sessions;
 
@@ -427,6 +428,7 @@ class FtEngage with WidgetsBindingObserver {
       RegisterInfo(
         platform: platform,
         appVersion: _appVersion,
+        appId: _appId ??= await readAppId(),
         timezone: _deviceTimezone(),
         locale: PlatformDispatcher.instance.locale.toLanguageTag(),
         pushStatus: push.status,

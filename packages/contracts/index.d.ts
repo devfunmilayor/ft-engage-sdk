@@ -17,6 +17,8 @@ export interface RegisterPayload {
   installId: string;
   platform: 'ios' | 'android' | 'web';
   appVersion?: string;
+  /** The app's package name (Android), bundle id (iOS) or site hostname (web). */
+  appId?: string;
   sdkVersion?: string;
   timezone?: string;
   locale?: string;

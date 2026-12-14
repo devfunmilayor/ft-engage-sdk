@@ -57,3 +57,7 @@ Records a problem the person just hit and, when they are known in your project, 
 ## Other platforms
 
 FT.Engage also has SDKs for the web and React (`@ft-engage/sdk`), React Native (`@ft-engage/react-native`), native iOS (Swift) and native Android (Kotlin), and server libraries for Node.js, Python, Go and PHP, all on one protocol. See the [repository README](https://github.com/devfunmilayor/ft-engage-sdk#pick-your-platform).
+
+## App id
+
+Each install tells FT.Engage which app it belongs to, so the console can show it. The SDK reads the Android package name or the iOS bundle id by itself. Set `appId` in `FtEngage.init` to use your own name instead (letters, digits, dots, dashes and underscores, up to 150).

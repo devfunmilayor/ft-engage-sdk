@@ -121,6 +121,11 @@ class FtEngageCapture: NSObject {
         Task { resolve(await RnAppAttest.token(nonce: nonce)) }
     }
 
+    @objc(appId:rejecter:)
+    func appId(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        resolve(Bundle.main.bundleIdentifier)
+    }
+
     @objc(integrityVerified:rejecter:)
     func integrityVerified(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         RnAppAttest.attested()
