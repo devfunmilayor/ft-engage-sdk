@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.0
+
+- Calls to the API are sealed (ECDH P-256, HKDF, AES-256-GCM) through one endpoint, with the path, query, key and body inside, when the server has a key. Turn it off with `encrypt: false`. Live sockets are sealed too.
+
 ## 0.29.0
 
 - Registration sends `appId`: the one you set in the config, else the one the platform SDK reads (`RegisterInfo.appId`), so every install says which app it belongs to.
