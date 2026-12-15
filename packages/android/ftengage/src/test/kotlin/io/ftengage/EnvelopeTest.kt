@@ -127,3 +127,18 @@ class EnvelopeTest {
         assertTrue(s.inner.last().getBoolean("plain"))
     }
 }
+
+class EnvelopeStreamTest {
+    private val v = JSONObject(envelopeVectorJson)
+
+    @Test fun sealsSocketFramesToExactlyTheBytesTheServerCodeMakesAndOpensItsFrames() {
+        val key = EnvelopeKey(v.getString("kid"), fromBase64(v.getString("serverPublicKey")))
+        val s = EnvelopeStream(key, fromBase64(v.getString("ephemeralPrivate")) to fromBase64(v.getString("ephemeralPublic")))
+        val vec = v.getJSONObject("stream")
+        assertEquals(vec.getJSONObject("hello").getString("epk"), JSONObject(s.hello).getString("epk"))
+        val up = vec.getJSONArray("up")
+        for (i in 0 until up.length()) assertEquals(up.getJSONObject(i).getString("frame"), s.seal(up.getJSONObject(i).getString("plain")))
+        val down = vec.getJSONArray("down")
+        for (i in 0 until down.length()) assertEquals(down.getJSONObject(i).getString("plain"), s.open(down.getJSONObject(i).getString("frame")))
+    }
+}

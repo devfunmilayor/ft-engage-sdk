@@ -31,4 +31,14 @@ final class EnvelopeTests: XCTestCase {
         XCTAssertThrowsError(try a.open(reply["iv"] as! String, reply["ct"] as! String))
         XCTAssertEqual(envelopeBucket(5000), 8192)
     }
+
+    func testSealsSocketFramesToExactlyTheBytesTheServerCodeMakes() throws {
+        let v = try vector()
+        let key = EnvelopeKey(kid: v["kid"] as! String, publicKey: Data(base64Encoded: v["serverPublicKey"] as! String)!)
+        let stream = try EnvelopeStream(key: key, privateKey: Data(base64Encoded: v["ephemeralPrivate"] as! String)!)
+        let vec = v["stream"] as! [String: Any]
+        XCTAssertEqual(stream.hello["epk"] as? String, (vec["hello"] as! [String: Any])["epk"] as? String)
+        for f in vec["up"] as! [[String: String]] { XCTAssertEqual(try stream.seal(f["plain"]!), f["frame"]) }
+        for f in vec["down"] as! [[String: String]] { XCTAssertEqual(try stream.open(f["frame"]!), f["plain"]) }
+    }
 }

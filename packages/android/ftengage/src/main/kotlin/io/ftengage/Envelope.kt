@@ -153,3 +153,38 @@ internal fun sealEnvelope(
         JSONObject(String(unpad(clear)))
     }
 }
+
+/** A sealed live socket: say hello with a fresh key, then seal each frame under a key for its direction. */
+internal class EnvelopeStream(private val key: EnvelopeKey, ephemeral: Pair<ByteArray, ByteArray>? = null) {
+    private val epk: String
+    private val up: ByteArray
+    private val down: ByteArray
+    private var sent = 0L
+    private var received = 0L
+
+    init {
+        val generated = if (ephemeral == null) KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair() else null
+        val priv = generated?.private ?: KeyFactory.getInstance("EC").generatePrivate(ECPrivateKeySpec(BigInteger(1, ephemeral!!.first), curve))
+        epk = toBase64(ephemeral?.second ?: (generated!!.public as ECPublicKey).w.let { byteArrayOf(4) + fixed32(it.affineX) + fixed32(it.affineY) })
+        val server = KeyFactory.getInstance("EC").generatePublic(
+            ECPublicKeySpec(ECPoint(BigInteger(1, key.publicKey.copyOfRange(1, 33)), BigInteger(1, key.publicKey.copyOfRange(33, 65))), curve),
+        )
+        val secret = KeyAgreement.getInstance("ECDH").apply { init(priv); doPhase(server, true) }.generateSecret()
+        up = hkdf(secret, key.kid, "ws-up")
+        down = hkdf(secret, key.kid, "ws-down")
+    }
+
+    val hello: String get() = "{\"t\":\"hello\",\"v\":1,\"kid\":${jsonText(key.kid)},\"epk\":${jsonText(epk)}}"
+
+    private fun iv(n: Long) = ByteArray(12).also { for (i in 0 until 8) it[11 - i] = ((n shr (8 * i)) and 255).toByte() }
+
+    @Synchronized fun seal(message: String): String {
+        val n = sent++
+        return toBase64(gcm(true, up, iv(n), "$LABEL|ws-up|${key.kid}|$epk|$n", pad(message.toByteArray())))
+    }
+
+    @Synchronized fun open(frame: String): String {
+        val n = received++
+        return String(unpad(gcm(false, down, iv(n), "$LABEL|ws-down|${key.kid}|$epk|$n", fromBase64(frame))))
+    }
+}

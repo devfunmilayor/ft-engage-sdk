@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'sealed_channel.dart';
+
 /// One line in a support chat.
 class SupportChatMessage {
   const SupportChatMessage({
@@ -118,9 +120,9 @@ Stream<SupportChat?> liveSupportChat({
       try {
         final ch = channel =
             (connect ??
-            (u) => WebSocketChannel.connect(
-              u,
-              protocols: ['graphql-transport-ws'],
+            (u) => SealedChannel(
+              WebSocketChannel.connect(u, protocols: ['graphql-transport-ws']),
+              () => liveKey(u),
             ))(url);
         await ch.ready;
         ch.stream.listen(

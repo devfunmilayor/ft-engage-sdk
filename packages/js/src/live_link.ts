@@ -1,3 +1,4 @@
+import { liveKey, sealedSocket } from './sealed_socket.ts';
 export type Socket = { send(data: string): void; close(): void; onopen: (() => void) | null; onmessage: ((e: { data: unknown }) => void) | null; onclose: (() => void) | null };
 
 /**
@@ -19,7 +20,7 @@ export class LiveLink {
     this.url = url;
     this.publicKey = publicKey;
     this.installId = installId;
-    this.open = open ?? ((u) => new (globalThis as unknown as { WebSocket: new (u: string, p: string) => Socket }).WebSocket(u, 'graphql-transport-ws'));
+    this.open = open ?? ((u) => sealedSocket(new (globalThis as unknown as { WebSocket: new (u: string, p: string) => Socket }).WebSocket(u, 'graphql-transport-ws'), () => liveKey(u)));
   }
 
   /** What the socket signs in with; chat sessions send their own token instead of the public key. */

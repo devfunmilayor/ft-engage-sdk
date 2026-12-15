@@ -138,7 +138,7 @@ enum LiveChatSocket {
         AsyncStream { continuation in
             var request = URLRequest(url: url)
             request.setValue("graphql-transport-ws", forHTTPHeaderField: "Sec-WebSocket-Protocol")
-            let task = URLSession.shared.webSocketTask(with: request)
+            let task = liveSocketTask(request)
             func send(_ object: [String: Any]) {
                 guard let data = try? JSONSerialization.data(withJSONObject: object), let text = String(data: data, encoding: .utf8) else { return }
                 task.send(.string(text)) { _ in }
