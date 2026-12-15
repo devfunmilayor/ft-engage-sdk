@@ -1,3 +1,4 @@
+import { sealedFetch } from './sealed_fetch.ts';
 import { FtEngageChat } from './chat/engine.ts';
 import type { ChatUser, Fetch as ChatFetch } from './chat/types.ts';
 import { SYNC_OPERATION, readSync, type SyncOutcome } from './sync.ts';
@@ -32,6 +33,11 @@ export const SDK_VERSION = '0.29.0';
 
 type Value = string | number | boolean | null;
 type Props = Record<string, Value>;
+const sealedSend = (config: EngageConfig): Fetch => {
+  const plain: Fetch = config.fetch ?? ((url, init) => globalThis.fetch(url, init));
+  return config.encrypt === true || (config.encrypt !== false && !config.fetch) ? sealedFetch(config.endpoint, plain, config.now ? () => config.now!().getTime() : undefined) : plain;
+};
+
 type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; text?: () => Promise<string> }>;
 
 export interface EngageConfig {
@@ -44,6 +50,8 @@ export interface EngageConfig {
   appId?: string;
   storage?: KeyValueStorage;
   fetch?: Fetch;
+  /** Seal every call to the API. On by default with the built-in fetch; turn on with a custom fetch, or off with `false`. */
+  encrypt?: boolean;
   now?: () => Date;
   batchSize?: number;
   flushIntervalMs?: number | null;
@@ -163,7 +171,7 @@ export class FtEngage {
   private constructor(config: EngageConfig) {
     this.config = config;
     this.storage = config.storage ?? new MemoryStorage();
-    this.send = config.fetch ?? ((url, init) => globalThis.fetch(url, init));
+    this.send = sealedSend(config);
     this.now = config.now ?? (() => new Date());
     this.consent = !config.requireConsent;
     this.links = new DeepLinkHub(this.storage, this.now);
@@ -257,7 +265,7 @@ export class FtEngage {
       storage: this.storage,
       installId: this.installId,
       ...(options.user ? { user: options.user } : {}),
-      ...(this.config.fetch ? { fetch: this.config.fetch as unknown as ChatFetch } : {}),
+      fetch: this.send as unknown as ChatFetch,
     });
   }
 

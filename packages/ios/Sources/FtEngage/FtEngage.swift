@@ -98,6 +98,8 @@ public struct EngageConfig: Sendable {
     public var bundleId: String?
     /// On a first open with no other signal, ask the server for a probable match with a recent link click (same network and OS version within 30 minutes), so a link tapped before installing can still open the right screen. False turns it off.
     public var probableMatching = true
+    /// Seal every call to the API. On by default; falls back to plain calls only when the server has no key.
+    public var encrypt = true
     public init(publicKey: String, endpoint: URL, appVersion: String? = nil, appId: String? = nil, requireConsent: Bool = false) {
         self.publicKey = publicKey
         self.endpoint = endpoint
@@ -158,7 +160,7 @@ public actor FtEngage {
         guard config.publicKey.hasPrefix("pk_test_") || config.publicKey.hasPrefix("pk_live_") else { throw EngageError.secretKey }
         self.config = config
         self.storage = storage
-        self.transport = transport
+        self.transport = (transport is URLSessionTransport && config.encrypt) ? SealedTransport(endpoint: config.endpoint) : transport
         self.now = now
         inApp = config.inAppMessages ? InAppEngine(storage: storage, now: now) : nil
         let network = self.network

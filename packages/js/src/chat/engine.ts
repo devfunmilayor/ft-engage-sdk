@@ -1,3 +1,4 @@
+import { sealedFetch } from '../sealed_fetch.ts';
 import type { KeyValueStorage } from '../storage.ts';
 import { MemoryStorage } from '../storage.ts';
 import type { Socket } from '../live_link.ts';
@@ -64,7 +65,8 @@ export class FtEngageChat {
       installId = `inst_${newClientId()}`;
       await store.set('chat.install', installId);
     }
-    const doFetch: Fetch = opts.fetch ?? ((url, init) => (globalThis as unknown as { fetch: Fetch }).fetch(url, init));
+    const globalFetch = ((url, init) => (globalThis as unknown as { fetch: Fetch }).fetch(url, init)) as Fetch;
+    const doFetch: Fetch = opts.fetch ?? (sealedFetch(opts.endpoint, globalFetch as never) as unknown as Fetch);
     const api = new ChatApi(opts.endpoint, opts.chatKey, installId, opts.user, doFetch);
     api.notify = (await store.get('chat.notify')) !== '0';
     const chat = new FtEngageChat(api, store, opts);

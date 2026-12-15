@@ -96,6 +96,8 @@ data class EngageConfig(
     val appPackage: String? = null,
     /** When true, nothing is collected, queued or sent until `setConsent(true)`. */
     val requireConsent: Boolean = false,
+    /** Seals every call to the API. On by default; falls back to plain calls only when the server has no key. */
+    val encrypt: Boolean = true,
     /** In-app messages built in the console. Draw them with `FtEngageInApp.attach` or your own UI. */
     val inAppMessages: Boolean = true,
     /** Real-screen frames and replay, masked on the device. Off until set. */
@@ -142,11 +144,12 @@ internal fun isoNow(date: Date): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:s
 class FtEngage(
     val config: EngageConfig,
     internal val storage: EngageStorage = MemoryStorage(),
-    internal val transport: EngageTransport = HttpTransport(),
+    transport: EngageTransport = HttpTransport(),
     internal val now: () -> Long = { System.currentTimeMillis() },
     private val executor: Executor = Executors.newSingleThreadExecutor(),
     unmetered: (() -> Boolean)? = null,
 ) {
+    internal val transport: EngageTransport = if (transport is HttpTransport && config.encrypt) SealedTransport(transport, config.endpoint) else transport
     val trail = Trail()
     internal val deepLinks = DeepLinks(storage, now)
 

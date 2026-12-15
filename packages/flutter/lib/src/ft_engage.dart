@@ -73,6 +73,7 @@ class FtEngage with WidgetsBindingObserver {
     bool pushButtons = false,
     bool installSource = true,
     bool probableMatching = true,
+    bool encrypt = true,
   }) async {
     WidgetsFlutterBinding.ensureInitialized();
     final store = storage ?? await HiveStorage.open();
@@ -87,7 +88,11 @@ class FtEngage with WidgetsBindingObserver {
         appId: appId,
         probableMatching: probableMatching,
       ),
-      transport: transport ?? HttpTransport(),
+      transport:
+          transport ??
+          (encrypt
+              ? SealedTransport(HttpTransport(), endpoint: endpoint)
+              : HttpTransport()),
       storage: store,
     );
     final platform = platformOverride ?? _detectPlatform();

@@ -33,6 +33,16 @@ class OkHttpChatHttp(private val client: OkHttpClient = OkHttpClient.Builder().c
     }
 }
 
+/** Seals chat calls to the API; media uploads to storage links stay as they are. */
+class SealedChatHttp(private val plain: ChatHttp, endpoint: String) : ChatHttp {
+    private val sealed = io.ftengage.SealedTransport(io.ftengage.HttpTransport(), endpoint)
+
+    override suspend fun send(method: String, url: String, headers: Map<String, String>, body: String?): Pair<Int, String> =
+        if (method == "GET" || method == "POST") withContext(Dispatchers.IO) { sealed.sealed(method, url, headers, body) } else plain.send(method, url, headers, body)
+
+    override suspend fun put(url: String, headers: Map<String, String>, body: ByteArray): Int = plain.put(url, headers, body)
+}
+
 /** The trial ended unpaid (`paused`) or chat is switched off (`off`). */
 class ChatPaused(val state: String) : Exception("chat_paused")
 class ChatProblem(val status: Int, code: String) : Exception(code)
