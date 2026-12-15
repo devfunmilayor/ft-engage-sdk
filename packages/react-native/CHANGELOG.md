@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.0
+
+- Calls to the API are sealed (ECDH P-256, HKDF, AES-256-GCM) through one endpoint, with the path, query, key and body inside, when the server has a key. Turn it off with `encrypt: false`. Loads `react-native-get-random-values` for its random source.
+
 ## 0.29.0
 
 - Version bump with the web and native SDKs; registration sends the app id (see the SDK changelog).

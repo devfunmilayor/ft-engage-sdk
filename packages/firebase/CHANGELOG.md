@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.0
+
+- Moves to 0.30.0 with `ft_engage_flutter`. No other change.
+
 ## 0.29.0
 
 - Version bump with the other packages; no change.
