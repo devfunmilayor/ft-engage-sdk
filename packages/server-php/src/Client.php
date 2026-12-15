@@ -30,7 +30,7 @@ final class Client
             throw new ConfigError('endpoint must be an http or https URL');
         }
         $this->endpoint = rtrim($endpoint, '/');
-        $this->transport = $transport ?? [self::class, 'streamTransport'];
+        $this->transport = $transport ?? Envelope::sealedTransport($this->endpoint, [self::class, 'streamTransport']);
         $this->sleep = $sleep ?? static function (int $ms): void {
             usleep($ms * 1000);
         };

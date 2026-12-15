@@ -67,12 +67,17 @@ type Client struct {
 	http     *http.Client
 	retries  int
 	sleep    func(time.Duration)
+	plain    bool
+	custom   bool
 }
 
 type Option func(*Client)
 
-func WithHTTPClient(c *http.Client) Option   { return func(x *Client) { x.http = c } }
-func WithRetries(n int) Option               { return func(x *Client) { x.retries = n } }
+func WithHTTPClient(c *http.Client) Option { return func(x *Client) { x.http = c; x.custom = true } }
+func WithRetries(n int) Option             { return func(x *Client) { x.retries = n } }
+
+// WithoutEncryption sends plain calls instead of sealed ones.
+func WithoutEncryption() Option              { return func(x *Client) { x.plain = true } }
 func WithSleep(f func(time.Duration)) Option { return func(x *Client) { x.sleep = f } }
 func WithTimeout(d time.Duration) Option {
 	return func(x *Client) { x.http = &http.Client{Timeout: d} }
@@ -88,6 +93,9 @@ func New(secretKey, endpoint string, options ...Option) (*Client, error) {
 	c := &Client{key: secretKey, endpoint: strings.TrimRight(endpoint, "/"), http: &http.Client{Timeout: 10 * time.Second}, retries: 2, sleep: time.Sleep}
 	for _, o := range options {
 		o(c)
+	}
+	if !c.plain && !c.custom {
+		c.http = &http.Client{Timeout: c.http.Timeout, Transport: newSealingTransport(c.http.Transport, c.endpoint)}
 	}
 	return c, nil
 }

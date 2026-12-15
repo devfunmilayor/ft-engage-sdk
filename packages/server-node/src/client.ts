@@ -1,3 +1,4 @@
+import { sealedFetch } from './sealed_fetch.ts';
 import { EngageApiError, EngageConfigError } from './errors.ts';
 import { issueIdFrom } from './identity.ts';
 
@@ -14,6 +15,8 @@ export interface ServerConfig {
   timeoutMs?: number;
   retries?: number;
   fetch?: Fetch;
+  /** Seal every call to the API. On by default with the built-in fetch; turn on with a custom fetch, or off with `false`. */
+  encrypt?: boolean;
   sleep?: (ms: number) => Promise<void>;
 }
 
@@ -116,7 +119,8 @@ export class FtEngageServer {
     }
     if (!/^https?:\/\//.test(config.endpoint ?? '')) throw new EngageConfigError('endpoint must be an http or https URL');
     this.endpoint = config.endpoint.replace(/\/+$/, '');
-    this.send = config.fetch ?? (globalThis.fetch as unknown as Fetch);
+    const plain = config.fetch ?? (globalThis.fetch as unknown as Fetch);
+    this.send = config.encrypt === true || (config.encrypt !== false && !config.fetch) ? (sealedFetch(config.endpoint, plain) as unknown as Fetch) : plain;
     this.sleep = config.sleep ?? pause;
   }
 
