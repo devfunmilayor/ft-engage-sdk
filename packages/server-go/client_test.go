@@ -49,7 +49,7 @@ func serve(t *testing.T, answers ...answer) (*Client, *[]recorded, *[]time.Durat
 	}))
 	t.Cleanup(srv.Close)
 	waits := []time.Duration{}
-	c, err := New(key, srv.URL+"/", WithSleep(func(d time.Duration) { waits = append(waits, d) }))
+	c, err := New(key, srv.URL+"/", WithoutEncryption(), WithSleep(func(d time.Duration) { waits = append(waits, d) }))
 	if err != nil {
 		t.Fatal(err)
 	}

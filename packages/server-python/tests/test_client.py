@@ -125,6 +125,12 @@ class RealServerTest(unittest.TestCase):
                 self.end_headers()
                 self.wfile.write(out)
 
+            def do_GET(self):
+                self.send_response(404)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"error":"not_found"}')
+
             def do_DELETE(self):
                 self.send_response(404)
                 self.send_header("Content-Type", "application/json")

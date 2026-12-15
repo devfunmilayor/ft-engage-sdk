@@ -1,6 +1,7 @@
 import json
 import re
 import time
+from .envelope import sealed_transport
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -53,7 +54,7 @@ class FtEngage:
         self._endpoint = endpoint.rstrip("/")
         self._timeout = timeout
         self._retries = retries
-        self._transport = transport or _urllib_transport
+        self._transport = transport or sealed_transport(self._endpoint, _urllib_transport)
         self._sleep = sleep
 
     def track(self, events: Iterable[Dict[str, Any]]) -> Dict[str, Any]:

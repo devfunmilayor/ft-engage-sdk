@@ -9,7 +9,7 @@ description = "FT.Engage for Python servers: send events, identify people with c
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.9"
-dependencies = []
+dependencies = ["cryptography>=42"]
 
 [project.urls]
 Homepage = "https://ft-engage-docs-5042.web.app/docs/server-libraries/"
