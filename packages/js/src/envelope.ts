@@ -106,3 +106,32 @@ export const sealCall = (key: EnvelopeKey, call: Call, options: SealOptions) => 
   };
   return { envelope, open, tagLength: TAG };
 };
+
+/** A sealed live socket: say hello with a fresh key, then seal each frame under a key for its direction. */
+export const openStreamSession = (key: EnvelopeKey, options: { privateKey?: Uint8Array; random?: (length: number) => Uint8Array } = {}) => {
+  const random = options.random ?? secureRandom();
+  if (!random) throw new Error('no_secure_random');
+  const priv = options.privateKey ?? p256.utils.randomSecretKey(random(48));
+  const epk = toBase64(p256.getPublicKey(priv, false));
+  const secret = p256.getSharedSecret(priv, key.publicKey, true).slice(1);
+  const up = derive(secret, key.kid, 'ws-up');
+  const down = derive(secret, key.kid, 'ws-down');
+  const iv = (n: number) => {
+    const out = new Uint8Array(12);
+    new DataView(out.buffer).setBigUint64(4, BigInt(n));
+    return out;
+  };
+  let sent = 0;
+  let received = 0;
+  return {
+    hello: { t: 'hello', v: 1, kid: key.kid, epk },
+    seal: (message: string): string => {
+      const n = sent++;
+      return toBase64(gcm(up, iv(n), text.encode(`${LABEL}|ws-up|${key.kid}|${epk}|${n}`)).encrypt(pad(text.encode(message))));
+    },
+    open: (frame: string): string => {
+      const n = received++;
+      return utf8.decode(unpad(gcm(down, iv(n), text.encode(`${LABEL}|ws-down|${key.kid}|${epk}|${n}`)).decrypt(fromBase64(frame))));
+    },
+  };
+};

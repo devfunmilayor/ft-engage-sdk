@@ -25,7 +25,7 @@ internal object LiveChatSocket {
 
     fun open(url: String, publicKey: String, installId: String, onChange: (SupportChat?) -> Unit): () -> Unit {
         val request = Request.Builder().url(url).header("Sec-WebSocket-Protocol", "graphql-transport-ws").build()
-        val socket = OkHttpClient().newWebSocket(request, object : WebSocketListener() {
+        val socket = sealedWebSocket(OkHttpClient(), request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { webSocket.send(init(publicKey, installId)) }
             override fun onMessage(webSocket: WebSocket, text: String) { handle(text, { webSocket.send(it) }, onChange) }
         })

@@ -22,7 +22,7 @@ internal class ChatLink(private val url: String, private val token: () -> String
     @Synchronized private fun open() {
         if (socket != null) return
         val request = Request.Builder().url(url).header("Sec-WebSocket-Protocol", "graphql-transport-ws").build()
-        socket = OkHttpClient().newWebSocket(request, object : WebSocketListener() {
+        socket = io.ftengage.sealedWebSocket(OkHttpClient(), request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 webSocket.send(JSONObject().put("type", "connection_init").put("payload", JSONObject().put("chatToken", token())).toString())
             }

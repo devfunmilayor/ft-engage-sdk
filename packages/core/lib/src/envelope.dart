@@ -153,3 +153,69 @@ SealedCall sealCall(
 
   return SealedCall(envelope, open);
 }
+
+class EnvelopeStream {
+  EnvelopeStream._(this.hello, this._up, this._down, this._kid, this._epk);
+
+  factory EnvelopeStream.start(
+    EnvelopeKey key, {
+    Uint8List? privateKey,
+    Random? random,
+  }) {
+    final d = privateKey != null
+        ? _int(privateKey)
+        : _int(secureBytes(48, random)) % (_params.n - BigInt.one) + BigInt.one;
+    final epk = base64.encode((_params.G * d)!.getEncoded(false));
+    final agreement = pc.ECDHBasicAgreement()
+      ..init(pc.ECPrivateKey(d, _params));
+    final secret = _bytes(
+      agreement.calculateAgreement(
+        pc.ECPublicKey(_params.curve.decodePoint(key.publicKey)!, _params),
+      ),
+      32,
+    );
+    return EnvelopeStream._(
+      {'t': 'hello', 'v': 1, 'kid': key.kid, 'epk': epk},
+      deriveEnvelopeKey(secret, key.kid, 'ws-up'),
+      deriveEnvelopeKey(secret, key.kid, 'ws-down'),
+      key.kid,
+      epk,
+    );
+  }
+
+  final Map<String, Object?> hello;
+  final Uint8List _up;
+  final Uint8List _down;
+  final String _kid;
+  final String _epk;
+  int _sent = 0;
+  int _received = 0;
+
+  List<int> _iv(int n) =>
+      (Uint8List(12)..buffer.asByteData().setUint64(4, n)).toList();
+
+  String seal(String message) {
+    final n = _sent++;
+    return base64.encode(
+      gcmCrypt(
+        true,
+        _up,
+        _iv(n),
+        '$_label|ws-up|$_kid|$_epk|$n',
+        _pad(utf8.encode(message)),
+      ),
+    );
+  }
+
+  String open(String frame) {
+    final n = _received++;
+    final clear = gcmCrypt(
+      false,
+      _down,
+      _iv(n),
+      '$_label|ws-down|$_kid|$_epk|$n',
+      Uint8List.fromList(base64.decode(frame)),
+    );
+    return utf8.decode(_unpad(clear));
+  }
+}

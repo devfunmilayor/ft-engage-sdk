@@ -5,7 +5,7 @@ import Foundation
 public final class LiveLink: @unchecked Sendable {
     private let url: URL
     private let payload: () -> [String: Any]
-    private var task: URLSessionWebSocketTask?
+    private var task: SocketTask?
     private var ready = false
     private var queued: [String] = []
     private var next = 0
@@ -39,7 +39,7 @@ public final class LiveLink: @unchecked Sendable {
         guard task == nil else { return }
         var request = URLRequest(url: url)
         request.setValue("graphql-transport-ws", forHTTPHeaderField: "Sec-WebSocket-Protocol")
-        let t = URLSession.shared.webSocketTask(with: request)
+        let t = liveSocketTask(request)
         task = t
         t.resume()
         raw(["type": "connection_init", "payload": payload()])

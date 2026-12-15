@@ -5,6 +5,7 @@ export 'src/client.dart';
 export 'src/clock.dart';
 export 'src/config.dart';
 export 'src/consent.dart';
+export 'src/sealed_channel.dart' show SealedChannel, liveKey;
 export 'src/sealed_transport.dart';
 export 'src/deep_link.dart';
 export 'src/exceptions.dart';
