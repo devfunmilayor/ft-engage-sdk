@@ -1,3 +1,5 @@
+import '../http_transport.dart';
+import '../sealed_transport.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -95,7 +97,12 @@ class FtEngageChat {
       endpoint: endpoint,
       chatKey: chatKey,
       installId: id,
-      http: http ?? DefaultChatHttp(),
+      http:
+          http ??
+          SealedChatHttp(
+            DefaultChatHttp(),
+            SealedTransport(HttpTransport(), endpoint: Uri.parse(endpoint)),
+          ),
       userId: userId,
       userHash: userHash,
       userHashExpiresAt: userHashExpiresAt,

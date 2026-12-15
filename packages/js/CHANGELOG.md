@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Calls to the API are sealed (ECDH P-256, HKDF, AES-256-GCM) through one endpoint, with the path, query, key and body inside, when the server has a key. React Native loads `react-native-get-random-values` for its random source. Turn it off with `encrypt: false`. Adds the `@noble/curves`, `@noble/ciphers` and `@noble/hashes` dependencies.
+
 ## 0.29.0
 
 - Registration sends `appId`: the one you set, else the site's hostname in the browser. The `x-engage-app` key restriction still uses only the one you set.

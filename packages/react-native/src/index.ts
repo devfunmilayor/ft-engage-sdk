@@ -24,7 +24,20 @@ export * from '@ft-engage/sdk';
 declare const ErrorUtils: { getGlobalHandler(): (e: unknown, f?: boolean) => void; setGlobalHandler(fn: (e: unknown, f?: boolean) => void): void } | undefined;
 
 /** Starts FT.Engage in a React Native app: offline queue in AsyncStorage, flush on background, crash and error reporting, and deep links with ad click ids. */
+declare const require: (name: string) => unknown;
+
+/** React Native has no secure random source of its own; sealing calls needs one, so load the standard polyfill if the app has none. */
+const ensureRandom = (): void => {
+  if ((globalThis as { crypto?: { getRandomValues?: unknown } }).crypto?.getRandomValues) return;
+  try {
+    require('react-native-get-random-values');
+  } catch {
+    return;
+  }
+};
+
 export const initEngage = async (config: RnConfig): Promise<BoundEngage> => {
+  ensureRandom();
   const bound = await bind(config, {
     os: Platform.OS,
     osVersion: Platform.Version,

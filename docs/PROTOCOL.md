@@ -43,6 +43,14 @@ Every FT.Engage SDK (Flutter, JavaScript for web and React Native, Swift for iOS
 | `app.error` | An uncaught error or crash | `sid`, `type`, `message`, `frames`, `signature`, `fatal`, `trail`, `source` |
 | `link.opened` | The app opens from a link | `url_host`, `source`, `medium`, `campaign`, `click_id_type` |
 
+## Sealed calls
+
+Every SDK seals its calls to the API, on top of TLS, so the network and its logs see one endpoint and ciphertext. The server's public key is read once from `GET /v1/envelope/key` (`kid`, `publicKey`, `now`). If that answers 404 the server has no key and the SDK sends plain calls as before. If it fails any other way the call fails and is retried later, so nothing is sent plain by accident.
+
+Each call: make a fresh P-256 key, agree a secret with the server's key (ECDH, the 32-byte x coordinate), derive two keys with HKDF-SHA256 (salt `ft-engage-envelope-v1`, info `<kid>|req` and `<kid>|res`), and seal with AES-256-GCM. The plaintext is `{"m": method, "p": path and query, "h": {authorization, x-engage-app}, "b": body, "t": time in ms (server clock), "n": 12-byte random nonce}`, in that key order, preceded by its length as 4 big-endian bytes and padded with zeros to 256 bytes or the next power of two. The authenticated data is `ft-engage-envelope-v1|req|<kid>|<epk>` (the reply uses `res` and ends with `|<n>`). The call is posted to `POST /v1/x` as `{"v":1,"kid","epk","iv","ct"}` and the answer is `{"v":1,"iv","ct"}` holding `{"s": status, "b": body}`. A 400 with `stale_request` or `invalid_envelope` means the clock or key moved: fetch the key again and retry once.
+
+The shared test vector (`packages/*/test/fixtures/envelope_vector.json` and its copies) is produced by the server's own code; every SDK must reproduce its request bytes exactly and open its reply. Set `encrypt: false` (`encrypt = false` on Kotlin and Swift configs) to turn sealing off.
+
 ## Masking
 
 Before any screen text, error message or label leaves the device:

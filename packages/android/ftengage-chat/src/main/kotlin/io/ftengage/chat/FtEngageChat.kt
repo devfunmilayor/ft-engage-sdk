@@ -71,7 +71,7 @@ class FtEngageChat internal constructor(
             userId: String? = null,
             userHash: String? = null,
             userHashExpiresAt: Long? = null,
-            http: ChatHttp = OkHttpChatHttp(),
+            http: ChatHttp = SealedChatHttp(OkHttpChatHttp(), endpoint),
             scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         ): FtEngageChat {
             val install = installId ?: storage.get("chat.install") ?: "inst_${newClientId()}".also { storage.set("chat.install", it) }

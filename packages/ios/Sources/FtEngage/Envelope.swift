@@ -1,0 +1,77 @@
+import CryptoKit
+import Foundation
+
+struct EnvelopeKey: Sendable {
+    let kid: String
+    let publicKey: Data
+}
+
+struct SealedCall {
+    let envelope: [String: Any]
+    let open: (_ iv: String, _ ct: String) throws -> [String: Any]
+}
+
+enum EnvelopeError: Error { case badKey, badReply }
+
+private let label = "ft-engage-envelope-v1"
+
+func envelopeBucket(_ length: Int) -> Int {
+    var size = 256
+    while size < length { size *= 2 }
+    return size
+}
+
+private func pad(_ data: Data) -> Data {
+    var out = Data(count: envelopeBucket(data.count + 4))
+    let n = UInt32(data.count)
+    out.replaceSubrange(0..<4, with: [UInt8(n >> 24), UInt8((n >> 16) & 255), UInt8((n >> 8) & 255), UInt8(n & 255)])
+    out.replaceSubrange(4..<(4 + data.count), with: data)
+    return out
+}
+
+private func unpad(_ data: Data) -> Data {
+    let b = [UInt8](data.prefix(4))
+    let n = Int(b[0]) << 24 | Int(b[1]) << 16 | Int(b[2]) << 8 | Int(b[3])
+    return data.subdata(in: 4..<(4 + n))
+}
+
+private func jsonText(_ value: String) -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.withoutEscapingSlashes]
+    return String(data: (try? encoder.encode(value)) ?? Data(), encoding: .utf8) ?? "\"\""
+}
+
+func randomBytes(_ n: Int) -> Data {
+    var generator = SystemRandomNumberGenerator()
+    return Data((0..<n).map { _ in UInt8.random(in: 0...255, using: &generator) })
+}
+
+func sealEnvelope(key: EnvelopeKey, method: String, path: String, headers: [String: String], body: Data?, nowMs: Int64, privateKey: Data? = nil, iv: Data? = nil, nonce: String? = nil) throws -> SealedCall {
+    guard let server = try? P256.KeyAgreement.PublicKey(x963Representation: key.publicKey) else { throw EnvelopeError.badKey }
+    let mine = try privateKey.map { try P256.KeyAgreement.PrivateKey(rawRepresentation: $0) } ?? P256.KeyAgreement.PrivateKey()
+    let epk = mine.publicKey.x963Representation.base64EncodedString()
+    let secret = try mine.sharedSecretFromKeyAgreement(with: server)
+    let n = nonce ?? randomBytes(12).base64EncodedString()
+    var json = "{\"m\":\(jsonText(method)),\"p\":\(jsonText(path))"
+    if !headers.isEmpty {
+        json += ",\"h\":{" + headers.sorted { $0.key < $1.key }.map { "\(jsonText($0.key)):\(jsonText($0.value))" }.joined(separator: ",") + "}"
+    }
+    if let body, !body.isEmpty, let text = String(data: body, encoding: .utf8), (try? JSONSerialization.jsonObject(with: body, options: .fragmentsAllowed)) != nil {
+        json += ",\"b\":\(text)"
+    }
+    json += ",\"t\":\(nowMs),\"n\":\(jsonText(n))}"
+    func derive(_ direction: String) -> SymmetricKey {
+        secret.hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data(label.utf8), sharedInfo: Data("\(key.kid)|\(direction)".utf8), outputByteCount: 32)
+    }
+    let nonceData = iv ?? randomBytes(12)
+    let box = try AES.GCM.seal(pad(Data(json.utf8)), using: derive("req"), nonce: AES.GCM.Nonce(data: nonceData), authenticating: Data("\(label)|req|\(key.kid)|\(epk)".utf8))
+    let envelope: [String: Any] = ["v": 1, "kid": key.kid, "epk": epk, "iv": nonceData.base64EncodedString(), "ct": (box.ciphertext + box.tag).base64EncodedString()]
+    let open: (String, String) throws -> [String: Any] = { iv, ct in
+        guard let ivData = Data(base64Encoded: iv), let raw = Data(base64Encoded: ct), raw.count > 16 else { throw EnvelopeError.badReply }
+        let sealed = try AES.GCM.SealedBox(nonce: AES.GCM.Nonce(data: ivData), ciphertext: raw.dropLast(16), tag: raw.suffix(16))
+        let clear = try AES.GCM.open(sealed, using: derive("res"), authenticating: Data("\(label)|res|\(key.kid)|\(epk)|\(n)".utf8))
+        guard let object = try JSONSerialization.jsonObject(with: unpad(clear)) as? [String: Any] else { throw EnvelopeError.badReply }
+        return object
+    }
+    return SealedCall(envelope: envelope, open: open)
+}
