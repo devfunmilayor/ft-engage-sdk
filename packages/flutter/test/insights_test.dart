@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ft_engage_flutter/ft_engage_flutter.dart';
 
@@ -28,6 +29,11 @@ const key = 'pk_test_abcdefghijklmnopqrstuvwxyz012345';
 Future<(FtEngage, Recording)> start({
   InsightsConfig? config = const InsightsConfig(),
 }) async {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(
+        const MethodChannel('ft_engage/install_source'),
+        (_) async => null,
+      );
   final transport = Recording();
   final engage = await FtEngage.init(
     publicKey: key,
