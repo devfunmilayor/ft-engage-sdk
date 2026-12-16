@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.31.0
 
 - Chat attachments: the chat widget now sends Word, Excel, PowerPoint, CSV and text files as well as pictures and PDFs, up to 10 MB, and says plainly when a file type is not accepted. `documentMime` and `ATTACH_ACCEPT` are available for your own screen.
 

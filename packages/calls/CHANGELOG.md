@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0
+
+- Moves to 0.31.0 with `ft_engage_core`. No other change.
+
 ## 0.30.0
 
 - Moves to 0.30.0 with `ft_engage_core`. No other change.
