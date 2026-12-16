@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.31.0
 
 - The chat screen can send documents (PDF, Word, Excel, PowerPoint, CSV, text, up to 10 MB) from a new Document choice in the attach menu, and shows the right icon for each. Adds the `file_picker` dependency.
 

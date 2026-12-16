@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.31.0
 
 - `chatDocumentMime`, `chatDocumentKind`, `chatDocumentExtensions` and `chatDocumentMaxBytes`: which documents the chat accepts (PDF, Word, Excel, PowerPoint, CSV, text, up to 10 MB).
 
