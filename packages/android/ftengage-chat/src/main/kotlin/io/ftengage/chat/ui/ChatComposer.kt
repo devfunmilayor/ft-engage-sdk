@@ -2,6 +2,7 @@ package io.ftengage.chat.ui
 
 import android.Manifest
 import android.content.Context
+import android.widget.Toast
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -45,6 +46,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.Mic
@@ -194,6 +196,19 @@ internal fun ChatComposer(chat: FtEngageChat, p: ChatPalette, replyTo: ChatMessa
         }
     }
 
+    val pickDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val picked = withContext(Dispatchers.Default) { prepareDocument(context, uri) }
+            if (picked == null) {
+                Toast.makeText(context, "That file cannot be sent. Use PDF, Word, Excel, PowerPoint, CSV or text up to 10 MB.", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            chat.sendMedia("file", picked.first, picked.second.mime, picked.second, replyTo = replyTo?.id)
+            onReplyDone()
+        }
+    }
+
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp)) {
         AnimatedVisibility(replyTo != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             replyTo?.let { Box(Modifier.padding(bottom = 6.dp)) { QuoteBox(it, p, onClose = onReplyDone) } }
@@ -204,6 +219,9 @@ internal fun ChatComposer(chat: FtEngageChat, p: ChatPalette, replyTo: ChatMessa
             } else {
                 IconButton(onClick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.size(46.dp)) {
                     Icon(Icons.Rounded.AddPhotoAlternate, "Send a photo", tint = p.muted)
+                }
+                IconButton(onClick = { pickDocument.launch(DOCUMENT_TYPES) }, modifier = Modifier.size(46.dp)) {
+                    Icon(Icons.Rounded.AttachFile, "Send a document", tint = p.muted)
                 }
             }
             Box(

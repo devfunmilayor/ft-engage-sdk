@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.DropdownMenu
@@ -139,8 +140,8 @@ internal fun ChatBubble(
                         if (m.kind == "image" && m.attachment != null) ChatPicture(m.attachment, chat, snap.dataSaver, onOpenImage)
                         if (m.kind == "voice" && m.attachment != null) VoiceNote(m, chat, p)
                         if (m.kind == "file" && m.attachment != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.PictureAsPdf, null, tint = Color(0xFFE5484D))
-                            Text(m.attachment.name ?: "Document.pdf", color = p.ink, modifier = Modifier.padding(start = 6.dp))
+                            Icon(if (m.attachment.name?.lowercase()?.endsWith(".pdf") == false) Icons.Rounded.Description else Icons.Rounded.PictureAsPdf, null, tint = Color(0xFFE5484D))
+                            Text(m.attachment.name ?: "Document", color = p.ink, modifier = Modifier.padding(start = 6.dp))
                         }
                         if (m.body.isNotEmpty()) Text(m.body, fontSize = 15.5.sp, lineHeight = 21.sp, color = if (m.mine) p.onMine else p.ink)
                     }

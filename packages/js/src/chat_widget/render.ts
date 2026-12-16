@@ -108,7 +108,7 @@ const voice = (m: ChatMessage, ctx: RenderCtx) => {
 };
 
 const file = (m: ChatMessage, ctx: RenderCtx) => {
-  const a = h('a', { class: 'file', href: '#', target: '_blank', rel: 'noopener' }, h('span', { html: icons.file }), m.attachment?.name ?? 'Document.pdf');
+  const a = h('a', { class: 'file', href: '#', target: '_blank', rel: 'noopener' }, h('span', { html: icons.file }), m.attachment?.name ?? 'Document');
   a.onclick = async (e) => {
     e.preventDefault();
     const url = await ctx.mediaUrl(m.attachment!.key);

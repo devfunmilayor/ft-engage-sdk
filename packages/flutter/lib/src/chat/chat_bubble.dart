@@ -135,12 +135,15 @@ class _ChatBubbleState extends State<ChatBubble>
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                Icons.picture_as_pdf_rounded,
-                color: Color(0xFFE5484D),
-              ),
+              Icon(switch (chatDocumentKind(m.attachment!.name ?? '')) {
+                ChatDocumentKind.pdf => Icons.picture_as_pdf_rounded,
+                ChatDocumentKind.word => Icons.description_rounded,
+                ChatDocumentKind.sheet => Icons.table_chart_rounded,
+                ChatDocumentKind.slides => Icons.slideshow_rounded,
+                ChatDocumentKind.text => Icons.article_rounded,
+              }, color: const Color(0xFFE5484D)),
               const SizedBox(width: 6),
-              Flexible(child: Text(m.attachment!.name ?? 'Document.pdf')),
+              Flexible(child: Text(m.attachment!.name ?? 'Document')),
             ],
           ),
         if (!m.deleted && m.body.isNotEmpty)

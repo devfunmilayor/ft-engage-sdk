@@ -1,3 +1,4 @@
+import { ATTACH_ACCEPT, documentMime } from '../chat/documents.ts';
 import type { FtEngageChat } from '../chat/engine.ts';
 import type { ChatMessage } from '../chat/types.ts';
 import { h } from './dom.ts';
@@ -11,14 +12,14 @@ export interface Composer {
   focus(): void;
 }
 
-/** The writing area: text, pictures and PDFs, and voice notes; the mic turns into send as soon as there is text. */
-export const composer = (chat: FtEngageChat): Composer => {
+/** The writing area: text, pictures, documents (PDF, Word, Excel, PowerPoint, CSV, text) and voice notes; the mic turns into send as soon as there is text. */
+export const composer = (chat: FtEngageChat, onProblem: (text: string) => void = () => undefined): Composer => {
   let reply: ChatMessage | null = null;
   let recorder: Awaited<ReturnType<typeof recordVoice>> | null = null;
   const replying = h('div', { class: 'replying', hidden: true });
   const text = h('textarea', { rows: 1, placeholder: 'Write a message', 'aria-label': 'Message', maxlength: 4000 }) as HTMLTextAreaElement;
-  const pick = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp,application/pdf', hidden: true }) as HTMLInputElement;
-  const attach = h('button', { class: 'icon', 'aria-label': 'Attach a photo or PDF', html: icons.attach, onclick: () => pick.click() });
+  const pick = h('input', { type: 'file', accept: ATTACH_ACCEPT, hidden: true }) as HTMLInputElement;
+  const attach = h('button', { class: 'icon', 'aria-label': 'Attach a photo or document', html: icons.attach, onclick: () => pick.click() });
   const primary = h('button', { class: 'primary', 'aria-label': 'Record a voice note', html: icons.mic });
   const bar = h('div', { class: 'bar' }, attach, text, primary);
   const el = h('div', { class: 'composer' }, replying, bar, pick);
@@ -94,7 +95,9 @@ export const composer = (chat: FtEngageChat): Composer => {
     const f = pick.files?.[0];
     pick.value = '';
     if (!f) return;
-    if (f.type === 'application/pdf') return chat.sendMedia('file', f, f.type, { name: f.name }, '', reply?.id ?? null);
+    const doc = documentMime(f.name, f.type);
+    if (doc) return chat.sendMedia('file', f, doc, { name: f.name }, '', reply?.id ?? null);
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return onProblem('That file type cannot be sent. Use a photo, PDF, Word, Excel, PowerPoint, CSV or text file.');
     const img = await shrinkImage(f);
     chat.sendMedia('image', img.blob, img.type, { w: img.w, h: img.h, ...(img.thumb ? { thumb: img.thumb } : {}) }, text.value, reply?.id ?? null);
     text.value = '';

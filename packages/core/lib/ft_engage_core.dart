@@ -38,3 +38,4 @@ export 'src/chat/chat_api.dart'
     show ChatHttp, DefaultChatHttp, ChatPaused, ChatProblem;
 export 'src/chat/chat_engine.dart' show FtEngageChat;
 export 'src/chat/chat_models.dart';
+export 'src/chat/documents.dart';
