@@ -43,6 +43,18 @@ Every FT.Engage SDK (Flutter, JavaScript for web and React Native, Swift for iOS
 | `app.error` | An uncaught error or crash | `sid`, `type`, `message`, `frames`, `signature`, `fatal`, `trail`, `source` |
 | `link.opened` | The app opens from a link | `url_host`, `source`, `medium`, `campaign`, `click_id_type` |
 
+## Chat files
+
+A chat message can carry one file. Ask `POST /v1/chat/uploads` with the conversation, a `kind` and the file's `type` and `size`. It returns a link to upload the bytes to, then send the message with `attachment.key`.
+
+| kind | types | largest |
+|---|---|---|
+| `image` | JPEG, PNG, WebP | 10 MB |
+| `voice` | AAC, M4A, WebM, Ogg | 6 MB and 5 minutes |
+| `file` | PDF, plain text, CSV, Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`) | 10 MB |
+
+Anything else is refused with `type_not_allowed`, and a file over its limit with `too_large`. Documents other than PDF are always downloaded rather than opened in the browser from our storage address. The web widget, the Flutter chat screen and the Android chat screen offer files already. The iOS and React Native SDKs give you the engine, so call `sendMedia("file", ...)` from your own screen with one of the types above.
+
 ## Sealed calls
 
 Every SDK seals its calls to the API, on top of TLS, so the network and its logs see one endpoint and ciphertext. The server's public key is read once from `GET /v1/envelope/key` (`kid`, `publicKey`, `now`). If that answers 404 the server has no key and the SDK sends plain calls as before. If it fails any other way the call fails and is retried later, so nothing is sent plain by accident.

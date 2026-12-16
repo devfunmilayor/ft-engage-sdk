@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -99,6 +100,46 @@ class _ChatComposerState extends State<ChatComposer> {
       replyTo: widget.replyTo?.id,
     );
     _text.clear();
+    widget.onReplyDone();
+  }
+
+  Future<void> _document() async {
+    final picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: chatDocumentExtensions,
+    );
+    final f = picked.firstOrNull;
+    if (f == null) return;
+    final known = await f.length();
+    final bytes = known != null && known > chatDocumentMaxBytes
+        ? null
+        : await f.readAsBytes();
+    final mime = chatDocumentMime(f.name);
+    if (mime == null || bytes == null || bytes.length > chatDocumentMaxBytes) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            mime == null
+                ? 'That file type cannot be sent.'
+                : 'That file is over 10 MB.',
+          ),
+        ),
+      );
+      return;
+    }
+    widget.chat.sendMedia(
+      'file',
+      bytes,
+      mime,
+      extra: ChatAttachment(
+        key: '',
+        mime: mime,
+        size: bytes.length,
+        name: f.name,
+      ),
+      replyTo: widget.replyTo?.id,
+    );
     widget.onReplyDone();
   }
 
@@ -212,26 +253,40 @@ class _ChatComposerState extends State<ChatComposer> {
                     ),
                   )
                 else
-                  PopupMenuButton<ImageSource>(
-                    tooltip: 'Send a photo',
+                  PopupMenuButton<String>(
+                    tooltip: 'Send a photo or document',
                     icon: Icon(
                       Icons.add_circle_outline_rounded,
                       color: c.muted,
                     ),
-                    onSelected: _photo,
+                    onSelected: (v) => v == 'document'
+                        ? _document()
+                        : _photo(
+                            v == 'camera'
+                                ? ImageSource.camera
+                                : ImageSource.gallery,
+                          ),
                     itemBuilder: (_) => const [
                       PopupMenuItem(
-                        value: ImageSource.camera,
+                        value: 'camera',
                         child: ListTile(
                           leading: Icon(Icons.photo_camera_outlined),
                           title: Text('Camera'),
                         ),
                       ),
                       PopupMenuItem(
-                        value: ImageSource.gallery,
+                        value: 'gallery',
                         child: ListTile(
                           leading: Icon(Icons.photo_outlined),
                           title: Text('Photos'),
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'document',
+                        child: ListTile(
+                          leading: Icon(Icons.description_outlined),
+                          title: Text('Document'),
+                          subtitle: Text('PDF, Word, Excel, PowerPoint'),
                         ),
                       ),
                     ],

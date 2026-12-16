@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The chat screen can send documents (PDF, Word, Excel, PowerPoint, CSV, text, up to 10 MB) from a new Document choice in the attach menu, and shows the right icon for each. Adds the `file_picker` dependency.
+
 ## 0.30.0
 
 - Calls to the API are sealed (ECDH P-256, HKDF, AES-256-GCM) through one endpoint, with the path, query, key and body inside, when the server has a key. Turn it off with `encrypt: false`. Live sockets are sealed too.

@@ -34,7 +34,13 @@ export const mountChatWidget = (chat: FtEngageChat, options: WidgetOptions = {})
   const avatar = h('div', { class: 'avatar' });
   const banner = h('div', { class: 'banner', hidden: true });
   const list = h('div', { class: 'list', role: 'log', 'aria-live': 'polite' });
-  const write = composer(chat);
+  const write = composer(chat, (text) => {
+    banner.hidden = false;
+    banner.className = 'banner';
+    banner.textContent = text;
+    noticeUntil = Date.now() + 6000;
+    setTimeout(() => Date.now() >= noticeUntil && (banner.hidden = true), 6000);
+  });
   const footer = h('div');
   const notifyBox = h('input', { type: 'checkbox', onchange: (e: Event) => void chat.setNotifications((e.target as HTMLInputElement).checked) }) as HTMLInputElement;
   const menu = h('div', { class: 'menu', hidden: true, role: 'menu' }, h('label', { role: 'menuitemcheckbox' }, notifyBox, 'Chat notifications'));

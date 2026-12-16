@@ -1,4 +1,4 @@
-/** A picture, voice note or PDF in a chat. `key` is empty while it is still uploading. */
+/** A picture, voice note or document (PDF, Word, Excel, PowerPoint, CSV or text) in a chat. `key` is empty while it is still uploading. */
 export interface ChatAttachment {
   key: string;
   mime: string;

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Chat attachments: the chat widget now sends Word, Excel, PowerPoint, CSV and text files as well as pictures and PDFs, up to 10 MB, and says plainly when a file type is not accepted. `documentMime` and `ATTACH_ACCEPT` are available for your own screen.
+
 ## 0.30.0
 
 - Live sockets are sealed too: a hello with a fresh key, then every frame sealed both ways, when the server has a key.
