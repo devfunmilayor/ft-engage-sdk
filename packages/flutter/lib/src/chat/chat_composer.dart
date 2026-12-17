@@ -40,6 +40,7 @@ class _ChatComposerState extends State<ChatComposer> {
   final _samples = <double>[];
   DateTime? _started;
   Timer? _tick;
+  var _starting = false;
 
   bool get _recording => _started != null;
 
@@ -144,45 +145,70 @@ class _ChatComposerState extends State<ChatComposer> {
   }
 
   Future<void> _startRecording() async {
-    if (kIsWeb) return;
-    final rec = _rec ??= AudioRecorder();
-    if (!await rec.hasPermission()) return;
-    HapticFeedback.mediumImpact();
-    final path =
-        '${Directory.systemTemp.path}/ft_chat_${DateTime.now().millisecondsSinceEpoch}.m4a';
-    await rec.start(
-      const RecordConfig(
-        encoder: AudioEncoder.aacLc,
-        bitRate: 24000,
-        sampleRate: 22050,
-        numChannels: 1,
-      ),
-      path: path,
-    );
-    _levels.clear();
-    _samples.clear();
-    setState(() => _started = DateTime.now());
-    _amp = rec.onAmplitudeChanged(const Duration(milliseconds: 80)).listen((a) {
-      final v = ((a.current + 50) / 50).clamp(0.0, 1.0);
-      _samples.add(v);
-      setState(() {
-        _levels.add(v);
-        if (_levels.length > 36) _levels.removeAt(0);
-      });
-    });
-    _tick = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      setState(() {});
-      if (DateTime.now().difference(_started!).inMinutes >= 5) {
-        _stopRecording(true);
+    if (kIsWeb || _recording || _starting) return;
+    _starting = true;
+    try {
+      final rec = _rec ??= AudioRecorder();
+      if (!await rec.hasPermission() || !mounted) return;
+      HapticFeedback.mediumImpact();
+      final path =
+          '${Directory.systemTemp.path}/ft_chat_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await rec.start(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: 24000,
+          sampleRate: 22050,
+          numChannels: 1,
+        ),
+        path: path,
+      );
+      if (!mounted) {
+        await rec.stop();
+        return;
       }
-    });
+      _amp?.cancel();
+      _tick?.cancel();
+      _levels.clear();
+      _samples.clear();
+      setState(() => _started = DateTime.now());
+      _amp = rec.onAmplitudeChanged(const Duration(milliseconds: 80)).listen((
+        a,
+      ) {
+        if (!mounted) return;
+        final v = ((a.current + 50) / 50).clamp(0.0, 1.0);
+        _samples.add(v);
+        setState(() {
+          _levels.add(v);
+          if (_levels.length > 36) _levels.removeAt(0);
+        });
+      });
+      _tick = Timer.periodic(const Duration(milliseconds: 250), (t) {
+        final started = _started;
+        if (!mounted || started == null) {
+          t.cancel();
+          return;
+        }
+        setState(() {});
+        if (DateTime.now().difference(started).inMinutes >= 5) {
+          _stopRecording(true);
+        }
+      });
+    } on Object {
+      _started = null;
+    } finally {
+      _starting = false;
+    }
   }
 
   Future<void> _stopRecording(bool keep) async {
     _amp?.cancel();
     _tick?.cancel();
     final started = _started;
-    setState(() => _started = null);
+    if (mounted) {
+      setState(() => _started = null);
+    } else {
+      _started = null;
+    }
     final path = await _rec?.stop();
     if (!keep || path == null || started == null) return;
     final ms = DateTime.now().difference(started).inMilliseconds;
