@@ -117,4 +117,42 @@ void main() {
       await expectLater(down.ready, throwsA(isA<StateError>()));
     },
   );
+
+  test(
+    'a frame written before the channel is ready waits for the hello and goes out sealed, in order',
+    () async {
+      final raw = FakeSocket();
+      final channel = SealedChannel(raw, () async => key, privateKey: priv);
+      channel.stream.listen((_) {});
+      final up = vector['up'] as List<dynamic>;
+      channel.sink.add((up[0] as Map)['plain']);
+      channel.sink.add((up[1] as Map)['plain']);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(raw.sent, hasLength(1), reason: 'only the hello has gone out');
+      expect(jsonDecode(raw.sent.single), vector['hello']);
+      expect(
+        raw.sent.any((f) => f.contains((up[0] as Map)['plain'] as String)),
+        isFalse,
+      );
+      raw.toClient.add('{"t":"ready"}');
+      await channel.ready;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(raw.sent.skip(1).toList(), [
+        (up[0] as Map)['frame'],
+        (up[1] as Map)['frame'],
+      ]);
+    },
+  );
+
+  test(
+    'a frame written to a channel that fails is dropped, never sent plain',
+    () async {
+      final raw = FakeSocket();
+      final channel = SealedChannel(raw, () async => throw StateError('down'));
+      unawaited(channel.ready.catchError((Object _) {}));
+      channel.sink.add('{"type":"connection_init"}');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(raw.sent, isEmpty);
+    },
+  );
 }
