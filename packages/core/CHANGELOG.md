@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.0
+
+- `placeSupportCall()` returns the call or the reason there is none (`CallRefusal`: needs an agent, minutes used up, not recordable, no chat, unavailable). `answerSupportCall` waits a few seconds while the team sets up the recording. Every call with the team is recorded.
+
 ## 0.31.1
 
 - Replay and insights no longer wait for the app to name a screen. Until a real name arrives the first tap, scroll or screen content lands on a default `app` screen, so a session replay always starts. `InsightsRecorder.fallbackScreen` is that name.

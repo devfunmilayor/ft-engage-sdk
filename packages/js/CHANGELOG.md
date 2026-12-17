@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.0
+
+- Version bump with the Flutter SDK, which now lets customers call support from the app (recorded).
+
 ## 0.31.1
 
 - Version bump with the Flutter SDK, which now starts session replay without route names and fixes the chat voice note timer.

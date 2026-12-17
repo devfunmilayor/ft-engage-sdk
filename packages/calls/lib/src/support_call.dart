@@ -29,21 +29,39 @@ class SupportCall {
   /// Fires once when the call ends, from either side.
   Stream<void> get ended => _endedController.stream;
 
+  final _connectedController = StreamController<bool>.broadcast();
+
+  /// True when the voice path to the team is up (someone picked up), false if it drops.
+  Stream<bool> get connected => _connectedController.stream;
+
+  /// Every call with the team is recorded, and the team plays a spoken notice when it connects.
+  bool get recorded => true;
+
+  /// Routes the call audio to the loudspeaker or the earpiece.
+  Future<void> setSpeaker(bool on) => Helper.setSpeakerphoneOn(on);
+
   static LiveLink? _linkFor(EngageClient client) {
     final id = client.liveIdentity;
     final live = id.live;
     return live == null ? null : LiveLink(live, id.publicKey, id.installId);
   }
 
-  /// Calls the team. Null without a live endpoint or when the chat has no agent yet.
-  static Future<SupportCall?> call(EngageClient client) async {
+  /// Calls the team. Null without a live endpoint or when the chat has no agent yet. Use [place] to learn why.
+  static Future<SupportCall?> call(EngageClient client) async =>
+      (await place(client)).call;
+
+  /// Calls the team, or says why not: no agent on the chat yet, minutes used up, the team cannot record, no chat.
+  static Future<({SupportCall? call, CallRefusal? refusal})> place(
+    EngageClient client,
+  ) async {
     final link = _linkFor(client);
-    if (link == null) return null;
-    final started = await client.startSupportCall();
-    if (started == null) return null;
-    final c = SupportCall._(client, link, started.$1);
-    await c._start(started.$2, offerer: false);
-    return c;
+    if (link == null) return (call: null, refusal: CallRefusal.unavailable);
+    final attempt = await client.placeSupportCall();
+    final id = attempt.callId;
+    if (id == null) return (call: null, refusal: attempt.refusal);
+    final c = SupportCall._(client, link, id);
+    await c._start(attempt.iceServers, offerer: false);
+    return (call: c, refusal: null);
   }
 
   /// Answers the agent's ringing call.
@@ -72,6 +90,16 @@ class SupportCall {
     for (final t in local.getAudioTracks()) {
       await pc.addTrack(t, local);
     }
+    pc.onConnectionState = (s) {
+      if (_connectedController.isClosed) return;
+      if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+        _connectedController.add(true);
+      } else if (s ==
+              RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
+          s == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+        _connectedController.add(false);
+      }
+    };
     pc.onIceCandidate = (c) {
       if (c.candidate != null) {
         unawaited(_signal('candidate', jsonEncode(c.toMap())));
@@ -153,5 +181,6 @@ class SupportCall {
     await _client.endSupportCall(callId);
     _endedController.add(null);
     await _endedController.close();
+    await _connectedController.close();
   }
 }

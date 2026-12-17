@@ -13,36 +13,45 @@ import 'chat_text.dart';
 /// The ready-made chat screen: push it with [EngageChatScreen.open]. Everything the customer needs is here: replies,
 /// photos, voice notes, read ticks, typing, offline sending, locked endings and an animated rating.
 class EngageChatScreen extends StatefulWidget {
-  const EngageChatScreen({super.key, required this.chat, this.emojiBase});
+  const EngageChatScreen({
+    super.key,
+    required this.chat,
+    this.emojiBase,
+    this.onCall,
+  });
 
   final FtEngageChat chat;
 
   /// Where the animated rating emoji come from; your own copy of Noto Animated Emoji, for example.
   final String? emojiBase;
 
-  static Future<void> open(BuildContext context, FtEngageChat chat) =>
-      Navigator.of(context).push(
-        PageRouteBuilder<void>(
-          transitionDuration: const Duration(milliseconds: 380),
-          pageBuilder: (_, _, _) => EngageChatScreen(chat: chat),
-          transitionsBuilder: (_, a, _, child) {
-            final curve = CurvedAnimation(
-              parent: a,
-              curve: Curves.easeOutCubic,
-            );
-            return FadeTransition(
-              opacity: curve,
-              child: SlideTransition(
-                position: Tween(
-                  begin: const Offset(0, 0.08),
-                  end: Offset.zero,
-                ).animate(curve),
-                child: child,
-              ),
-            );
-          },
-        ),
-      );
+  /// Adds a Call button to the header. Give it a function that opens the call screen from ft_engage_calls, for
+  /// example `(context) => showSupportCall(context, engage.client)`. Every call with the team is recorded.
+  final Future<void> Function(BuildContext context)? onCall;
+
+  static Future<void> open(
+    BuildContext context,
+    FtEngageChat chat, {
+    Future<void> Function(BuildContext context)? onCall,
+  }) => Navigator.of(context).push(
+    PageRouteBuilder<void>(
+      transitionDuration: const Duration(milliseconds: 380),
+      pageBuilder: (_, _, _) => EngageChatScreen(chat: chat, onCall: onCall),
+      transitionsBuilder: (_, a, _, child) {
+        final curve = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
+        return FadeTransition(
+          opacity: curve,
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(0, 0.08),
+              end: Offset.zero,
+            ).animate(curve),
+            child: child,
+          ),
+        );
+      },
+    ),
+  );
 
   @override
   State<EngageChatScreen> createState() => _EngageChatScreenState();
@@ -350,6 +359,13 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
           ],
         ),
         actions: [
+          if (widget.onCall != null && !(conv?.ended ?? false))
+            IconButton(
+              key: const Key('chat-call'),
+              tooltip: 'Call support (recorded)',
+              onPressed: () => widget.onCall!(context),
+              icon: const Icon(Icons.call_rounded),
+            ),
           if (conv != null && !conv.ended && conv.state != 'agent')
             IconButton(
               tooltip: 'Talk to a person',

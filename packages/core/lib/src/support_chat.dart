@@ -102,6 +102,40 @@ class SupportChat {
 /// What happened when the customer asked for a person.
 enum Handoff { connecting, teamUnavailable, failed }
 
+/// Why a call to the team did not start.
+enum CallRefusal {
+  /// Nobody from the team is on the chat yet. Ask for a person first.
+  needsAgent,
+
+  /// The company has used this month's call minutes.
+  minutesUsedUp,
+
+  /// Every call is recorded, and the team's side cannot record right now.
+  notRecordable,
+
+  /// There is no chat yet. Send a message first.
+  noChat,
+
+  /// The network or the server did not answer.
+  unavailable,
+}
+
+/// The result of asking to call the team: a call to connect, or the reason there is none.
+class SupportCallAttempt {
+  const SupportCallAttempt.started(String this.callId, this.iceServers)
+    : refusal = null;
+
+  const SupportCallAttempt.refused(CallRefusal this.refusal)
+    : callId = null,
+      iceServers = const [];
+
+  final String? callId;
+  final List<Map<String, dynamic>> iceServers;
+  final CallRefusal? refusal;
+
+  bool get ok => callId != null;
+}
+
 const _myChat =
     'subscription { myChat { id status messages { id author body at } } }';
 

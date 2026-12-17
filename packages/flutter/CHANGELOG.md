@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.0
+
+- `EngageChatScreen(onCall: ...)` and `EngageChatScreen.open(context, chat, onCall: ...)` put a Call button in the chat header.
+
 ## 0.31.1
 
 - Session replay now works whatever the app calls its routes. A route with no name is named from its page key (go_router paths) or from the class of its page widget, and with neither the default `app` screen is used.

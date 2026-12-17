@@ -32,6 +32,7 @@ class ChatTransport implements Transport, ReadTransport {
 }
 
 void main() {
+  callTests();
   test(
     'the chat is read for this install, messages are sent, and the AI reply comes back with them',
     () async {
@@ -124,6 +125,124 @@ void main() {
         emitsDone,
         reason: 'no live endpoint configured',
       );
+    },
+  );
+}
+
+Future<EngageClient> _callClient(ChatTransport t) => EngageClient.create(
+  config: EngageConfig(
+    publicKey: testKey,
+    endpoint: Uri.parse('https://api.example.com'),
+    flushInterval: null,
+  ),
+  transport: t,
+  storage: MemoryStore(),
+  ids: CountingIds(),
+);
+
+void callTests() {
+  test(
+    'asking to call the team gives the call, or the reason there is none',
+    () async {
+      final t = ChatTransport();
+      final client = await _callClient(t);
+      t.respond = (_, _) => TransportResponse(
+        201,
+        jsonEncode({
+          'call': {'id': 'k1', 'recorded': true},
+          'iceServers': [
+            {
+              'urls': ['stun:stun.example.com'],
+            },
+          ],
+        }),
+      );
+      final ok = await client.placeSupportCall();
+      expect([ok.ok, ok.callId, ok.refusal], [true, 'k1', null]);
+      expect(ok.iceServers.single['urls'], ['stun:stun.example.com']);
+      expect((await client.startSupportCall())!.$1, 'k1');
+
+      Future<CallRefusal?> refusedWith(int status, String error) async {
+        t.respond = (_, _) =>
+            TransportResponse(status, jsonEncode({'error': error}));
+        return (await client.placeSupportCall()).refusal;
+      }
+
+      expect(await refusedWith(409, 'needs_an_agent'), CallRefusal.needsAgent);
+      expect(
+        await refusedWith(402, 'call_minutes_used_up'),
+        CallRefusal.minutesUsedUp,
+      );
+      expect(
+        await refusedWith(503, 'recording_unavailable'),
+        CallRefusal.notRecordable,
+      );
+      expect(await refusedWith(404, 'no_conversation'), CallRefusal.noChat);
+      expect(await refusedWith(500, 'boom'), CallRefusal.unavailable);
+      t.respond = (_, _) => const TransportResponse(502, 'not json');
+      expect(
+        (await client.placeSupportCall()).refusal,
+        CallRefusal.unavailable,
+      );
+      expect(await client.startSupportCall(), isNull);
+    },
+  );
+
+  test(
+    'answering a call waits for the team to set up its recording, then connects',
+    () async {
+      final t = ChatTransport();
+      final client = await _callClient(t);
+      var tries = 0;
+      t.respond = (_, _) {
+        tries += 1;
+        return tries < 3
+            ? TransportResponse(
+                409,
+                jsonEncode({'error': 'recording_required'}),
+              )
+            : TransportResponse(
+                200,
+                jsonEncode({
+                  'iceServers': [
+                    {
+                      'urls': ['stun:a'],
+                    },
+                  ],
+                }),
+              );
+      };
+      final ice = await client.answerSupportCall(
+        'k1',
+        retryEvery: Duration.zero,
+      );
+      expect(tries, 3);
+      expect(ice!.single['urls'], ['stun:a']);
+
+      tries = 0;
+      t.respond = (_, _) {
+        tries += 1;
+        return TransportResponse(409, jsonEncode({'error': 'not_ringing'}));
+      };
+      expect(
+        await client.answerSupportCall('k1', retryEvery: Duration.zero),
+        isNull,
+      );
+      expect(tries, 1, reason: 'any other refusal is final');
+
+      tries = 0;
+      t.respond = (_, _) {
+        tries += 1;
+        return TransportResponse(
+          409,
+          jsonEncode({'error': 'recording_required'}),
+        );
+      };
+      expect(
+        await client.answerSupportCall('k1', retryEvery: Duration.zero),
+        isNull,
+      );
+      expect(tries, 8, reason: 'it gives up after a few seconds');
     },
   );
 }
