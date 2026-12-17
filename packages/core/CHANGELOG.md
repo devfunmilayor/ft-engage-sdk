@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.4
+
+- `FtEngageChat.start(name: ..., email: ...)` and `engage.chat(chatKey, name: ..., email: ...)`: the customer's name and email are sent with their messages, so the team sees who they are in the inbox instead of Visitor. Optional, display only.
+
 ## 0.32.3
 
 - Flutter web: sealed socket frames no longer throw `Uint64 accessor not supported by dart2js`. The nonce is now built from two 32-bit writes (same bytes), and a test bans 64-bit ByteData accessors.
