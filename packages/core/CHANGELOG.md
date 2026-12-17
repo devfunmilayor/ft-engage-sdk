@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.3
+
+- Flutter web: sealed socket frames no longer throw `Uint64 accessor not supported by dart2js`. The nonce is now built from two 32-bit writes (same bytes), and a test bans 64-bit ByteData accessors.
+
 ## 0.32.2
 
 - A reply to a chat action (such as asking for a person) can no longer move the chat back to an older state than the live updates already showed, so a chat taken by a person does not flip back to Waiting.

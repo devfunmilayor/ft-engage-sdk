@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.3
+
+- Version bump with the Dart SDK: Flutter web socket fix.
+
 ## 0.32.2
 
 - Version bump with the Dart SDK: previous chats and a handoff fix.
