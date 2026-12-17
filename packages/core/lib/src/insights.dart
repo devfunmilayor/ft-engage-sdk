@@ -207,6 +207,15 @@ class InsightsRecorder {
   String? get screen => _screen;
   String? get sessionId => _sid;
 
+  /// The screen taken when the app reports none: replay and insights start
+  /// from the first thing the person does, not from the first route name.
+  static const fallbackScreen = 'app';
+
+  bool _hasScreen() {
+    if (_screen == null) screenViewed(fallbackScreen);
+    return _screen != null;
+  }
+
   bool _active() {
     final now = _clock.now();
     final last = _lastActivity;
@@ -277,7 +286,7 @@ class InsightsRecorder {
   /// time and whenever the screen meaningfully changes, and `ui.error_shown`
   /// for each error that newly appears.
   void content(ScreenDigest digest) {
-    if (_screen == null || digest.isEmpty || !_sampled) return;
+    if (digest.isEmpty || !_hasScreen() || !_sampled) return;
     final print = digest.fingerprint;
     if (print == _fingerprint || _contentOnScreen >= 30) return;
     _fingerprint = print;
@@ -392,7 +401,7 @@ class InsightsRecorder {
   double _unit(double value) => (value.clamp(0.0, 1.0) * 1000).round() / 1000;
 
   void tap(TapSample sample) {
-    if (!config.taps || _screen == null) return;
+    if (!config.taps || !_hasScreen()) return;
     if (sample.viewportWidth <= 0 || sample.viewportHeight <= 0) return;
     final sampled = _active();
     final burst = _detectRage(sample);
@@ -459,10 +468,10 @@ class InsightsRecorder {
   }
 
   void metrics({required double offset, required double contentHeight}) {
-    if (_screen == null ||
-        !offset.isFinite ||
+    if (!offset.isFinite ||
         !contentHeight.isFinite ||
-        contentHeight <= 0) {
+        contentHeight <= 0 ||
+        !_hasScreen()) {
       return;
     }
     _scrollOffset = offset < 0 ? 0 : offset;
@@ -474,7 +483,7 @@ class InsightsRecorder {
     if (offset != null && contentHeight != null) {
       metrics(offset: offset, contentHeight: contentHeight);
     }
-    if (!config.scroll || _screen == null || !fraction.isFinite) return;
+    if (!config.scroll || !fraction.isFinite || !_hasScreen()) return;
     if (!_active()) return;
     final value = fraction.clamp(0.0, 1.0);
     if (_maxScroll == null || value > _maxScroll!) {

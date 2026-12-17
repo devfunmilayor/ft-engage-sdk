@@ -69,8 +69,6 @@ void main() {
 
   test('content is sent once per real change and each new error once', () {
     final rig = _Rig();
-    rig.recorder.content(_topUp());
-    expect(rig.events, isEmpty);
     rig.recorder.screenViewed('/topUpAmount');
     rig.recorder.content(_topUp());
     rig.recorder.content(_topUp());

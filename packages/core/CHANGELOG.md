@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.1
+
+- Replay and insights no longer wait for the app to name a screen. Until a real name arrives the first tap, scroll or screen content lands on a default `app` screen, so a session replay always starts. `InsightsRecorder.fallbackScreen` is that name.
+
 ## 0.31.0
 
 - `chatDocumentMime`, `chatDocumentKind`, `chatDocumentExtensions` and `chatDocumentMaxBytes`: which documents the chat accepts (PDF, Word, Excel, PowerPoint, CSV, text, up to 10 MB).

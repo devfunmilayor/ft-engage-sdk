@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.1
+
+- Session replay now works whatever the app calls its routes. A route with no name is named from its page key (go_router paths) or from the class of its page widget, and with neither the default `app` screen is used.
+- Chat: the voice note timer no longer outlives the screen (it threw a null check and a setState after dispose error every quarter second), and a recorder that cannot start leaves the composer clean.
+- Chat looks refreshed: solid accent bubbles for your own messages with readable time and read ticks, rounder shapes, a softer shadow.
+
 ## 0.31.0
 
 - The chat screen can send documents (PDF, Word, Excel, PowerPoint, CSV, text, up to 10 MB) from a new Document choice in the attach menu, and shows the right icon for each. Adds the `file_picker` dependency.
