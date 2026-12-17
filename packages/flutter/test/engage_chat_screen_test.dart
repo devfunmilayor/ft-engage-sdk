@@ -363,4 +363,62 @@ void main() {
       expect(opened, 1);
     },
   );
+
+  testWidgets(
+    'finished chats are listed under Previous chats, and one opens to read without a way to reply',
+    (tester) async {
+      final server = _Server()
+        ..conversation = {
+          'id': 'old1',
+          'state': 'ended',
+          'endedBy': 'customer',
+          'lastSeq': 1,
+          'customerReadSeq': 1,
+          'agentReadSeq': 1,
+          'customerDeliveredSeq': 1,
+        }
+        ..messages.add({
+          'id': 'm1',
+          'seq': 1,
+          'kind': 'text',
+          'author': 'customer',
+          'body': 'My transfer to GTBank failed',
+          'at': '2026-12-10T09:30:00.000Z',
+        });
+      final chat = await _start(tester, server);
+      await tester.pumpWidget(MaterialApp(home: EngageChatScreen(chat: chat)));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(chat.snapshot.earlier.single.id, 'old1');
+
+      await tester.tap(find.byKey(const Key('chat-menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chat-previous')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('chat-previous')));
+      await tester.pumpAndSettle();
+      expect(find.text('Previous chats'), findsOneWidget);
+      expect(find.byKey(const Key('previous-old1')), findsOneWidget);
+      expect(find.text('My transfer to GTBank failed'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('previous-old1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('previous-chat-messages')), findsOneWidget);
+      expect(find.text('My transfer to GTBank failed'), findsOneWidget);
+      expect(
+        find.byType(TextField),
+        findsNothing,
+        reason: 'an old chat is only read',
+      );
+    },
+  );
+
+  testWidgets('with no finished chats the menu has no Previous chats entry', (
+    tester,
+  ) async {
+    final chat = await _start(tester, _Server());
+    await tester.pumpWidget(MaterialApp(home: EngageChatScreen(chat: chat)));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const Key('chat-menu')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chat-previous')), findsNothing);
+  });
 }

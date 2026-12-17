@@ -9,6 +9,7 @@ import 'chat_capture.dart';
 import 'chat_composer.dart';
 import 'chat_rating.dart';
 import 'chat_text.dart';
+import 'previous_chats.dart';
 
 /// The ready-made chat screen: push it with [EngageChatScreen.open]. Everything the customer needs is here: replies,
 /// photos, voice notes, read ticks, typing, offline sending, locked endings and an animated rating.
@@ -374,9 +375,11 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
             ),
           PopupMenuButton<String>(
             key: const Key('chat-menu'),
-            onSelected: (v) => v == 'end'
-                ? widget.chat.end()
-                : widget.chat.setNotifications(!_snap.notify),
+            onSelected: (v) => switch (v) {
+              'end' => widget.chat.end(),
+              'previous' => showPreviousChats(context, widget.chat, _colors),
+              _ => widget.chat.setNotifications(!_snap.notify),
+            },
             itemBuilder: (_) => [
               CheckedPopupMenuItem(
                 key: const Key('chat-notifications'),
@@ -384,6 +387,12 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
                 checked: _snap.notify,
                 child: const Text('Chat notifications'),
               ),
+              if (_snap.earlier.isNotEmpty)
+                const PopupMenuItem(
+                  key: Key('chat-previous'),
+                  value: 'previous',
+                  child: Text('Previous chats'),
+                ),
               if (conv != null && !conv.ended)
                 const PopupMenuItem(value: 'end', child: Text('End chat')),
             ],
