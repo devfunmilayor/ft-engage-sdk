@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.5
+
+- Version bump with the Dart SDK: chat composer layout and call lines in the chat history.
+
 ## 0.32.4
 
 - Version bump with the Dart SDK: the chat can carry the customer's name and email.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.5
+
+- A call now shows in the chat history, worded for the customer (`You called`, `Missed call from support`, with how long it lasted). Older apps keep showing the server's wording.
+
 ## 0.32.4
 
 - `FtEngageChat.start(name: ..., email: ...)` and `engage.chat(chatKey, name: ..., email: ...)`: the customer's name and email are sent with their messages, so the team sees who they are in the inbox instead of Visitor. Optional, display only.
