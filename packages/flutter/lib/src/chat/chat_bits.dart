@@ -40,9 +40,8 @@ class ChatColors {
   );
   Color get faint => dark ? const Color(0xFF6B717C) : const Color(0xFF9AA0AA);
   Color get line => dark ? const Color(0xFF23262D) : const Color(0xFFE6E8EC);
-  Color get mine =>
-      _or(server?.mine, Color.alphaBlend(accent.withValues(alpha: 0.14), card));
-  Color get onMine => _or(server?.onMine, ink);
+  Color get mine => _or(server?.mine, accent);
+  Color get onMine => _or(server?.onMine, _readableOn(mine));
   Color get header => _or(server?.header, accent);
   Color get onHeader => _or(server?.onHeader, _readableOn(header));
   Color get onAccent => _or(server?.onAccent, _readableOn(accent));
@@ -76,15 +75,16 @@ class Ticks extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = message;
     final c = chat;
+    final quiet = colors.onMine.withValues(alpha: 0.72);
     final (IconData icon, Color color, String label) = m.pending
         ? (
             Icons.schedule_rounded,
-            colors.faint,
+            quiet,
             m.failed ? 'Waiting for the network' : 'Sending',
           )
         : c != null && m.seq <= c.agentReadSeq
-        ? (Icons.done_all_rounded, colors.tick, 'Read')
-        : (Icons.done_all_rounded, colors.faint, 'Delivered');
+        ? (Icons.done_all_rounded, colors.onMine, 'Read')
+        : (Icons.done_all_rounded, quiet, 'Delivered');
     return Semantics(
       label: label,
       child: AnimatedSwitcher(
