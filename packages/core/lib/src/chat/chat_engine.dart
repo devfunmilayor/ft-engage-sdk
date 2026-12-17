@@ -645,16 +645,38 @@ class FtEngageChat {
         ...body,
       });
       if (out['conversation'] is Map) {
-        _set(
-          _snap.copyWith(
-            conversation: () => ChatConversation.fromJson(
-              (out['conversation'] as Map).cast<String, dynamic>(),
-            ),
-          ),
+        final next = ChatConversation.fromJson(
+          (out['conversation'] as Map).cast<String, dynamic>(),
         );
+        final now = _snap.conversation;
+        // A reply can arrive after the live updates it caused (a handoff is answered `queued`, then a person takes
+        // the chat before the reply lands). Never let an older state overwrite a newer one.
+        if (now != null &&
+            now.id == next.id &&
+            _rank(next.state) < _rank(now.state)) {
+          return;
+        }
+        _set(_snap.copyWith(conversation: () => next));
       }
     } on Object catch (e) {
       _set(_snap.copyWith(error: () => '$e'));
+    }
+  }
+
+  static int _rank(String state) => switch (state) {
+    'bot' => 0,
+    'queued' => 1,
+    'agent' => 2,
+    _ => 3,
+  };
+
+  /// The messages of an earlier chat, newest page, oldest first. Empty when it cannot be read.
+  Future<List<ChatMessage>> transcript(String conversationId) async {
+    try {
+      final (_, messages, _) = await _api.messages(conversationId);
+      return messages;
+    } on Object {
+      return const [];
     }
   }
 

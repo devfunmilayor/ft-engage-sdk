@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.2
+
+- Previous chats: the chat menu has a Previous chats entry when the customer has finished chats. It lists them and opens one to read, read-only.
+
 ## 0.32.1
 
 - Version bump with the Dart SDK, which fixes the chat's live socket.

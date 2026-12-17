@@ -16,6 +16,7 @@ class FakeChatServer implements ChatHttp {
   final screenCalls = <String>[];
   final sessionBodies = <Map<String, dynamic>>[];
   Map<String, Object?>? colors;
+  Future<void> Function()? beforeHandoffReply;
 
   Map<String, Object?> _conv() => conversation ??= {
     'id': 'c1',
@@ -118,6 +119,15 @@ class FakeChatServer implements ChatHttp {
       case '/v1/chat/screen' || '/v1/chat/screen/frame':
         screenCalls.add('${url.path} ${b['action'] ?? b['frame']}');
         return (200, jsonEncode({'ok': true}));
+      case '/v1/chat/handoff':
+        conversation = {..._conv(), 'state': 'queued'};
+        await beforeHandoffReply?.call();
+        return (
+          200,
+          jsonEncode({
+            'conversation': {..._conv(), 'state': 'queued'},
+          }),
+        );
       case '/v1/chat/end':
         conversation = {..._conv(), 'state': 'ended', 'endedBy': 'customer'};
         return (200, jsonEncode({'conversation': conversation}));
@@ -446,6 +456,73 @@ void main() {
       expect(chat.snapshot.screen, isNull);
       expect(server.screenCalls.last, '/v1/chat/screen decline');
       chat.dispose();
+    },
+  );
+
+  test(
+    'a handoff reply that arrives after a person took the chat does not put it back in the queue',
+    () async {
+      final server = FakeChatServer();
+      final chat = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        http: server,
+      );
+      chat.send('Hello');
+      await settle();
+      server.beforeHandoffReply = () async => chat.debugLiveEvent({
+        'type': 'conversation',
+        'conversation': {
+          'id': 'c1',
+          'state': 'agent',
+          'agentName': 'Ada',
+          'lastSeq': 1,
+          'customerReadSeq': 0,
+          'agentReadSeq': 0,
+          'customerDeliveredSeq': 0,
+        },
+      });
+      await chat.talkToPerson();
+      expect(chat.snapshot.conversation?.state, 'agent');
+      expect(chat.snapshot.conversation?.agentName, 'Ada');
+      await chat.dispose();
+    },
+  );
+
+  test(
+    'a handoff reply moves a bot chat to the queue when nothing newer has happened',
+    () async {
+      final server = FakeChatServer();
+      final chat = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        http: server,
+      );
+      chat.send('Hello');
+      await settle();
+      expect(chat.snapshot.conversation?.state, 'bot');
+      await chat.talkToPerson();
+      expect(chat.snapshot.conversation?.state, 'queued');
+      await chat.dispose();
+    },
+  );
+
+  test(
+    'an earlier chat can be read, and a chat that cannot be read gives nothing',
+    () async {
+      final server = FakeChatServer();
+      final chat = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        http: server,
+      );
+      chat.send('Hello');
+      await settle();
+      final read = await chat.transcript('c1');
+      expect(read.map((m) => m.body), ['Hello']);
+      server.offline = true;
+      expect(await chat.transcript('c1'), isEmpty);
+      await chat.dispose();
     },
   );
 }
