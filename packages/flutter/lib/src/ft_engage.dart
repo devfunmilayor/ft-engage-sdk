@@ -393,6 +393,8 @@ class FtEngage with WidgetsBindingObserver {
     String? userId,
     String? userHash,
     int? userHashExpiresAt,
+    String? name,
+    String? email,
   }) => FtEngageChat.start(
     chatKey: chatKey,
     endpoint: client.config.endpoint.toString(),
@@ -402,6 +404,8 @@ class FtEngage with WidgetsBindingObserver {
     userId: userId,
     userHash: userHash,
     userHashExpiresAt: userHashExpiresAt,
+    name: name,
+    email: email,
   );
 
   void dispose() {

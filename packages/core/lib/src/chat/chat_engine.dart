@@ -85,6 +85,8 @@ class FtEngageChat {
     String? userId,
     String? userHash,
     int? userHashExpiresAt,
+    String? name,
+    String? email,
     ChatHttp? http,
   }) async {
     final s = store ?? MemoryStore();
@@ -106,6 +108,8 @@ class FtEngageChat {
       userId: userId,
       userHash: userHash,
       userHashExpiresAt: userHashExpiresAt,
+      name: name,
+      email: email,
     );
     api.notify = await s.read('chat.notify') != '0';
     final chat = FtEngageChat._(api, s, liveEndpoint);
@@ -543,6 +547,8 @@ class FtEngageChat {
             'body': o.body,
             'replyTo': _storedId(o.replyTo),
             'attachment': ?attachment,
+            'name': ?_api.name,
+            'email': ?_api.email,
           });
         } on ChatProblem catch (e) {
           if (!_permanent(e.status)) rethrow;

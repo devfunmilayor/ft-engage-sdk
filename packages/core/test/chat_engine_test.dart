@@ -17,6 +17,7 @@ class FakeChatServer implements ChatHttp {
   final sessionBodies = <Map<String, dynamic>>[];
   Map<String, Object?>? colors;
   Future<void> Function()? beforeHandoffReply;
+  final posted = <Map<String, dynamic>>[];
 
   Map<String, Object?> _conv() => conversation ??= {
     'id': 'c1',
@@ -66,6 +67,7 @@ class FakeChatServer implements ChatHttp {
           }),
         );
       case '/v1/chat/messages' when method == 'POST':
+        posted.add(b);
         if (b['body'] == 'x' * 10) {
           return (400, jsonEncode({'error': 'too_long'}));
         }
@@ -523,6 +525,37 @@ void main() {
       server.offline = true;
       expect(await chat.transcript('c1'), isEmpty);
       await chat.dispose();
+    },
+  );
+
+  test(
+    'a chat started with a name and email sends them with its messages, so the team sees who it is',
+    () async {
+      final server = FakeChatServer();
+      final chat = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        http: server,
+        name: 'Ada Obi',
+        email: 'ada@example.com',
+      );
+      chat.send('Hello');
+      await settle();
+      expect(server.posted.single['name'], 'Ada Obi');
+      expect(server.posted.single['email'], 'ada@example.com');
+      await chat.dispose();
+
+      final plain = FakeChatServer();
+      final anonymous = await FtEngageChat.start(
+        chatKey: 'ck_test_x',
+        endpoint: 'https://api.test',
+        http: plain,
+      );
+      anonymous.send('Hello');
+      await settle();
+      expect(plain.posted.single.containsKey('name'), isFalse);
+      expect(plain.posted.single.containsKey('email'), isFalse);
+      await anonymous.dispose();
     },
   );
 }

@@ -89,6 +89,8 @@ class ChatApi {
     this.userId,
     this.userHash,
     this.userHashExpiresAt,
+    this.name,
+    this.email,
     DateTime Function()? now,
   }) : base = endpoint.replaceAll(RegExp(r'/+$'), ''),
        _now = now ?? DateTime.now;
@@ -100,6 +102,10 @@ class ChatApi {
   final String? userId;
   final String? userHash;
   final int? userHashExpiresAt;
+
+  /// How the customer is shown to the team in the inbox, when the app knows them.
+  final String? name;
+  final String? email;
   final DateTime Function() _now;
   ChatSession? _session;
   Future<ChatSession>? _opening;
