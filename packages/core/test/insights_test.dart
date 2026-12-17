@@ -102,25 +102,35 @@ void main() {
     },
   );
 
+  test('taps need a real viewport and stop at the per-screen limit', () {
+    final rig = Rig(
+      config: const InsightsConfig(maxTapsPerScreen: 3, rageTaps: 99),
+    );
+    rig.recorder.screenViewed('home');
+    rig.recorder.tap(
+      const TapSample(x: 1, y: 1, viewportWidth: 0, viewportHeight: 0),
+    );
+    for (var i = 0; i < 10; i++) {
+      rig.tapAt(10.0 * i, 10);
+    }
+    expect(rig.named('ui.tap'), hasLength(3));
+    rig.recorder.screenViewed('signup');
+    rig.tapAt(5, 5);
+    expect(rig.named('ui.tap'), hasLength(4));
+  });
+
   test(
-    'taps need a screen and a real viewport and stop at the per-screen limit',
+    'an app that reports no screen names still records, on a default screen, until a real name arrives',
     () {
-      final rig = Rig(
-        config: const InsightsConfig(maxTapsPerScreen: 3, rageTaps: 99),
-      );
+      final rig = Rig();
       rig.tapAt(1, 1);
-      expect(rig.events, isEmpty);
+      expect(rig.recorder.screen, InsightsRecorder.fallbackScreen);
+      expect(rig.named('screen.viewed'), hasLength(1));
+      expect(rig.named('ui.tap'), hasLength(1));
       rig.recorder.screenViewed('home');
-      rig.recorder.tap(
-        const TapSample(x: 1, y: 1, viewportWidth: 0, viewportHeight: 0),
-      );
-      for (var i = 0; i < 10; i++) {
-        rig.tapAt(10.0 * i, 10);
-      }
-      expect(rig.named('ui.tap'), hasLength(3));
-      rig.recorder.screenViewed('signup');
+      expect(rig.recorder.screen, 'home');
       rig.tapAt(5, 5);
-      expect(rig.named('ui.tap'), hasLength(4));
+      expect(rig.named('ui.tap'), hasLength(2));
     },
   );
 
