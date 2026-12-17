@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.32.0
+
+- `showSupportCall` and `SupportCallScreen`: the customer accepts that the call is recorded, calls, and gets mute, speaker and end with a "This call is recorded" badge. `SupportCall.place` says why a call could not start, and `SupportCall.connected` and `setSpeaker` are new.
+- Every call with the team is recorded and the team plays a spoken notice when it connects; a call is refused rather than made unrecorded.
+
 ## 0.31.1
 
 - Version bump with the Flutter SDK, which now starts session replay without route names and fixes the chat voice note timer.
