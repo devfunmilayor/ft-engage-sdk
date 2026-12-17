@@ -34,6 +34,7 @@ class ChatComposer extends StatefulWidget {
 
 class _ChatComposerState extends State<ChatComposer> {
   final _text = TextEditingController();
+  final _focus = FocusNode();
   AudioRecorder? _rec;
   StreamSubscription<Amplitude>? _amp;
   final _levels = <double>[];
@@ -48,11 +49,15 @@ class _ChatComposerState extends State<ChatComposer> {
   void initState() {
     super.initState();
     _text.addListener(() => setState(() {}));
+    _focus.addListener(() {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
     _text.dispose();
+    _focus.dispose();
     _amp?.cancel();
     _tick?.cancel();
     _rec?.dispose();
@@ -266,183 +271,191 @@ class _ChatComposerState extends State<ChatComposer> {
                       ),
                     ),
             ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (_recording)
-                  IconButton(
-                    tooltip: 'Cancel',
-                    onPressed: () => _stopRecording(false),
-                    icon: const Icon(
-                      Icons.delete_outline_rounded,
-                      color: Color(0xFFE5484D),
-                    ),
-                  )
-                else
-                  PopupMenuButton<String>(
-                    tooltip: 'Send a photo or document',
-                    icon: Icon(
-                      Icons.add_circle_outline_rounded,
-                      color: c.muted,
-                    ),
-                    onSelected: (v) => v == 'document'
-                        ? _document()
-                        : _photo(
-                            v == 'camera'
-                                ? ImageSource.camera
-                                : ImageSource.gallery,
-                          ),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: 'camera',
-                        child: ListTile(
-                          leading: Icon(Icons.photo_camera_outlined),
-                          title: Text('Camera'),
-                        ),
+            Container(
+              key: const Key('chat-composer'),
+              decoration: BoxDecoration(
+                color: c.card,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: _focus.hasFocus ? c.accent : c.line,
+                  width: _focus.hasFocus ? 1.4 : 1,
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (_recording)
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 46,
+                        height: 46,
                       ),
-                      PopupMenuItem(
-                        value: 'gallery',
-                        child: ListTile(
-                          leading: Icon(Icons.photo_outlined),
-                          title: Text('Photos'),
-                        ),
+                      tooltip: 'Cancel',
+                      onPressed: () => _stopRecording(false),
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: Color(0xFFE5484D),
                       ),
-                      PopupMenuItem(
-                        value: 'document',
-                        child: ListTile(
-                          leading: Icon(Icons.description_outlined),
-                          title: Text('Document'),
-                          subtitle: Text('PDF, Word, Excel, PowerPoint'),
+                    )
+                  else
+                    SizedBox(
+                      width: 46,
+                      height: 46,
+                      child: PopupMenuButton<String>(
+                        padding: EdgeInsets.zero,
+                        tooltip: 'Send a photo or document',
+                        icon: Icon(
+                          Icons.add_circle_outline_rounded,
+                          color: c.muted,
                         ),
-                      ),
-                    ],
-                  ),
-                Expanded(
-                  child: _recording
-                      ? Container(
-                          height: 46,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          decoration: BoxDecoration(
-                            color: c.card,
-                            borderRadius: BorderRadius.circular(23),
-                            border: Border.all(color: c.line),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.fiber_manual_record_rounded,
-                                color: Color(0xFFE5484D),
-                                size: 14,
+                        onSelected: (v) => v == 'document'
+                            ? _document()
+                            : _photo(
+                                v == 'camera'
+                                    ? ImageSource.camera
+                                    : ImageSource.gallery,
                               ),
-                              const SizedBox(width: 6),
-                              Text(
-                                durationOf(
-                                  DateTime.now()
-                                      .difference(_started!)
-                                      .inMilliseconds,
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: 'camera',
+                            child: ListTile(
+                              leading: Icon(Icons.photo_camera_outlined),
+                              title: Text('Camera'),
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'gallery',
+                            child: ListTile(
+                              leading: Icon(Icons.photo_outlined),
+                              title: Text('Photos'),
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'document',
+                            child: ListTile(
+                              leading: Icon(Icons.description_outlined),
+                              title: Text('Document'),
+                              subtitle: Text('PDF, Word, Excel, PowerPoint'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Expanded(
+                    child: _recording
+                        ? Container(
+                            height: 46,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.fiber_manual_record_rounded,
+                                  color: Color(0xFFE5484D),
+                                  size: 14,
                                 ),
-                                style: TextStyle(
-                                  color: c.ink,
-                                  fontWeight: FontWeight.w600,
+                                const SizedBox(width: 6),
+                                Text(
+                                  durationOf(
+                                    DateTime.now()
+                                        .difference(_started!)
+                                        .inMilliseconds,
+                                  ),
+                                  style: TextStyle(
+                                    color: c.ink,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: [
-                                    for (final v in _levels)
-                                      Container(
-                                        width: 3,
-                                        height: 4 + 22 * v,
-                                        margin: const EdgeInsets.symmetric(
-                                          horizontal: 1,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: c.accent,
-                                          borderRadius: BorderRadius.circular(
-                                            2,
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      for (final v in _levels)
+                                        Container(
+                                          width: 3,
+                                          height: 4 + 22 * v,
+                                          margin: const EdgeInsets.symmetric(
+                                            horizontal: 1,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: c.accent,
+                                            borderRadius: BorderRadius.circular(
+                                              2,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        )
-                      : TextField(
-                          controller: _text,
-                          minLines: 1,
-                          maxLines: 6,
-                          maxLength: 4000,
-                          textCapitalization: TextCapitalization.sentences,
-                          onChanged: (_) => widget.chat.typing(),
-                          style: TextStyle(fontSize: 15.5, color: c.ink),
-                          decoration: InputDecoration(
-                            hintText: 'Message',
-                            counterText: '',
-                            filled: true,
-                            fillColor: c.card,
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 13,
+                              ],
                             ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(23),
-                              borderSide: BorderSide(color: c.line),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(23),
-                              borderSide: BorderSide(color: c.line),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(23),
-                              borderSide: BorderSide(
-                                color: c.accent,
-                                width: 1.4,
+                          )
+                        : TextField(
+                            controller: _text,
+                            focusNode: _focus,
+                            minLines: 1,
+                            maxLines: 6,
+                            maxLength: 4000,
+                            textCapitalization: TextCapitalization.sentences,
+                            onChanged: (_) => widget.chat.typing(),
+                            style: TextStyle(fontSize: 15.5, color: c.ink),
+                            decoration: const InputDecoration(
+                              hintText: 'Message',
+                              counterText: '',
+                              isDense: true,
+                              constraints: BoxConstraints(minHeight: 46),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 11,
                               ),
                             ),
                           ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      transitionBuilder: (child, a) => ScaleTransition(
+                        scale: CurvedAnimation(
+                          parent: a,
+                          curve: Curves.easeOutBack,
                         ),
-                ),
-                const SizedBox(width: 6),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  transitionBuilder: (child, a) => ScaleTransition(
-                    scale: CurvedAnimation(
-                      parent: a,
-                      curve: Curves.easeOutBack,
-                    ),
-                    child: RotationTransition(
-                      turns: Tween(begin: -0.12, end: 0.0).animate(a),
-                      child: child,
-                    ),
-                  ),
-                  child: IconButton.filled(
-                    key: ValueKey(hasText || _recording),
-                    style: IconButton.styleFrom(
-                      backgroundColor: c.accent,
-                      fixedSize: const Size(46, 46),
-                    ),
-                    tooltip: hasText || _recording
-                        ? 'Send'
-                        : 'Record a voice note',
-                    onPressed: _recording
-                        ? () => _stopRecording(true)
-                        : hasText
-                        ? _send
-                        : (kIsWeb ? null : _startRecording),
-                    icon: Icon(
-                      hasText || _recording
-                          ? Icons.send_rounded
-                          : Icons.mic_rounded,
-                      color: c.onAccent,
+                        child: RotationTransition(
+                          turns: Tween(begin: -0.12, end: 0.0).animate(a),
+                          child: child,
+                        ),
+                      ),
+                      child: IconButton.filled(
+                        key: ValueKey(hasText || _recording),
+                        style: IconButton.styleFrom(
+                          backgroundColor: c.accent,
+                          fixedSize: const Size(38, 38),
+                          padding: EdgeInsets.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        tooltip: hasText || _recording
+                            ? 'Send'
+                            : 'Record a voice note',
+                        onPressed: _recording
+                            ? () => _stopRecording(true)
+                            : hasText
+                            ? _send
+                            : (kIsWeb ? null : _startRecording),
+                        icon: Icon(
+                          hasText || _recording
+                              ? Icons.send_rounded
+                              : Icons.mic_rounded,
+                          color: c.onAccent,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),

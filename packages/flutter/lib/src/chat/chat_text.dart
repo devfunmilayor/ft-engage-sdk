@@ -18,9 +18,22 @@ String systemText(ChatMessage m) {
     'screenshot' => '$who took a screenshot',
     'recording_started' => '$who started recording the screen',
     'recording_stopped' => '$who stopped recording the screen',
+    'call' => callText(m),
     'rated' => 'You rated this chat ${ratingFaces[r]} ${ratingWords[r]}',
     _ => m.body,
   };
+}
+
+/// A call in the history: "You called · 1:30", "Support called · 0:45", or that nobody picked up.
+String callText(ChatMessage m) {
+  final meta = m.meta;
+  final mine = meta?.by == 'customer';
+  if (meta?.callStatus == 'missed') {
+    return mine ? 'Call not answered' : 'Missed call from support';
+  }
+  final s = meta?.seconds ?? 0;
+  final clock = '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  return '${mine ? 'You called' : 'Support called'} · $clock';
 }
 
 String authorOf(ChatMessage m) => switch (m.author) {
