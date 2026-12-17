@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.4
+
+- Version bump with the Dart SDK: the chat can carry the customer's name and email.
+
 ## 0.32.3
 
 - Version bump with the Dart SDK: Flutter web socket fix.
