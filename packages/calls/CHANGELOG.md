@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.1
+
+- Version bump with the Dart SDK, which fixes the chat's live socket.
+
 ## 0.32.0
 
 - `showSupportCall` and `SupportCallScreen`: the customer accepts that the call is recorded, calls, and gets mute, speaker and end with a "This call is recorded" badge. `SupportCall.place` says why a call could not start, and `SupportCall.connected` and `setSpeaker` are new.

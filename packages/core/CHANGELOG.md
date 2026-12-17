@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.1
+
+- Fixes the chat's live socket: `connection_init` was sent in plain text before the sealed handshake finished, so the server dropped the socket, messages did not arrive live and the chat reported a 10 second timeout. A frame written before the channel is ready now waits and goes out sealed, in order.
+
 ## 0.32.0
 
 - `placeSupportCall()` returns the call or the reason there is none (`CallRefusal`: needs an agent, minutes used up, not recordable, no chat, unavailable). `answerSupportCall` waits a few seconds while the team sets up the recording. Every call with the team is recorded.
