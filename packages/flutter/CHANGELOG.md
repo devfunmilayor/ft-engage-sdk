@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.3
+
+- Version bump with the Dart SDK: Flutter web socket fix.
+
 ## 0.32.2
 
 - Previous chats: the chat menu has a Previous chats entry when the customer has finished chats. It lists them and opens one to read, read-only.
