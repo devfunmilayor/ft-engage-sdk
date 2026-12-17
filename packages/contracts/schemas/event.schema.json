@@ -37,6 +37,25 @@
       "type": "string",
       "format": "date-time"
     },
+    "revenue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "amount",
+        "currency"
+      ],
+      "properties": {
+        "amount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000000
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        }
+      }
+    },
     "props": {
       "type": "object",
       "maxProperties": 40,

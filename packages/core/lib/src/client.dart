@@ -10,6 +10,7 @@ import 'deep_link.dart';
 import 'clock.dart';
 import 'config.dart';
 import 'consent.dart';
+import 'revenue.dart';
 import 'engage_action.dart';
 import 'identity.dart';
 import 'identity_payload.dart';
@@ -485,9 +486,11 @@ class EngageClient {
     Map<String, Object?> props = const {},
     String? screen,
     DateTime? at,
+    Revenue? revenue,
   }) async {
     validateEventName(name);
     validateProps(props);
+    revenue?.validate();
     if (!canCollect) return;
     await _queue.add({
       'eventId': _ids.event(),
@@ -496,6 +499,7 @@ class EngageClient {
       'userId': ?_userId,
       'screen': ?screen,
       'at': (at ?? _clock.now()).toUtc().toIso8601String(),
+      if (revenue != null) 'revenue': revenue.toJson(),
       if (props.isNotEmpty) 'props': Map<String, Object?>.from(props),
     });
     if (_queue.length >= config.batchSize) {

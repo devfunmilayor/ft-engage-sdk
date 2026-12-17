@@ -216,11 +216,15 @@ class FtEngage with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
   }
 
+  /// Records an event. Pass [revenue] when the event earned money, for
+  /// example `Revenue(250000, 'NGN')` for ₦2,500: the amount is in the
+  /// smallest unit. It is kept apart from [props] so FT.Engage can total it.
   Future<void> track(
     String name, {
     Map<String, Object?> props = const {},
     String? screen,
-  }) => client.track(name, props: props, screen: screen);
+    Revenue? revenue,
+  }) => client.track(name, props: props, screen: screen, revenue: revenue);
 
   void screen(String name) => insights?.screenViewed(name);
 

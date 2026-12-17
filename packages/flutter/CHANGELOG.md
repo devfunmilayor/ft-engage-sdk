@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.0
+
+- `engage.track(..., revenue: Revenue(250000, 'NGN'))` for events that earned money.
+
 ## 0.32.5
 
 - The attach, message and send buttons now sit inside one rounded input at the same height, and stay at the bottom as the message grows. A call shows in the chat history.

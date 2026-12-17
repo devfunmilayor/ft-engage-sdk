@@ -28,7 +28,7 @@ Every FT.Engage SDK (Flutter, JavaScript for web and React Native, Swift for iOS
 
 - `eventId` is unique per event (`^[A-Za-z0-9_-]{8,64}$`) so retries never double count.
 - `name` matches `^[a-z][a-z0-9_.]{0,63}$`.
-- `props` has at most 40 keys, keys match `^[a-z][a-z0-9_]{0,39}$`, values are strings (at most 256 characters), numbers, booleans or null. Keys that name money (`amount`, `balance`, `price` and similar) are refused.
+- `props` has at most 40 keys, keys match `^[a-z][a-z0-9_]{0,39}$`, values are strings (at most 256 characters), numbers, booleans or null. Keys that name money (`amount`, `balance`, `price` and similar) are refused. An event that earned money says so in the separate `revenue` field instead: `{ "amount": 250000, "currency": "NGN" }`, a whole number in the smallest unit of the currency (kobo, cents) and a three letter capital ISO code. It is optional, an SDK sends it only when the app asks, and nothing is read out of free text to fill it.
 - Events queue on the device (at most 1000, oldest dropped first) and survive restarts. Flush every 10 seconds, when 20 are waiting, and when the app goes to the background.
 
 ## Events every SDK sends

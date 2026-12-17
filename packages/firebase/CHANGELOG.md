@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.0
+
+- Version bump with the Dart and web SDKs: events can carry revenue.
+
 ## 0.32.5
 
 - Version bump with the Dart SDK: chat composer layout and call lines in the chat history.
