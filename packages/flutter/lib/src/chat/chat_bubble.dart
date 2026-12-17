@@ -93,6 +93,7 @@ class _ChatBubbleState extends State<ChatBubble>
     final mine = m.mine;
     final quoted = s.byId(m.replyTo);
     final ended = s.conversation?.ended ?? false;
+    final meta = mine ? c.onMine.withValues(alpha: 0.72) : c.faint;
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -118,7 +119,10 @@ class _ChatBubbleState extends State<ChatBubble>
         if (m.deleted)
           Text(
             'This message was deleted',
-            style: TextStyle(fontStyle: FontStyle.italic, color: c.faint),
+            style: TextStyle(
+              fontStyle: FontStyle.italic,
+              color: mine ? c.onMine.withValues(alpha: 0.75) : c.faint,
+            ),
           ),
         if (!m.deleted && m.kind == 'image' && m.attachment != null)
           Padding(
@@ -160,13 +164,9 @@ class _ChatBubbleState extends State<ChatBubble>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (m.masked)
-                Icon(Icons.shield_outlined, size: 12, color: c.faint),
+              if (m.masked) Icon(Icons.shield_outlined, size: 12, color: meta),
               const SizedBox(width: 3),
-              Text(
-                clockOf(m.at),
-                style: TextStyle(fontSize: 11, color: c.faint),
-              ),
+              Text(clockOf(m.at), style: TextStyle(fontSize: 11, color: meta)),
               if (mine) ...[
                 const SizedBox(width: 3),
                 Ticks(message: m, chat: s.conversation, colors: c),
@@ -177,18 +177,18 @@ class _ChatBubbleState extends State<ChatBubble>
       ],
     );
     final radius = BorderRadius.only(
-      topLeft: Radius.circular(!mine && widget.first ? 4 : 18),
-      topRight: Radius.circular(mine && widget.first ? 4 : 18),
-      bottomLeft: const Radius.circular(18),
-      bottomRight: const Radius.circular(18),
+      topLeft: Radius.circular(!mine && widget.first ? 6 : 20),
+      topRight: Radius.circular(mine && widget.first ? 6 : 20),
+      bottomLeft: const Radius.circular(20),
+      bottomRight: const Radius.circular(20),
     );
     final bubble = AnimatedContainer(
       duration: const Duration(milliseconds: 300),
       margin: EdgeInsets.only(top: widget.first ? 8 : 2),
       constraints: BoxConstraints(
-        maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+        maxWidth: MediaQuery.sizeOf(context).width * 0.8,
       ),
-      padding: const EdgeInsets.fromLTRB(12, 8, 10, 6),
+      padding: const EdgeInsets.fromLTRB(14, 9, 12, 7),
       decoration: BoxDecoration(
         color: widget.highlight
             ? const Color(0x66FDE68A)
@@ -196,12 +196,12 @@ class _ChatBubbleState extends State<ChatBubble>
             ? c.mine
             : c.card,
         borderRadius: radius,
-        border: mine ? null : Border.all(color: c.line),
+        border: mine ? null : Border.all(color: c.line, width: 0.8),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x0A000000),
-            blurRadius: 3,
-            offset: Offset(0, 1),
+            color: Color(0x08000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
           ),
         ],
       ),
