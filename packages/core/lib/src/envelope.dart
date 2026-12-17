@@ -191,8 +191,13 @@ class EnvelopeStream {
   int _sent = 0;
   int _received = 0;
 
-  List<int> _iv(int n) =>
-      (Uint8List(12)..buffer.asByteData().setUint64(4, n)).toList();
+  List<int> _iv(int n) {
+    final iv = Uint8List(12);
+    final view = ByteData.view(iv.buffer);
+    view.setUint32(4, n ~/ 0x100000000);
+    view.setUint32(8, n % 0x100000000);
+    return iv.toList();
+  }
 
   String seal(String message) {
     final n = _sent++;

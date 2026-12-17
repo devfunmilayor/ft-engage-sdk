@@ -155,4 +155,17 @@ void main() {
       expect(raw.sent, isEmpty);
     },
   );
+
+  test('no 64-bit ByteData accessors, which the web build cannot run', () {
+    final offenders = Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .where(
+          (f) => RegExp(
+            r'\b(get|set)(Uint|Int)64\b',
+          ).hasMatch(f.readAsStringSync()),
+        );
+    expect(offenders.map((f) => f.path), isEmpty);
+  });
 }
