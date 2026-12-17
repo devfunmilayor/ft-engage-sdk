@@ -327,4 +327,40 @@ void main() {
       await tester.runAsync(() async => chat.dispose());
     },
   );
+
+  testWidgets(
+    'the Call button shows only when the app turns it on, and opens the call screen it gave',
+    (tester) async {
+      final server = _Server()
+        ..conversation = {
+          'id': 'c1',
+          'state': 'agent',
+          'agentName': 'Ada',
+          'lastSeq': 0,
+          'customerReadSeq': 0,
+          'agentReadSeq': 0,
+          'customerDeliveredSeq': 0,
+        };
+      final chat = await _start(tester, server);
+      await tester.pumpWidget(MaterialApp(home: EngageChatScreen(chat: chat)));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const Key('chat-call')), findsNothing);
+
+      var opened = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EngageChatScreen(
+            key: UniqueKey(),
+            chat: chat,
+            onCall: (context) async => opened += 1,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const Key('chat-call')), findsOneWidget);
+      expect(find.byTooltip('Call support (recorded)'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('chat-call')));
+      expect(opened, 1);
+    },
+  );
 }

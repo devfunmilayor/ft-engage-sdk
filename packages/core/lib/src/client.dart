@@ -672,45 +672,80 @@ class EngageClient {
     }
   }
 
-  /// Starts a voice call with the team on the customer's chat. Returns the call id and the ICE servers, or null
-  /// when there is no agent on the chat yet or the call cannot start. Audio needs the ft_engage_calls package.
-  Future<(String, List<Map<String, dynamic>>)?> startSupportCall() async {
+  /// Starts a voice call with the team on the customer's chat, or says why it could not. Every call is recorded.
+  /// Audio needs the ft_engage_calls package.
+  Future<SupportCallAttempt> placeSupportCall() async {
     try {
       final r = await _transport.post(
         _url('/v1/support/chat/call'),
         _headers,
         jsonEncode({'installId': _installId}),
       );
-      if (r.status != 201) return null;
+      if (r.status != 201) {
+        return SupportCallAttempt.refused(_refusalOf(r));
+      }
       final j = jsonDecode(r.body) as Map<String, dynamic>;
-      return (
+      return SupportCallAttempt.started(
         (j['call'] as Map<String, dynamic>)['id'] as String,
         (j['iceServers'] as List<dynamic>).cast<Map<String, dynamic>>(),
       );
     } on TransportException {
-      return null;
+      return const SupportCallAttempt.refused(CallRefusal.unavailable);
     } on FormatException {
-      return null;
+      return const SupportCallAttempt.refused(CallRefusal.unavailable);
     }
   }
 
-  /// Answers the agent's ringing call; returns the ICE servers, or null.
-  Future<List<Map<String, dynamic>>?> answerSupportCall(String callId) async {
+  CallRefusal _refusalOf(TransportResponse r) {
     try {
-      final r = await _transport.post(
-        _url('/v1/support/chat/call/${Uri.encodeComponent(callId)}/answer'),
-        _headers,
-        jsonEncode({'installId': _installId}),
-      );
-      if (r.status != 200) return null;
-      return ((jsonDecode(r.body) as Map<String, dynamic>)['iceServers']
-              as List<dynamic>)
-          .cast<Map<String, dynamic>>();
-    } on TransportException {
-      return null;
-    } on FormatException {
-      return null;
+      return switch ((jsonDecode(r.body) as Map<String, dynamic>)['error']) {
+        'needs_an_agent' => CallRefusal.needsAgent,
+        'call_minutes_used_up' => CallRefusal.minutesUsedUp,
+        'recording_unavailable' => CallRefusal.notRecordable,
+        'no_conversation' => CallRefusal.noChat,
+        _ => CallRefusal.unavailable,
+      };
+    } on Object {
+      return CallRefusal.unavailable;
     }
+  }
+
+  /// Like [placeSupportCall] for callers that only need the call id and the ICE servers; null when there is no call.
+  Future<(String, List<Map<String, dynamic>>)?> startSupportCall() async {
+    final attempt = await placeSupportCall();
+    final id = attempt.callId;
+    return id == null ? null : (id, attempt.iceServers);
+  }
+
+  /// Answers the agent's ringing call; returns the ICE servers, or null. The team's side sets up the recording
+  /// before a call can be answered, so a call answered in the first moments is retried briefly.
+  Future<List<Map<String, dynamic>>?> answerSupportCall(
+    String callId, {
+    Duration retryEvery = const Duration(milliseconds: 500),
+  }) async {
+    for (var attempt = 0; attempt < 8; attempt++) {
+      try {
+        final r = await _transport.post(
+          _url('/v1/support/chat/call/${Uri.encodeComponent(callId)}/answer'),
+          _headers,
+          jsonEncode({'installId': _installId}),
+        );
+        if (r.status == 200) {
+          return ((jsonDecode(r.body) as Map<String, dynamic>)['iceServers']
+                  as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+        }
+        if (r.status != 409 || !r.body.contains('recording_required')) {
+          return null;
+        }
+      } on TransportException {
+        return null;
+      } on FormatException {
+        return null;
+      }
+      await Future<void>.delayed(retryEvery);
+    }
+    return null;
   }
 
   /// Ends a call, so its minutes are counted.
