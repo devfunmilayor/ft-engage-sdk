@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.32.2
+
+- A reply to a chat action (such as asking for a person) can no longer move the chat back to an older state than the live updates already showed, so a chat taken by a person does not flip back to Waiting.
+- `FtEngageChat.transcript(conversationId)` reads the messages of an earlier chat.
+
 ## 0.32.1
 
 - Fixes the chat's live socket: `connection_init` was sent in plain text before the sealed handshake finished, so the server dropped the socket, messages did not arrive live and the chat reported a 10 second timeout. A frame written before the channel is ready now waits and goes out sealed, in order.

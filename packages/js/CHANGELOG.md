@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.2
+
+- Version bump with the Dart SDK: previous chats and a handoff fix.
+
 ## 0.32.1
 
 - Version bump with the Dart SDK, which fixes the chat's live socket.
