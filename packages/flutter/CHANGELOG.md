@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.5
+
+- The attach, message and send buttons now sit inside one rounded input at the same height, and stay at the bottom as the message grows. A call shows in the chat history.
+
 ## 0.32.4
 
 - Version bump with the Dart SDK: the chat can carry the customer's name and email.
