@@ -172,3 +172,15 @@ test('registers the app id: what the app set, else the site address on the web, 
     g.location = before;
   }
 });
+
+test('revenue is sent beside the props in the smallest unit and is checked', async () => {
+  const r = await rig({ sync: false });
+  r.engage.track('purchase.completed', { plan: 'pro' }, { revenue: { amount: 250000, currency: 'NGN' } });
+  assert.throws(() => r.engage.track('x.y', {}, { revenue: { amount: 12.5, currency: 'NGN' } }), RangeError);
+  assert.throws(() => r.engage.track('x.y', {}, { revenue: { amount: 100, currency: 'naira' } }), RangeError);
+  await r.engage.flush();
+  const sent = r.named('purchase.completed')[0];
+  assert.deepEqual(sent.revenue, { amount: 250000, currency: 'NGN' });
+  assert.deepEqual(sent.props, { plan: 'pro' });
+  assert.equal(r.named('x.y').length, 0);
+});

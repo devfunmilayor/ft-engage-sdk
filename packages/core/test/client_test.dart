@@ -32,6 +32,34 @@ void main() {
     },
   );
 
+  test(
+    'revenue travels beside the props, in the smallest unit, and is checked',
+    () async {
+      final transport = ScriptedTransport();
+      final client = await makeClient(transport: transport);
+      await client.track(
+        'purchase.completed',
+        props: {'plan': 'pro'},
+        revenue: const Revenue(250000, 'NGN'),
+      );
+      await client.flush();
+      final event =
+          (transport.to('/v1/events').single.json['events'] as List<dynamic>)
+                  .single
+              as Map;
+      expect(event['revenue'], {'amount': 250000, 'currency': 'NGN'});
+      expect(event['props'], {'plan': 'pro'});
+      await expectLater(
+        client.track('x.y', revenue: const Revenue(-1, 'NGN')),
+        throwsArgumentError,
+      );
+      await expectLater(
+        client.track('x.y', revenue: const Revenue(100, 'naira')),
+        throwsArgumentError,
+      );
+    },
+  );
+
   test('batches never exceed 50 events', () async {
     final transport = ScriptedTransport();
     final client = await makeClient(transport: transport, batchSize: 500);

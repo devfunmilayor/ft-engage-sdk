@@ -10,6 +10,8 @@ export interface EngageEvent {
   userId?: string;
   screen?: string;
   at: string;
+  /** Money earned by this event, in the smallest unit of the currency, such as kobo or cents. */
+  revenue?: { amount: number; currency: string };
   props?: Record<string, string | number | boolean | null>;
 }
 

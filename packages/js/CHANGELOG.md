@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.0
+
+- `engage.track(name, props, { revenue: { amount, currency } })` for events that earned money, in the smallest unit of the currency.
+
 ## 0.32.5
 
 - Version bump with the Dart SDK: chat composer layout and call lines in the chat history.

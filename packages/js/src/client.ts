@@ -29,7 +29,7 @@ import { SupportCall } from './support_call.ts';
 import { DeepLinkHub, deepLinkFromBody } from './deep_link.ts';
 import type { EngageDeepLink } from './deep_link.ts';
 
-export const SDK_VERSION = '0.32.5';
+export const SDK_VERSION = '0.33.0';
 
 type Value = string | number | boolean | null;
 type Props = Record<string, Value>;
@@ -108,6 +108,17 @@ export type ContentChange = { kind: 'none' } | { kind: 'changed' } | { kind: 'er
 const NAME = /^[a-z][a-z0-9_.]{0,63}$/;
 const KEY = /^[a-z][a-z0-9_]{0,39}$/;
 const MONEY_KEY = /(^|_)(amount|amounts|fee|fees|rate|rates|price|prices|balance|balances|revenue|volume|usd|total|cost|salary)($|_)/;
+
+export interface Revenue {
+  amount: number;
+  currency: string;
+}
+
+const checkRevenue = (r: Revenue): Revenue => {
+  if (!Number.isInteger(r.amount) || r.amount < 0 || r.amount > 1e12) throw new RangeError('revenue.amount must be a whole number of the currency\'s smallest unit, from 0 to 1,000,000,000,000');
+  if (!/^[A-Z]{3}$/.test(r.currency)) throw new RangeError('revenue.currency must be a three letter ISO code in capitals, such as NGN');
+  return { amount: r.amount, currency: r.currency };
+};
 
 export const cleanProps = (props: Record<string, unknown> = {}): Props => {
   const out: Props = {};
@@ -392,7 +403,7 @@ export class FtEngage {
     return this.sid;
   }
 
-  private enqueue(name: string, props: Props, screen = this.screenName ?? undefined, at = this.now()) {
+  private enqueue(name: string, props: Props, screen = this.screenName ?? undefined, at = this.now(), revenue?: Revenue) {
     if (!this.consent || !NAME.test(name)) return;
     this.queue.push({
       eventId: newEventId(),
@@ -401,6 +412,7 @@ export class FtEngage {
       ...(this.userId ? { userId: this.userId } : {}),
       ...(screen ? { screen: screen.slice(0, 128) } : {}),
       at: at.toISOString(),
+      ...(revenue ? { revenue } : {}),
       props,
     });
     this.inApp?.onEvent(name, screen ?? null);
@@ -410,10 +422,16 @@ export class FtEngage {
     if (this.queue.length >= (this.config.batchSize ?? 20)) void this.flush();
   }
 
-  track(name: string, props: Record<string, unknown> = {}, options: { screen?: string } = {}) {
+  /**
+   * Records an event. Pass `revenue` when the event earned money, such as
+   * `{ amount: 250000, currency: 'NGN' }` for ₦2,500: the amount is in the
+   * smallest unit of the currency, and is kept apart from the properties.
+   */
+  track(name: string, props: Record<string, unknown> = {}, options: { screen?: string; revenue?: Revenue } = {}) {
     this.active();
     if (name === 'app.opened' && this.now().getTime() - this.openedAt < 2000) return;
-    this.enqueue(name, cleanProps(props), options.screen ?? this.screenName ?? undefined);
+    const revenue = options.revenue === undefined ? undefined : checkRevenue(options.revenue);
+    this.enqueue(name, cleanProps(props), options.screen ?? this.screenName ?? undefined, this.now(), revenue);
   }
 
   screen(name: string) {
