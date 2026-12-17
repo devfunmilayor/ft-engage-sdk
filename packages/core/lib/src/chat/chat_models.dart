@@ -57,6 +57,9 @@ class ChatMeta {
     this.name,
     this.avatarUrl,
     this.rating,
+    this.seconds,
+    this.callId,
+    this.callStatus,
   });
 
   factory ChatMeta.fromJson(Map<String, dynamic> j) => ChatMeta(
@@ -65,6 +68,9 @@ class ChatMeta {
     name: j['name'] as String?,
     avatarUrl: j['avatarUrl'] as String?,
     rating: (j['rating'] as num?)?.toInt(),
+    seconds: (j['seconds'] as num?)?.toInt(),
+    callId: j['callId'] as String?,
+    callStatus: j['callStatus'] as String?,
   );
 
   final String event;
@@ -75,12 +81,20 @@ class ChatMeta {
   final String? avatarUrl;
   final int? rating;
 
+  /// On "call" lines: how long it lasted, which call, and whether anyone answered.
+  final int? seconds;
+  final String? callId;
+  final String? callStatus;
+
   Map<String, Object?> toJson() => {
     'event': event,
     'by': ?by,
     'name': ?name,
     'avatarUrl': ?avatarUrl,
     'rating': ?rating,
+    'seconds': ?seconds,
+    'callId': ?callId,
+    'callStatus': ?callStatus,
   };
 }
 

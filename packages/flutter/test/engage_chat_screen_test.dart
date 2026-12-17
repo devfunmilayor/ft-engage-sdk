@@ -421,4 +421,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chat-previous')), findsNothing);
   });
+
+  testWidgets(
+    'the attach, message and send buttons sit inside one rounded input, on one line, and stay inside as the message grows',
+    (tester) async {
+      final server = _Server();
+      final chat = await _start(tester, server);
+      await tester.pumpWidget(MaterialApp(home: EngageChatScreen(chat: chat)));
+      await tester.pump();
+      final pill = tester.getRect(find.byKey(const Key('chat-composer')));
+      final attach = tester.getRect(find.byTooltip('Send a photo or document'));
+      final field = tester.getRect(find.byType(TextField));
+      final mic = tester.getRect(find.byTooltip('Record a voice note'));
+      for (final r in [attach, field, mic]) {
+        expect(pill.contains(r.topLeft), isTrue, reason: '$r in $pill');
+        expect(pill.contains(r.bottomRight), isTrue, reason: '$r in $pill');
+      }
+      expect((attach.center.dy - field.center.dy).abs(), lessThan(1));
+      expect((mic.center.dy - field.center.dy).abs(), lessThan(2));
+      expect(attach.right, lessThanOrEqualTo(field.left + 1));
+      expect(mic.left, greaterThanOrEqualTo(field.right - 1));
+
+      await tester.enterText(find.byType(TextField), 'one\ntwo\nthree\nfour');
+      await tester.pumpAndSettle();
+      final grown = tester.getRect(find.byKey(const Key('chat-composer')));
+      final send = tester.getRect(find.byTooltip('Send'));
+      final attach2 = tester.getRect(
+        find.byTooltip('Send a photo or document'),
+      );
+      expect(grown.height, greaterThan(pill.height));
+      expect(grown.contains(send.bottomRight), isTrue);
+      expect(grown.contains(attach2.bottomRight), isTrue);
+      expect(
+        (grown.bottom - send.bottom),
+        lessThan(10),
+        reason: 'the send button stays at the bottom of the input',
+      );
+      await tester.runAsync(() => chat.dispose());
+    },
+  );
 }
