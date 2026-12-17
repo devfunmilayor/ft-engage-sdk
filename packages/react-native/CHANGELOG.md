@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.1
+
+- Version bump with the Flutter SDK, which now starts session replay without route names and fixes the chat voice note timer.
+
 ## 0.31.0
 
 - Version bump with the web SDK, which now sends Word, Excel, PowerPoint, CSV and text files in chat. `sendMedia('file', ...)` accepts them.

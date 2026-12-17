@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.1
+
+- Version bump with the Flutter SDK, which now starts session replay without route names and fixes the chat voice note timer.
+
 ## 0.31.0
 
 - Moves to 0.31.0 with `ft_engage_core`. No other change.
