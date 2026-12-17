@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.1
+
+- Version bump with the Dart SDK, which fixes the chat's live socket.
+
 ## 0.32.0
 
 - `EngageChatScreen(onCall: ...)` and `EngageChatScreen.open(context, chat, onCall: ...)` put a Call button in the chat header.

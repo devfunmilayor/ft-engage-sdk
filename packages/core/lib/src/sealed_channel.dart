@@ -114,6 +114,15 @@ class _SealedSink implements WebSocketSink {
 
   @override
   void add(dynamic data) {
+    if (_c._ready.isCompleted) return _send(data);
+    // Not ready yet: the key is still being fetched or the server has not said ready. A frame sent now would go out
+    // as plain text ahead of the hello, so it waits (in order) until the channel is ready, or is dropped if it fails.
+    unawaited(
+      _c._ready.future.then((_) => _send(data), onError: (Object _) {}),
+    );
+  }
+
+  void _send(dynamic data) {
     final s = _c._stream;
     _c._inner.sink.add(s == null ? data : s.seal(data as String));
   }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.1
+
+- Version bump with the Dart SDK, which fixes the chat's live socket.
+
 ## 0.32.0
 
 - Version bump with the Flutter SDK, which now lets customers call support from the app (recorded).
