@@ -13,12 +13,15 @@ bool _holdsPersonalData(String text) {
   return redactText(plain, max: 100000) != plain;
 }
 
-bool _alwaysHidden(RenderObject object) =>
-    object is RenderEditable ||
+bool _alwaysHidden(RenderObject object, {bool shown = false}) =>
+    (object is RenderEditable && !(shown && _safeToShow(object))) ||
     object is PlatformViewRenderBox ||
     object is RenderAndroidView ||
     object is RenderUiKitView ||
     object is TextureBox;
+
+bool _safeToShow(RenderEditable field) =>
+    !field.obscureText && !_holdsPersonalData(field.text?.toPlainText() ?? '');
 
 /// The areas to paint over before a frame leaves the device, in the
 /// coordinates of [root]. Default-deny: text inputs, secure fields, anything
@@ -27,7 +30,7 @@ bool _alwaysHidden(RenderObject object) =>
 /// covered at the default level.
 List<Rect> maskRects(RenderObject root, PrivacyLevel level) {
   final rects = <Rect>[];
-  void visit(RenderObject object) {
+  void visit(RenderObject object, [bool shown = false]) {
     if (object is RenderOffstage && object.offstage) return;
     if (object is RenderBox && object.hasSize && object.attached) {
       final rect = MatrixUtils.transformRect(
@@ -38,8 +41,12 @@ List<Rect> maskRects(RenderObject root, PrivacyLevel level) {
         rects.add(rect);
         return;
       }
-      if (_alwaysHidden(object)) {
+      if (_alwaysHidden(object, shown: shown)) {
         rects.add(rect);
+        return;
+      }
+      if (object is RenderEngageMarker && object.kind == MarkerKind.visible) {
+        object.visitChildren((child) => visit(child, true));
         return;
       }
       if (object is RenderParagraph) {
@@ -51,7 +58,7 @@ List<Rect> maskRects(RenderObject root, PrivacyLevel level) {
         rects.add(rect);
       }
     }
-    object.visitChildren(visit);
+    object.visitChildren((child) => visit(child, shown));
   }
 
   visit(root);
