@@ -137,66 +137,95 @@ class SupportCallAttempt {
 }
 
 const _myChat =
-    'subscription { myChat { id status messages { id author body at } } }';
+    'subscription { myChat { id status messages { id author body at } call { id status startedBy } } }';
 
 /// Opens the live socket for this device's chat only while someone listens, and closes it when they stop.
-/// The server pushes each change; nothing polls.
+/// The server pushes each change; nothing polls. If the socket drops, it is opened again, a little later each time,
+/// so a call from the team still reaches the device after a network change or an idle timeout.
 Stream<SupportChat?> liveSupportChat({
   required Uri url,
   required String publicKey,
   required String installId,
   WebSocketChannel Function(Uri url)? connect,
+  Duration retryBase = const Duration(seconds: 1),
 }) {
   WebSocketChannel? channel;
+  Timer? retry;
+  var listening = false;
+  var failures = 0;
   late final StreamController<SupportChat?> out;
-  out = StreamController<SupportChat?>(
-    onListen: () async {
-      try {
-        final ch = channel =
-            (connect ??
-            (u) => SealedChannel(
-              WebSocketChannel.connect(u, protocols: ['graphql-transport-ws']),
-              () => liveKey(u),
-            ))(url);
-        await ch.ready;
-        ch.stream.listen(
-          (raw) {
-            final m = jsonDecode(raw as String) as Map<String, dynamic>;
-            switch (m['type']) {
-              case 'connection_ack':
-                ch.sink.add(
-                  jsonEncode({
-                    'id': '1',
-                    'type': 'subscribe',
-                    'payload': {'query': _myChat},
-                  }),
-                );
-              case 'ping':
-                ch.sink.add(jsonEncode({'type': 'pong'}));
-              case 'next':
-                final data = (m['payload'] as Map)['data'];
-                if (data is Map) out.add(SupportChat.fromLive(data['myChat']));
-            }
+  late final Future<void> Function() reopen;
+
+  void lost(WebSocketChannel ch) {
+    if (!identical(channel, ch) || !listening || out.isClosed) return;
+    channel = null;
+    failures += 1;
+    final steps = failures > 5 ? 5 : failures - 1;
+    retry = Timer(retryBase * (1 << steps), () => reopen());
+  }
+
+  Future<void> open() async {
+    if (!listening) return;
+    final ch =
+        (connect ??
+        (u) => SealedChannel(
+          WebSocketChannel.connect(u, protocols: ['graphql-transport-ws']),
+          () => liveKey(u),
+        ))(url);
+    channel = ch;
+    try {
+      await ch.ready;
+      ch.stream.listen(
+        (raw) {
+          final m = jsonDecode(raw as String) as Map<String, dynamic>;
+          switch (m['type']) {
+            case 'connection_ack':
+              ch.sink.add(
+                jsonEncode({
+                  'id': '1',
+                  'type': 'subscribe',
+                  'payload': {'query': _myChat},
+                }),
+              );
+            case 'ping':
+              ch.sink.add(jsonEncode({'type': 'pong'}));
+            case 'next':
+              failures = 0;
+              final data = (m['payload'] as Map)['data'];
+              if (data is Map && !out.isClosed) {
+                out.add(SupportChat.fromLive(data['myChat']));
+              }
+          }
+        },
+        onDone: () => lost(ch),
+        onError: (Object _) => lost(ch),
+      );
+      ch.sink.add(
+        jsonEncode({
+          'type': 'connection_init',
+          'payload': {
+            'authorization': 'Bearer $publicKey',
+            'installId': installId,
           },
-          onDone: () => out.isClosed ? null : out.close(),
-          onError: (_) => out.isClosed ? null : out.close(),
-        );
-        ch.sink.add(
-          jsonEncode({
-            'type': 'connection_init',
-            'payload': {
-              'authorization': 'Bearer $publicKey',
-              'installId': installId,
-            },
-          }),
-        );
-      } catch (_) {
-        if (!out.isClosed) await out.close();
-      }
+        }),
+      );
+    } catch (_) {
+      lost(ch);
+    }
+  }
+
+  reopen = open;
+  out = StreamController<SupportChat?>(
+    onListen: () {
+      listening = true;
+      unawaited(open());
     },
     onCancel: () async {
-      await channel?.sink.close();
+      listening = false;
+      retry?.cancel();
+      final ch = channel;
       channel = null;
+      await ch?.sink.close();
     },
   );
   return out.stream;

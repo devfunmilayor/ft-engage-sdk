@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.4
+
+- A call from the team now reaches the app. The live chat subscription did not ask for the ringing call, so Flutter apps never saw it, and it did not reconnect after the socket dropped. It now asks for the call and reconnects with a growing wait.
+
 ## 0.34.3
 
 - Kept in step with `ft_engage_flutter` 0.34.3.

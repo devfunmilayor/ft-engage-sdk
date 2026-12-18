@@ -200,21 +200,27 @@ void main() {
     );
   });
 
-  test('register carries the device model, and leaves it out when unknown', () async {
-    final transport = ScriptedTransport();
-    final client = await makeClient(transport: transport);
-    await client.register(
-      const RegisterInfo(platform: 'ios', deviceModel: 'iPhone 15'),
-    );
-    await client.flush(force: true);
-    expect(transport.to('/v1/register').last.json['deviceModel'], 'iPhone 15');
-    await client.register(const RegisterInfo(platform: 'ios'));
-    await client.flush(force: true);
-    expect(
-      transport.to('/v1/register').last.json.containsKey('deviceModel'),
-      isFalse,
-    );
-  });
+  test(
+    'register carries the device model, and leaves it out when unknown',
+    () async {
+      final transport = ScriptedTransport();
+      final client = await makeClient(transport: transport);
+      await client.register(
+        const RegisterInfo(platform: 'ios', deviceModel: 'iPhone 15'),
+      );
+      await client.flush(force: true);
+      expect(
+        transport.to('/v1/register').last.json['deviceModel'],
+        'iPhone 15',
+      );
+      await client.register(const RegisterInfo(platform: 'ios'));
+      await client.flush(force: true);
+      expect(
+        transport.to('/v1/register').last.json.containsKey('deviceModel'),
+        isFalse,
+      );
+    },
+  );
 
   test(
     'with consent required nothing is collected or sent until granted',
