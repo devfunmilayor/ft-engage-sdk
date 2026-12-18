@@ -116,19 +116,28 @@ enum CallRefusal {
   /// There is no chat yet. Send a message first.
   noChat,
 
+  /// The team and the customer are already on a call in this chat.
+  busy,
+
   /// The network or the server did not answer.
   unavailable,
 }
 
 /// The result of asking to call the team: a call to connect, or the reason there is none.
 class SupportCallAttempt {
-  const SupportCallAttempt.started(String this.callId, this.iceServers)
-    : refusal = null;
+  const SupportCallAttempt.started(
+    String this.callId,
+    this.iceServers, {
+    this.merged = false,
+  }) : refusal = null;
 
   const SupportCallAttempt.refused(CallRefusal this.refusal)
     : callId = null,
-      iceServers = const [];
+      iceServers = const [],
+      merged = false;
 
+  /// True when the team was already ringing this chat: pressing call picked their call up, so answer it.
+  final bool merged;
   final String? callId;
   final List<Map<String, dynamic>> iceServers;
   final CallRefusal? refusal;

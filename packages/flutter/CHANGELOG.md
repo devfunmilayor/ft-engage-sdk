@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.35.0
+
+- The chat is redesigned. It opens as a popup card that rises in with a soft spring and a dimmed backdrop, on a tablet or the web as a floating card. Text is set in FT.Engage's Outfit font, bundled with the package, in calmer sizes. Pass `fontFamily` to `EngageChatScreen` to use your own font.
+- The message box is a rounded field that glows when focused, with a round attach button and a smaller send button. New messages settle in with a short animation.
+- Documents in the chat are cards you can tap to open (PDF, Word, Excel, PowerPoint and text), with a clear message if one cannot be opened.
+- Voice notes have a speed pill that steps through 1x, 1.25x, 1.5x and 2x.
+- Previous chats is now a full screen that rises in and lists every finished chat, not a bottom sheet of the first twenty.
+- When a message uses foul language the customer sees a warning, and a strict warning once it keeps happening.
+- Pressing call while the team is already calling picks that call up.
+
 ## 0.34.4
 
 - Kept in step with `ft_engage_core` 0.34.4.

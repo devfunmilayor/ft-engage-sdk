@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
 import 'chat_bits.dart';
+import 'chat_document.dart';
+import 'chat_style.dart';
 import 'chat_media.dart';
 import 'chat_text.dart';
 
@@ -94,6 +96,7 @@ class _ChatBubbleState extends State<ChatBubble>
     final quoted = s.byId(m.replyTo);
     final ended = s.conversation?.ended ?? false;
     final meta = mine ? c.onMine.withValues(alpha: 0.72) : c.faint;
+    final fresh = m.pending || DateTime.now().difference(m.at).inSeconds < 8;
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -102,7 +105,7 @@ class _ChatBubbleState extends State<ChatBubble>
           Text(
             authorOf(m),
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 11.5,
               fontWeight: FontWeight.w700,
               color: c.link,
             ),
@@ -136,26 +139,21 @@ class _ChatBubbleState extends State<ChatBubble>
         if (!m.deleted && m.kind == 'voice' && m.attachment != null)
           VoicePlayer(message: m, chat: widget.chat, colors: c),
         if (!m.deleted && m.kind == 'file' && m.attachment != null)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(switch (chatDocumentKind(m.attachment!.name ?? '')) {
-                ChatDocumentKind.pdf => Icons.picture_as_pdf_rounded,
-                ChatDocumentKind.word => Icons.description_rounded,
-                ChatDocumentKind.sheet => Icons.table_chart_rounded,
-                ChatDocumentKind.slides => Icons.slideshow_rounded,
-                ChatDocumentKind.text => Icons.article_rounded,
-              }, color: const Color(0xFFE5484D)),
-              const SizedBox(width: 6),
-              Flexible(child: Text(m.attachment!.name ?? 'Document')),
-            ],
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: ChatDocumentTile(
+              attachment: m.attachment!,
+              chat: widget.chat,
+              colors: c,
+              mine: mine,
+            ),
           ),
         if (!m.deleted && m.body.isNotEmpty)
           Text(
             m.body,
             style: TextStyle(
-              fontSize: 15.5,
-              height: 1.35,
+              fontSize: 14,
+              height: 1.4,
               color: mine ? c.onMine : c.ink,
             ),
           ),
@@ -166,7 +164,7 @@ class _ChatBubbleState extends State<ChatBubble>
             children: [
               if (m.masked) Icon(Icons.shield_outlined, size: 12, color: meta),
               const SizedBox(width: 3),
-              Text(clockOf(m.at), style: TextStyle(fontSize: 11, color: meta)),
+              Text(clockOf(m.at), style: TextStyle(fontSize: 10, color: meta)),
               if (mine) ...[
                 const SizedBox(width: 3),
                 Ticks(message: m, chat: s.conversation, colors: c),
@@ -188,7 +186,7 @@ class _ChatBubbleState extends State<ChatBubble>
       constraints: BoxConstraints(
         maxWidth: MediaQuery.sizeOf(context).width * 0.8,
       ),
-      padding: const EdgeInsets.fromLTRB(14, 9, 12, 7),
+      padding: const EdgeInsets.fromLTRB(13, 8, 11, 6),
       decoration: BoxDecoration(
         color: widget.highlight
             ? const Color(0x66FDE68A)
@@ -264,7 +262,9 @@ class _ChatBubbleState extends State<ChatBubble>
                       )
                     : const SizedBox(width: 24),
               ),
-            Flexible(child: bubble),
+            Flexible(
+              child: fresh ? PopIn(fromRight: mine, child: bubble) : bubble,
+            ),
           ],
         ),
       ),

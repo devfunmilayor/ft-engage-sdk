@@ -1,6 +1,6 @@
 name: ft_engage_flutter
 description: Flutter plugin for the FT.Engage SDK with lifecycle events, device registration, push state and encrypted on-device storage.
-version: 0.34.4
+version: 0.35.0
 repository: https://github.com/devfunmilayor/ft-engage-sdk/tree/main/packages/flutter
 resolution: workspace
 environment:
@@ -11,18 +11,30 @@ dependencies:
     sdk: flutter
   connectivity_plus: ^7.0.0
   flutter_secure_storage: ^11.2.0
-  ft_engage_core: ^0.34.4
+  ft_engage_core: ^0.35.0
   hive_ce: ^2.24.0
   hive_ce_flutter: ^2.6.0
   record: ^7.2.0
   just_audio: ^0.10.6
   image_picker: ^1.2.4
   file_picker: ^13.6.3
+  url_launcher: ^6.3.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
 flutter:
+  fonts:
+    - family: Outfit
+      fonts:
+        - asset: fonts/Outfit-Regular.ttf
+          weight: 400
+        - asset: fonts/Outfit-Medium.ttf
+          weight: 500
+        - asset: fonts/Outfit-SemiBold.ttf
+          weight: 600
+        - asset: fonts/Outfit-Bold.ttf
+          weight: 700
   plugin:
     platforms:
       android:

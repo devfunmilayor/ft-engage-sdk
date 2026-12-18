@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.35.0
+
+- Calling while the team is calling you connects the two calls into one, and a busy call says so.
+
 ## 0.34.4
 
 - Kept in step with `ft_engage_core` 0.34.4.

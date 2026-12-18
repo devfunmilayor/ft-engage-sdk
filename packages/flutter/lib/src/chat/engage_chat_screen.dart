@@ -8,7 +8,10 @@ import 'chat_bits.dart';
 import 'chat_bubble.dart';
 import 'chat_capture.dart';
 import 'chat_composer.dart';
+import 'chat_conduct.dart';
+import 'chat_popup.dart';
 import 'chat_rating.dart';
+import 'chat_style.dart';
 import 'chat_text.dart';
 import 'previous_chats.dart';
 
@@ -20,9 +23,13 @@ class EngageChatScreen extends StatefulWidget {
     required this.chat,
     this.emojiBase,
     this.onCall,
+    this.fontFamily,
   });
 
   final FtEngageChat chat;
+
+  /// The typeface of the chat. FT.Engage's Outfit, bundled with the package, unless you give your own.
+  final String? fontFamily;
 
   /// Where the animated rating emoji come from; your own copy of Noto Animated Emoji, for example.
   final String? emojiBase;
@@ -35,20 +42,43 @@ class EngageChatScreen extends StatefulWidget {
     BuildContext context,
     FtEngageChat chat, {
     Future<void> Function(BuildContext context)? onCall,
+    String? fontFamily,
   }) => Navigator.of(context).push(
     PageRouteBuilder<void>(
-      transitionDuration: const Duration(milliseconds: 380),
-      pageBuilder: (_, _, _) => EngageChatScreen(chat: chat, onCall: onCall),
+      opaque: false,
+      barrierColor: const Color(0x66000000),
+      transitionDuration: const Duration(milliseconds: 460),
+      reverseTransitionDuration: const Duration(milliseconds: 260),
+      pageBuilder: (_, _, _) => ChatPopup(
+        child: EngageChatScreen(
+          chat: chat,
+          onCall: onCall,
+          fontFamily: fontFamily,
+        ),
+      ),
       transitionsBuilder: (_, a, _, child) {
-        final curve = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
+        final rise = CurvedAnimation(
+          parent: a,
+          curve: const Cubic(0.18, 1.0, 0.3, 1.04),
+          reverseCurve: Curves.easeInCubic,
+        );
+        final fade = CurvedAnimation(
+          parent: a,
+          curve: const Interval(0, 0.6, curve: Curves.easeOut),
+          reverseCurve: Curves.easeIn,
+        );
         return FadeTransition(
-          opacity: curve,
+          opacity: fade,
           child: SlideTransition(
             position: Tween(
-              begin: const Offset(0, 0.08),
+              begin: const Offset(0, 0.1),
               end: Offset.zero,
-            ).animate(curve),
-            child: child,
+            ).animate(rise),
+            child: ScaleTransition(
+              scale: Tween(begin: 0.94, end: 1.0).animate(rise),
+              alignment: Alignment.bottomCenter,
+              child: child,
+            ),
           ),
         );
       },
@@ -269,7 +299,11 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final page = _scaffold(context);
+    final page = withChatFont(
+      context,
+      _scaffold(context),
+      family: widget.fontFamily,
+    );
     if (context.findAncestorWidgetOfExactType<EngageScreenShare>() != null) {
       return page;
     }
@@ -329,8 +363,8 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   AnimatedSwitcher(
@@ -355,7 +389,7 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 11.5,
                               color: c.onHeader.withValues(alpha: 0.8),
                             ),
                           ),
@@ -386,7 +420,12 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
             key: const Key('chat-menu'),
             onSelected: (v) => switch (v) {
               'end' => widget.chat.end(),
-              'previous' => showPreviousChats(context, widget.chat, _colors),
+              'previous' => showPreviousChats(
+                context,
+                widget.chat,
+                _colors,
+                fontFamily: widget.fontFamily,
+              ),
               _ => widget.chat.setNotifications(!_snap.notify),
             },
             itemBuilder: (_) => [
@@ -425,7 +464,7 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
                           : "You're offline. Messages will send when you're back.",
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 11.5,
                         color: _backOnline
                             ? const Color(0xFF0D5B35)
                             : const Color(0xFF6B4E00),
@@ -443,8 +482,8 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
                         _snap.theme.greeting,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
                           color: c.ink,
                         ),
                       ),
@@ -498,13 +537,25 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
                 ),
               ),
             )
-          else
+          else ...[
+            AnimatedSize(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.bottomCenter,
+              child: _snap.conduct == null
+                  ? const SizedBox(width: double.infinity)
+                  : ConductNotice(
+                      conduct: _snap.conduct!,
+                      onClose: widget.chat.dismissConduct,
+                    ),
+            ),
             ChatComposer(
               chat: widget.chat,
               colors: c,
               replyTo: _reply,
               onReplyDone: () => setState(() => _reply = null),
             ),
+          ],
         ],
       ),
     );

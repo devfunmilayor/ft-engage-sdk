@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.35.0
+
+- `placeSupportCall` joins a call the team is already ringing (`SupportCallAttempt.merged`) and reports `CallRefusal.busy` when a call is under way.
+- `ChatSnapshot.conduct` carries the warning for foul language, and `dismissConduct` clears it.
+
 ## 0.34.4
 
 - A call from the team now reaches the app. The live chat subscription did not ask for the ringing call, so Flutter apps never saw it, and it did not reconnect after the socket dropped. It now asks for the call and reconnects with a growing wait.

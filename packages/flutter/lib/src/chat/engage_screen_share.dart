@@ -161,7 +161,7 @@ class _EngageScreenShareState extends State<EngageScreenShare> {
             right: 12,
             bottom: _snap.screen == 'asked'
                 ? MediaQueryData.fromView(View.of(context)).padding.bottom + 12
-                : -320,
+                : -900,
             child: _Consent(
               who: _snap.screenAskedBy ?? team,
               accent: accent,
