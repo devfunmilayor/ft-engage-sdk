@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.3
+
+- Kept in step with `ft_engage_flutter` 0.34.3.
+
 ## 0.34.2
 
 - A call with support shows when the team raises a hand, and the customer can raise one too. `SupportCall.raiseHand` and `SupportCall.teamHand` in Dart, with the same on Android, iOS and the web call class.
