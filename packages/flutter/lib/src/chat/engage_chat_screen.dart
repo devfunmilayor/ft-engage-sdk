@@ -1,3 +1,4 @@
+import 'engage_screen_share.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -268,6 +269,14 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final page = _scaffold(context);
+    if (context.findAncestorWidgetOfExactType<EngageScreenShare>() != null) {
+      return page;
+    }
+    return EngageScreenShare(chat: widget.chat, child: page);
+  }
+
+  Widget _scaffold(BuildContext context) {
     final c = _colors;
     final conv = _snap.conversation;
     final items = _items(c).reversed.toList();

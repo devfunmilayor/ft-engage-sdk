@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.3
+
+- The chat screen now asks the customer when the team wants to see their screen, even when the app has not wrapped itself in `EngageScreenShare`. Before this the request never showed and the customer could not share. Wrapping the app once with `EngageScreenShare` still lets the share carry on after they leave the chat.
+
 ## 0.34.2
 
 - Kept in step with `ft_engage_calls` 0.34.2.

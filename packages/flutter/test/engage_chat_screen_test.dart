@@ -329,6 +329,44 @@ void main() {
   );
 
   testWidgets(
+    'an app that never wrapped itself still gets the screen share ask inside the chat',
+    (tester) async {
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final server = _Server();
+      late FtEngageChat chat;
+      await tester.runAsync(() async {
+        chat = await FtEngageChat.start(
+          chatKey: 'ck_test_x',
+          endpoint: 'https://api.test',
+          http: server,
+        );
+        chat.send('The pay button does nothing');
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      });
+      await tester.pumpWidget(MaterialApp(home: EngageChatScreen(chat: chat)));
+      chat.debugLiveEvent({'type': 'screen', 'action': 'ask', 'data': 'Ada'});
+      await tester.pumpAndSettle();
+      expect(find.text("Ada wants to see this app's screen"), findsOneWidget);
+      await tester.tap(find.text('Share'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pumpAndSettle();
+      expect(server.screen.first, 'accept');
+      expect(chat.snapshot.screen, 'on');
+      await tester.tap(find.text('Stop'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+      expect(server.screen.last, 'stop');
+      await tester.runAsync(() async => chat.dispose());
+    },
+  );
+
+  testWidgets(
     'the Call button shows only when the app turns it on, and opens the call screen it gave',
     (tester) async {
       final server = _Server()
