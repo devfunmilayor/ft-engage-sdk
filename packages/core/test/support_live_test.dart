@@ -66,6 +66,11 @@ void main() {
         'installId': 'inst_1',
       });
       expect(ch.fromClient[1]['payload']['query'], contains('myChat'));
+      expect(
+        ch.fromClient[1]['payload']['query'],
+        contains('call { id status startedBy }'),
+        reason: 'a ringing call from the team has to be asked for to be seen',
+      );
       ch.toClient.add(
         jsonEncode({
           'id': '1',
@@ -103,6 +108,52 @@ void main() {
       expect(pushes.last!.messages.single.body, 'Hi, I am Tolu.');
       await sub.cancel();
       expect(ch.closed, isTrue);
+    },
+  );
+
+  test(
+    'a dropped socket is opened again, and a ringing call then arrives',
+    () async {
+      final first = _Channel();
+      final second = _Channel();
+      final opened = [first, second];
+      final pushes = <SupportChat?>[];
+      final sub = liveSupportChat(
+        url: Uri.parse('wss://live.test/v1/graphql/ws'),
+        publicKey: 'pk_test_x',
+        installId: 'inst_1',
+        connect: (_) => opened.removeAt(0),
+        retryBase: const Duration(milliseconds: 10),
+      ).listen(pushes.add);
+      await pumpEventQueue();
+      await first.toClient.close();
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(opened, isEmpty, reason: 'it connected again');
+      expect(second.fromClient.first['type'], 'connection_init');
+      second.toClient.add(
+        jsonEncode({
+          'id': '1',
+          'type': 'next',
+          'payload': {
+            'data': {
+              'myChat': {
+                'id': 'c1',
+                'status': 'assigned',
+                'messages': [],
+                'call': {'id': 'k9', 'status': 'ringing', 'startedBy': 'agent'},
+              },
+            },
+          },
+        }),
+      );
+      await pumpEventQueue();
+      expect(pushes.last!.call, (
+        id: 'k9',
+        status: 'ringing',
+        startedBy: 'agent',
+      ));
+      await sub.cancel();
+      expect(second.closed, isTrue);
     },
   );
 }
