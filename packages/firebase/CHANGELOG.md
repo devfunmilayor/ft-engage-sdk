@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.0
+
+- Kept in step with `ft_engage_core` 0.34.0.
+
 ## 0.33.0
 
 - Version bump with the Dart and web SDKs: events can carry revenue.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.0
+
+- `RegisterInfo.deviceModel`: the phone's model is sent at registration so the console can show which device a person uses. Optional.
+
 ## 0.33.0
 
 - `Revenue` and `track(..., revenue: Revenue(250000, 'NGN'))`: an event can say how much money it earned, in the smallest unit of the currency. Kept apart from props so FT.Engage can total it for lifetime value. Optional, and only sent when the app passes it.

@@ -33,6 +33,7 @@ class RegisterInfo {
     this.appId,
     this.timezone,
     this.locale,
+    this.deviceModel,
     this.pushStatus = 'unknown',
     this.pushToken,
     this.pushButtons = false,
@@ -43,6 +44,7 @@ class RegisterInfo {
   final String? appId;
   final String? timezone;
   final String? locale;
+  final String? deviceModel;
   final String pushStatus;
   final String? pushToken;
 
@@ -473,6 +475,7 @@ class EngageClient {
       'appId': ?(config.appId ?? info.appId),
       'timezone': ?info.timezone,
       'locale': ?info.locale,
+      'deviceModel': ?info.deviceModel,
       'pushStatus': info.pushStatus,
       'pushToken': ?(granted ? info.pushToken : null),
       'pushButtons': ?(info.pushButtons ? true : null),

@@ -40,6 +40,11 @@
       "type": "string",
       "maxLength": 16
     },
+    "deviceModel": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "The phone or browser, for people reading the console: a marketing name such as iPhone 15 or Pixel 8 when known, else the model code."
+    },
     "pushStatus": {
       "enum": [
         "granted",

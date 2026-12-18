@@ -24,6 +24,7 @@ export interface RegisterPayload {
   sdkVersion?: string;
   timezone?: string;
   locale?: string;
+  deviceModel?: string;
   pushStatus?: 'granted' | 'denied' | 'unknown';
   pushToken?: string;
 }
