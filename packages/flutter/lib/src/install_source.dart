@@ -21,6 +21,21 @@ Future<String?> readAppId() async {
   }
 }
 
+/// The phone's model, such as `iPhone 15` or `Google Pixel 8`, or null when
+/// the native side is not available. Sent at registration so the console can
+/// show which device a person uses.
+Future<String?> readDeviceModel() async {
+  try {
+    final raw = await _channel.invokeMethod<String>('deviceModel');
+    final text = raw?.trim();
+    return text == null || text.isEmpty
+        ? null
+        : (text.length > 64 ? text.substring(0, 64) : text);
+  } on Object {
+    return null;
+  }
+}
+
 /// Reads where the app was installed from: the Google Play install referrer
 /// on Android, the Apple Search Ads token on iOS 14.3 and later. Empty when
 /// the platform has neither or the native side is not available.

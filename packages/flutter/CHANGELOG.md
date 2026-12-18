@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.0
+
+- Reads the phone model natively (`iPhone 15`, `Google Pixel 8`, or the model code) and sends it when the install registers. The console shows it on installs and people.
+
 ## 0.33.0
 
 - `engage.track(..., revenue: Revenue(250000, 'NGN'))` for events that earned money.
