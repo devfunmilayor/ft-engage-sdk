@@ -29,7 +29,7 @@ import { SupportCall } from './support_call.ts';
 import { DeepLinkHub, deepLinkFromBody } from './deep_link.ts';
 import type { EngageDeepLink } from './deep_link.ts';
 
-export const SDK_VERSION = '0.34.0';
+export const SDK_VERSION = '0.34.1';
 
 type Value = string | number | boolean | null;
 type Props = Record<string, Value>;

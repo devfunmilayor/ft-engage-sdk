@@ -76,6 +76,68 @@ void main() {
   );
 
   testWidgets(
+    'EngageVisible shows a country field, but never a password or personal data',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RepaintBoundary(
+            key: _boundary,
+            child: Scaffold(
+              body: Column(
+                children: [
+                  EngageVisible(
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          key: const Key('country'),
+                          height: 60,
+                          child: TextField(
+                            controller: TextEditingController(text: 'Nigeria'),
+                          ),
+                        ),
+                        SizedBox(
+                          key: const Key('secret'),
+                          height: 60,
+                          child: TextField(
+                            obscureText: true,
+                            controller: TextEditingController(text: 'hunter2'),
+                          ),
+                        ),
+                        SizedBox(
+                          key: const Key('mail'),
+                          height: 60,
+                          child: TextField(
+                            controller: TextEditingController(
+                              text: 'ada@example.com',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    key: const Key('other'),
+                    height: 60,
+                    child: TextField(
+                      controller: TextEditingController(text: 'Lagos'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      final root = _boundary.currentContext!.findRenderObject()!;
+      final masks = maskRects(root, PrivacyLevel.inputs);
+      expect(_covers(masks, _rectOf(tester, 'country')), isFalse);
+      expect(_covers(masks, _rectOf(tester, 'secret')), isTrue);
+      expect(_covers(masks, _rectOf(tester, 'mail')), isTrue);
+      expect(_covers(masks, _rectOf(tester, 'other')), isTrue);
+    },
+  );
+
+  testWidgets(
     'the picture that leaves the device is painted over where it must be',
     (tester) async {
       await tester.pumpWidget(signIn());

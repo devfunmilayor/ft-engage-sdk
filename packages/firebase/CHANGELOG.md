@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.1
+
+- Kept in step with `ft_engage_flutter` 0.34.1.
+
 ## 0.34.0
 
 - Kept in step with `ft_engage_core` 0.34.0.

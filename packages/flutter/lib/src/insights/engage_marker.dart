@@ -1,7 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-enum MarkerKind { target, sensitive }
+enum MarkerKind { target, sensitive, visible }
 
 class EngageTarget extends SingleChildRenderObjectWidget {
   const EngageTarget({
@@ -35,6 +35,19 @@ class EngageSensitive extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) =>
       RenderEngageMarker(MarkerKind.sensitive, null, false);
+}
+
+/// Shows what is inside in recordings and screen pictures, for fields that
+/// hold nothing personal, such as a country or language picker. Text inputs
+/// are covered by default; inside this they are shown. Password and other
+/// obscured fields, platform views, and any text that looks like personal data
+/// (an email, a phone or card number) stay covered.
+class EngageVisible extends SingleChildRenderObjectWidget {
+  const EngageVisible({super.key, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      RenderEngageMarker(MarkerKind.visible, null, false);
 }
 
 class RenderEngageMarker extends RenderProxyBox {

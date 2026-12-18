@@ -1,6 +1,6 @@
 import 'exceptions.dart';
 
-const sdkVersion = '0.34.0';
+const sdkVersion = '0.34.1';
 const maxBatchSize = 50;
 
 class EngageConfig {

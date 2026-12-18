@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.1
+
+- `EngageVisible`: wrap a field that holds nothing personal, such as a country or language picker, and it shows in recordings and screen pictures instead of being covered. Password and obscured fields, and text that looks like an email, phone or card number, stay covered.
+
 ## 0.34.0
 
 - Reads the phone model natively (`iPhone 15`, `Google Pixel 8`, or the model code) and sends it when the install registers. The console shows it on installs and people.
