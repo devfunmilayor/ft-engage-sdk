@@ -414,6 +414,34 @@ class ChatTheme {
 
 /// Everything a chat screen draws. [status]: loading, ready, paused (trial over, unpaid), off, or offline (the cached
 /// chat still shows and messages queue).
+/// A notice about how the customer writes: a warning for foul language, or the strict warning once it keeps happening.
+class ChatConduct {
+  const ChatConduct({
+    required this.level,
+    required this.strikes,
+    required this.text,
+  });
+
+  static ChatConduct? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final level = j['level'];
+    final text = j['text'];
+    if (level is! String || text is! String) return null;
+    return ChatConduct(
+      level: level == 'strict' ? 'strict' : 'warning',
+      strikes: _i(j['strikes']),
+      text: text,
+    );
+  }
+
+  /// `warning` or `strict`.
+  final String level;
+  final int strikes;
+  final String text;
+
+  bool get strict => level == 'strict';
+}
+
 class ChatSnapshot {
   const ChatSnapshot({
     this.status = 'loading',
@@ -430,6 +458,7 @@ class ChatSnapshot {
     this.screenAskedBy,
     this.point,
     this.notify = true,
+    this.conduct,
   });
 
   final String status;
@@ -455,6 +484,9 @@ class ChatSnapshot {
   /// The customer's chat notification switch: when off, replies do not push to this phone.
   final bool notify;
 
+  /// Set when the last message used foul language; show it to the customer, then clear it with `dismissConduct`.
+  final ChatConduct? conduct;
+
   ChatMessage? byId(String? id) {
     if (id == null) return null;
     for (final m in messages) {
@@ -478,6 +510,7 @@ class ChatSnapshot {
     String? Function()? screenAskedBy,
     ({double x, double y, DateTime at})? Function()? point,
     bool? notify,
+    ChatConduct? Function()? conduct,
   }) => ChatSnapshot(
     status: status ?? this.status,
     theme: theme ?? this.theme,
@@ -493,6 +526,7 @@ class ChatSnapshot {
     screenAskedBy: screenAskedBy == null ? this.screenAskedBy : screenAskedBy(),
     point: point == null ? this.point : point(),
     notify: notify ?? this.notify,
+    conduct: conduct == null ? this.conduct : conduct(),
   );
 }
 

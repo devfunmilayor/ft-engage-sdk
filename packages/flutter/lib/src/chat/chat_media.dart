@@ -6,6 +6,7 @@ import 'package:ft_engage_core/ft_engage_core.dart';
 import 'package:just_audio/just_audio.dart';
 
 import 'chat_bits.dart';
+import 'chat_speed.dart';
 import 'chat_text.dart';
 
 class ChatPicture extends StatefulWidget {
@@ -196,7 +197,7 @@ class _VoicePlayerState extends State<VoicePlayer> {
     final a = widget.message.attachment!;
     final bars = a.waveform.isNotEmpty ? a.waveform : List.filled(32, 20);
     return SizedBox(
-      width: 240,
+      width: 264,
       child: Row(
         children: [
           IconButton.filled(
@@ -232,25 +233,18 @@ class _VoicePlayerState extends State<VoicePlayer> {
               ),
             ),
           ),
-          TextButton(
-            onPressed: () {
-              setState(
-                () => _speed = _speed == 1
-                    ? 1.5
-                    : _speed == 1.5
-                    ? 2
-                    : 1,
-              );
-              _player.setSpeed(_speed);
+          SpeedPill(
+            speed: _speed,
+            color: c.muted,
+            onChanged: (v) {
+              setState(() => _speed = v);
+              _player.setSpeed(v);
             },
-            child: Text(
-              _speed == 1.5 ? '1.5×' : '${_speed.toInt()}×',
-              style: TextStyle(fontWeight: FontWeight.w700, color: c.muted),
-            ),
           ),
+          const SizedBox(width: 6),
           Text(
             durationOf(a.durationMs ?? 0),
-            style: TextStyle(fontSize: 11.5, color: c.muted),
+            style: TextStyle(fontSize: 11, color: c.muted),
           ),
         ],
       ),

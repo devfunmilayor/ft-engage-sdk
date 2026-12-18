@@ -688,13 +688,14 @@ class EngageClient {
         _headers,
         jsonEncode({'installId': _installId}),
       );
-      if (r.status != 201) {
+      if (r.status != 201 && r.status != 200) {
         return SupportCallAttempt.refused(_refusalOf(r));
       }
       final j = jsonDecode(r.body) as Map<String, dynamic>;
       return SupportCallAttempt.started(
         (j['call'] as Map<String, dynamic>)['id'] as String,
         (j['iceServers'] as List<dynamic>).cast<Map<String, dynamic>>(),
+        merged: j['merged'] == true,
       );
     } on TransportException {
       return const SupportCallAttempt.refused(CallRefusal.unavailable);
@@ -710,6 +711,7 @@ class EngageClient {
         'call_minutes_used_up' => CallRefusal.minutesUsedUp,
         'recording_unavailable' => CallRefusal.notRecordable,
         'no_conversation' => CallRefusal.noChat,
+        'already_on_a_call' => CallRefusal.busy,
         _ => CallRefusal.unavailable,
       };
     } on Object {

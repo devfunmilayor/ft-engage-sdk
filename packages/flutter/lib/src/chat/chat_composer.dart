@@ -271,15 +271,28 @@ class _ChatComposerState extends State<ChatComposer> {
                       ),
                     ),
             ),
-            Container(
+            AnimatedContainer(
               key: const Key('chat-composer'),
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
               decoration: BoxDecoration(
                 color: c.card,
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(26),
                 border: Border.all(
-                  color: _focus.hasFocus ? c.accent : c.line,
-                  width: _focus.hasFocus ? 1.4 : 1,
+                  color: _focus.hasFocus
+                      ? c.accent.withValues(alpha: 0.75)
+                      : c.line,
+                  width: 1.2,
                 ),
+                boxShadow: [
+                  BoxShadow(
+                    color: _focus.hasFocus
+                        ? c.accent.withValues(alpha: 0.16)
+                        : const Color(0x0A000000),
+                    blurRadius: _focus.hasFocus ? 16 : 6,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -305,9 +318,18 @@ class _ChatComposerState extends State<ChatComposer> {
                       child: PopupMenuButton<String>(
                         padding: EdgeInsets.zero,
                         tooltip: 'Send a photo or document',
-                        icon: Icon(
-                          Icons.add_circle_outline_rounded,
-                          color: c.muted,
+                        icon: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: c.accent.withValues(alpha: 0.12),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.add_rounded,
+                            size: 20,
+                            color: c.accent,
+                          ),
                         ),
                         onSelected: (v) => v == 'document'
                             ? _document()
@@ -399,16 +421,25 @@ class _ChatComposerState extends State<ChatComposer> {
                             maxLength: 4000,
                             textCapitalization: TextCapitalization.sentences,
                             onChanged: (_) => widget.chat.typing(),
-                            style: TextStyle(fontSize: 15.5, color: c.ink),
-                            decoration: const InputDecoration(
-                              hintText: 'Message',
+                            style: TextStyle(
+                              fontSize: 14,
+                              height: 1.35,
+                              color: c.ink,
+                            ),
+                            cursorColor: c.accent,
+                            decoration: InputDecoration(
+                              hintText: 'Write a message',
+                              hintStyle: TextStyle(
+                                fontSize: 14,
+                                color: c.faint,
+                              ),
                               counterText: '',
                               isDense: true,
-                              constraints: BoxConstraints(minHeight: 46),
+                              constraints: const BoxConstraints(minHeight: 46),
                               border: InputBorder.none,
                               enabledBorder: InputBorder.none,
                               focusedBorder: InputBorder.none,
-                              contentPadding: EdgeInsets.symmetric(
+                              contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 6,
                                 vertical: 11,
                               ),
@@ -433,7 +464,7 @@ class _ChatComposerState extends State<ChatComposer> {
                         key: ValueKey(hasText || _recording),
                         style: IconButton.styleFrom(
                           backgroundColor: c.accent,
-                          fixedSize: const Size(38, 38),
+                          fixedSize: const Size(36, 36),
                           padding: EdgeInsets.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),

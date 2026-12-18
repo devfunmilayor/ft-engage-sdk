@@ -468,6 +468,11 @@ class FtEngageChat {
     }
   }
 
+  /// Clears the foul language notice after the customer has seen it.
+  void dismissConduct() {
+    if (_snap.conduct != null) _set(_snap.copyWith(conduct: () => null));
+  }
+
   /// Stops sharing the screen; the team sees how long it lasted.
   Future<void> stopScreenShare() async {
     final c = _snap.conversation;
@@ -572,9 +577,11 @@ class FtEngageChat {
           (out['conversation'] as Map).cast<String, dynamic>(),
         );
         final fresh = _snap.conversation?.id != conv.id;
+        final conduct = ChatConduct.fromJson(out['conduct']);
         _set(
           _snap.copyWith(
             conversation: () => conv,
+            conduct: conduct == null ? null : () => conduct,
             messages: mergeChatMessages(fresh ? _pending : _snap.messages, [
               for (final m in out['messages'] as List)
                 ChatMessage.fromJson((m as Map).cast<String, dynamic>()),
