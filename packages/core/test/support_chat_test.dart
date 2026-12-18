@@ -159,8 +159,24 @@ void callTests() {
       );
       final ok = await client.placeSupportCall();
       expect([ok.ok, ok.callId, ok.refusal], [true, 'k1', null]);
+      expect(ok.merged, isFalse);
       expect(ok.iceServers.single['urls'], ['stun:stun.example.com']);
       expect((await client.startSupportCall())!.$1, 'k1');
+
+      t.respond = (_, _) => TransportResponse(
+        200,
+        jsonEncode({
+          'call': {'id': 'k1'},
+          'iceServers': <Object>[],
+          'merged': true,
+        }),
+      );
+      final joined = await client.placeSupportCall();
+      expect(
+        [joined.ok, joined.callId, joined.merged],
+        [true, 'k1', true],
+        reason: 'both sides calling at once is one call, and this side answers',
+      );
 
       Future<CallRefusal?> refusedWith(int status, String error) async {
         t.respond = (_, _) =>
@@ -178,6 +194,7 @@ void callTests() {
         CallRefusal.notRecordable,
       );
       expect(await refusedWith(404, 'no_conversation'), CallRefusal.noChat);
+      expect(await refusedWith(409, 'already_on_a_call'), CallRefusal.busy);
       expect(await refusedWith(500, 'boom'), CallRefusal.unavailable);
       t.respond = (_, _) => const TransportResponse(502, 'not json');
       expect(

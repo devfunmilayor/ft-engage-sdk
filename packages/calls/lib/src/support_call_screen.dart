@@ -152,6 +152,7 @@ class _SupportCallScreenState extends State<SupportCallScreen> {
       CallRefusal.notRecordable =>
         'Calls are recorded, and recording is not available at the moment. Send us a message instead.',
       CallRefusal.noChat => 'Send us a message first, then you can call.',
+      CallRefusal.busy => 'You are already on a call with support.',
       _ => 'We could not reach support. Check your connection and try again.',
     },
   };

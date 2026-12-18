@@ -26,6 +26,7 @@ class _Server implements ChatHttp {
   final sessions = <Map<String, dynamic>>[];
   Map<String, Object?>? conversation;
   final screen = <String>[];
+  Map<String, Object?>? conduct;
 
   @override
   Future<(int, String)> send(
@@ -85,6 +86,7 @@ class _Server implements ChatHttp {
           jsonEncode({
             'conversation': conversation,
             'messages': [m],
+            'conduct': ?conduct,
           }),
         );
       case '/v1/chat/messages':
@@ -362,6 +364,57 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(server.screen.last, 'stop');
+      await tester.runAsync(() async => chat.dispose());
+    },
+  );
+
+  testWidgets(
+    'foul language brings a warning notice, and the strict warning stays until it is closed',
+    (tester) async {
+      final server = _Server()
+        ..conduct = {
+          'level': 'warning',
+          'strikes': 1,
+          'text': 'Please do not use offensive words. Warning 1 of 2.',
+        };
+      final chat = await _start(tester, server);
+      await tester.pumpWidget(MaterialApp(home: EngageChatScreen(chat: chat)));
+      await tester.pump(const Duration(milliseconds: 100));
+      chat.send('this is rubbish');
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const Key('chat-conduct-warning')), findsOneWidget);
+      expect(find.textContaining('Warning 1 of 2'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.byKey(const Key('chat-conduct-warning')),
+        findsNothing,
+        reason: 'a first warning goes by itself',
+      );
+
+      server.conduct = {
+        'level': 'strict',
+        'strikes': 3,
+        'text': 'This is a strict warning and it is on your record.',
+      };
+      chat.send('again');
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const Key('chat-conduct-strict')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 30));
+      expect(
+        find.byKey(const Key('chat-conduct-strict')),
+        findsOneWidget,
+        reason: 'the strict warning stays until closed',
+      );
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const Key('chat-conduct-strict')), findsNothing);
       await tester.runAsync(() async => chat.dispose());
     },
   );

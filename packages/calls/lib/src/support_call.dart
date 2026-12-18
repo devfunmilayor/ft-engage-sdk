@@ -68,6 +68,13 @@ class SupportCall {
     final attempt = await client.placeSupportCall();
     final id = attempt.callId;
     if (id == null) return (call: null, refusal: attempt.refusal);
+    if (attempt.merged) {
+      final ice = await client.answerSupportCall(id);
+      if (ice == null) return (call: null, refusal: CallRefusal.unavailable);
+      final joined = SupportCall._(client, link, id);
+      await joined._start(ice, offerer: true);
+      return (call: joined, refusal: null);
+    }
     final c = SupportCall._(client, link, id);
     await c._start(attempt.iceServers, offerer: false);
     return (call: c, refusal: null);
