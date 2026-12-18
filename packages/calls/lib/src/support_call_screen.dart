@@ -42,6 +42,8 @@ class _SupportCallScreenState extends State<SupportCallScreen> {
   var _seconds = 0;
   var _muted = false;
   var _speaker = false;
+  var _handUp = false;
+  var _teamHand = false;
   var _asked = false;
 
   @override
@@ -87,6 +89,11 @@ class _SupportCallScreenState extends State<SupportCallScreen> {
     _call = call;
     _subs
       ..add(call.connected.listen(_onConnected))
+      ..add(
+        call.teamHand.listen((v) {
+          if (mounted) setState(() => _teamHand = v);
+        }),
+      )
       ..add(call.ended.listen((_) => _finish()));
   }
 
@@ -248,10 +255,31 @@ class _SupportCallScreenState extends State<SupportCallScreen> {
                     ],
                   ),
                 ),
+              if (_teamHand) ...[
+                const SizedBox(height: 14),
+                Container(
+                  key: const Key('call-team-hand'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0x33F5A524),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Text(
+                    '\u270B Support raised a hand',
+                    style: TextStyle(color: Colors.white, fontSize: 14),
+                  ),
+                ),
+              ],
               const Spacer(),
               if (live)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 12,
                   children: [
                     _round(
                       _muted ? Icons.mic_off_rounded : Icons.mic_rounded,
@@ -262,7 +290,15 @@ class _SupportCallScreenState extends State<SupportCallScreen> {
                       },
                       on: _muted,
                     ),
-                    const SizedBox(width: 18),
+                    _round(
+                      Icons.back_hand_rounded,
+                      _handUp ? 'Lower hand' : 'Raise hand',
+                      () {
+                        unawaited(_call?.raiseHand(!_handUp));
+                        setState(() => _handUp = !_handUp);
+                      },
+                      on: _handUp,
+                    ),
                     Tooltip(
                       message: 'End call',
                       child: Material(
@@ -284,7 +320,6 @@ class _SupportCallScreenState extends State<SupportCallScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 18),
                     _round(
                       Icons.volume_up_rounded,
                       _speaker ? 'Earpiece' : 'Speaker',

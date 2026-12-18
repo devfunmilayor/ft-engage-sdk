@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.2
+
+- Kept in step with `ft_engage_calls` 0.34.2.
+
 ## 0.34.1
 
 - Kept in step with `ft_engage_flutter` 0.34.1.

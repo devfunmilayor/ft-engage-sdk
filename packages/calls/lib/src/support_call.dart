@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
+import 'hand_signal.dart';
 import 'live_link.dart';
 
 const _send =
@@ -33,6 +34,14 @@ class SupportCall {
 
   /// True when the voice path to the team is up (someone picked up), false if it drops.
   Stream<bool> get connected => _connectedController.stream;
+
+  late final HandSignal _hand = HandSignal(_signal);
+
+  /// True when the team raises a hand on the call, false when they lower it.
+  Stream<bool> get teamHand => _hand.team;
+
+  /// Raises or lowers this side's hand so the team sees it.
+  Future<void> raiseHand(bool up) => _hand.raise(up);
 
   /// Every call with the team is recorded, and the team plays a spoken notice when it connects.
   bool get recorded => true;
@@ -147,6 +156,8 @@ class SupportCall {
         } else {
           await pc.addCandidate(c);
         }
+      case 'hand':
+        _hand.heard(s['data'] as String);
       case 'hangup':
         await hangUp(remote: true);
     }
@@ -182,5 +193,6 @@ class SupportCall {
     _endedController.add(null);
     await _endedController.close();
     await _connectedController.close();
+    await _hand.close();
   }
 }

@@ -17,6 +17,8 @@ export class SupportCall {
   private link: LiveLink;
   readonly callId: string;
   private onEnd: () => Promise<void>;
+  /** Called when the team raises (true) or lowers (false) a hand on the call. */
+  onTeamHand: (up: boolean) => void = () => undefined;
 
   constructor(link: LiveLink, callId: string, iceServers: IceServer[], onEnd: () => Promise<void>) {
     this.link = link;
@@ -65,6 +67,8 @@ export class SupportCall {
     } else if (s.kind === 'candidate') {
       if (this.pc.remoteDescription) await this.pc.addIceCandidate(m);
       else this.pending.push(m);
+    } else if (s.kind === 'hand') {
+      this.onTeamHand((m as { on?: boolean }).on === true);
     } else if (s.kind === 'hangup') {
       await this.hangUp(true);
     }
@@ -72,6 +76,11 @@ export class SupportCall {
 
   private async flush() {
     for (const c of this.pending.splice(0)) await this.pc.addIceCandidate(c);
+  }
+
+  /** Raises or lowers this side's hand so the team sees it. */
+  raiseHand(up: boolean): Promise<unknown> {
+    return this.send('hand', JSON.stringify({ on: up }));
   }
 
   mute(muted: boolean): void {

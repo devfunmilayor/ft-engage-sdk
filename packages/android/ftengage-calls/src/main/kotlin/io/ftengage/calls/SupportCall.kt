@@ -33,6 +33,9 @@ class SupportCall private constructor(private val engage: FtEngage, private val 
     /** Called once when the call ends, from either side. */
     var onEnd: (() -> Unit)? = null
 
+    /** Called when the team raises (true) or lowers (false) a hand on the call. */
+    var onTeamHand: ((Boolean) -> Unit)? = null
+
     companion object {
         private const val SEND = "mutation (\$c: ID!, \$k: String!, \$d: String!) { sendCallSignal(callId: \$c, kind: \$k, data: \$d) }"
         private const val WATCH = "subscription (\$c: ID!) { callSignals(callId: \$c) { kind data } }"
@@ -127,6 +130,7 @@ class SupportCall private constructor(private val engage: FtEngage, private val 
                 val c = IceCandidate(m.optString("sdpMid"), m.optInt("sdpMLineIndex"), m.optString("candidate"))
                 synchronized(pending) { if (pc.remoteDescription == null) pending += c else pc.addIceCandidate(c) }
             }
+            "hand" -> onTeamHand?.invoke(m.optBoolean("on", false))
             "hangup" -> hangUp(remote = true)
         }
     }
@@ -137,6 +141,9 @@ class SupportCall private constructor(private val engage: FtEngage, private val 
     }
 
     /** Mutes or unmutes the microphone. */
+    /** Raises or lowers this side's hand so the team sees it. */
+    fun raiseHand(up: Boolean) = signal("hand", JSONObject().put("on", up))
+
     fun mute(muted: Boolean) { track?.setEnabled(!muted) }
 
     /** Ends the call for both sides. Call it off the main thread. */

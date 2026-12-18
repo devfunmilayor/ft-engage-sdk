@@ -23,6 +23,8 @@ public final class SupportCall: NSObject, RTCPeerConnectionDelegate, @unchecked 
     private var ended = false
     /// Called once when the call ends, from either side.
     public var onEnd: (() -> Void)?
+    /// Called when the team raises (true) or lowers (false) a hand on the call.
+    public var onTeamHand: ((Bool) -> Void)?
 
     private init(engage: FtEngage, link: LiveLink, callId: String) {
         self.engage = engage
@@ -98,6 +100,8 @@ public final class SupportCall: NSObject, RTCPeerConnectionDelegate, @unchecked 
         case "candidate":
             let c = RTCIceCandidate(sdp: m["candidate"] as? String ?? "", sdpMLineIndex: Int32(m["sdpMLineIndex"] as? Int ?? 0), sdpMid: m["sdpMid"] as? String)
             if pc.remoteDescription == nil { pending.append(c) } else { pc.add(c) { _ in } }
+        case "hand":
+            onTeamHand?(m["on"] as? Bool == true)
         case "hangup":
             hangUp(remote: true)
         default: break
@@ -108,6 +112,9 @@ public final class SupportCall: NSObject, RTCPeerConnectionDelegate, @unchecked 
         for c in pending { pc?.add(c) { _ in } }
         pending = []
     }
+
+    /// Raises or lowers this side's hand so the team sees it.
+    public func raiseHand(_ up: Bool) { signal("hand", ["on": up]) }
 
     /// Mutes or unmutes the microphone.
     public func mute(_ muted: Bool) { track?.isEnabled = !muted }
