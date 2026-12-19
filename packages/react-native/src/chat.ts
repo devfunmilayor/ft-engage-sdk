@@ -9,7 +9,8 @@ import { chatController } from './chat_controller.ts';
  * photos and voice notes (already compressed by your screen), mark messages read, end and rate the chat. It works
  * offline, and the live socket is open only while the app is in front. When the team asks to see the screen,
  * `snapshot.screen` is `asked`: show your own consent sheet and call `answerScreenShare`; while it is `on`, masked
- * frames of the app are sent for you (through this package's native module) and `stopScreenShare` ends it.
+ * frames of the app are sent for you (through this package's native module) and `stopScreenShare` ends it. When a
+ * message used foul language `snapshot.conduct` holds the warning to show; call `dismissConduct` once it was seen.
  */
 export const useChat = (engage: FtEngage | null, chatKey: string, options: { user?: ChatUser } = {}) => {
   const [snapshot, setSnapshot] = useState<ChatSnapshot | null>(null);
@@ -35,6 +36,7 @@ export const useChat = (engage: FtEngage | null, chatKey: string, options: { use
       captured: (event: 'screenshot' | 'recording_started' | 'recording_stopped') => chat?.captured(event),
       answerScreenShare: (accept: boolean) => chat?.answerScreenShare(accept),
       stopScreenShare: () => chat?.stopScreenShare(),
+      dismissConduct: () => chat?.dismissConduct(),
       setNotifications: (on: boolean) => chat?.setNotifications(on),
       startNewChat: () => chat?.startNewChat(),
       remove: (messageId: string) => chat?.remove(messageId),

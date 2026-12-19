@@ -276,6 +276,11 @@ class FtEngageChat internal constructor(
         }
     }
 
+    /** Clears the foul language notice after the customer has seen it. */
+    fun dismissConduct() {
+        if (state.value.conduct != null) update { it.copy(conduct = null) }
+    }
+
     /** Stops sharing the screen; the team sees how long it lasted. */
     suspend fun stopScreenShare() {
         val c = state.value.conversation ?: return
@@ -339,7 +344,8 @@ class FtEngageChat internal constructor(
                 val conv = ChatConversation.from(page.optJSONObject("conversation"))
                 val fresh = state.value.conversation?.id != conv?.id
                 val msgs = page.optJSONArray("messages")?.let { a -> List(a.length()) { ChatMessage.from(a.getJSONObject(it)) } } ?: emptyList()
-                update { it.copy(conversation = conv ?: it.conversation, messages = mergeChatMessages(if (fresh) pendingMessages() else it.messages, msgs), status = if (it.status == "offline") "ready" else it.status) }
+                val conduct = ChatConduct.from(page.optJSONObject("conduct"))
+                update { it.copy(conversation = conv ?: it.conversation, messages = mergeChatMessages(if (fresh) pendingMessages() else it.messages, msgs), status = if (it.status == "offline") "ready" else it.status, conduct = conduct ?: it.conduct) }
                 if (fresh && visible) goLive()
             }
             failures = 0

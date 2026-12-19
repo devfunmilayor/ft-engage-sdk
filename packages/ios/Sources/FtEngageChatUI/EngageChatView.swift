@@ -70,6 +70,7 @@ public struct EngageChatView: View {
             header(p)
             banner
             thread(p)
+            conductNotice
             footer(p)
         }
         .background(p.bg.ignoresSafeArea())
@@ -138,6 +139,34 @@ public struct EngageChatView: View {
                 .frame(maxWidth: .infinity).padding(8)
                 .background(backOnline ? Color(red: 0.87, green: 0.96, blue: 0.91) : Color(red: 1, green: 0.96, blue: 0.84))
                 .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+
+    @ViewBuilder private var conductNotice: some View {
+        if let c = snap.conduct {
+            let tone = c.strict ? Color(red: 0.71, green: 0.14, blue: 0.09) : Color(red: 0.54, green: 0.35, blue: 0)
+            let fill = c.strict ? Color(red: 1, green: 0.93, blue: 0.92) : Color(red: 1, green: 0.96, blue: 0.84)
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: c.strict ? "exclamationmark.shield.fill" : "exclamationmark.circle").font(.system(size: 18))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c.strict ? "Strict warning" : "Please keep it respectful").font(.system(size: 13, weight: .bold))
+                    Text(c.text).font(.system(size: 12.5))
+                }
+                Spacer(minLength: 0)
+                Button { chat.dismissConduct() } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)) }
+                    .accessibilityLabel("Close")
+            }
+            .foregroundStyle(tone)
+            .padding(12)
+            .background(fill)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .padding(.horizontal, 10).padding(.bottom, 6)
+            .accessibilityElement(children: .combine)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .onAppear {
+                guard !c.strict else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 9) { if chat.snapshot.conduct == c { chat.dismissConduct() } }
+            }
         }
     }
 

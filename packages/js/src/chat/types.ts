@@ -94,6 +94,13 @@ export interface ChatTheme {
  * company's trial has ended unpaid, off when chat is not turned on, and offline while the network is down (the
  * screen still shows the cached chat, and messages queue).
  */
+/** A notice about how the customer writes: a warning for foul language, or the strict warning once it keeps happening. */
+export interface ChatConduct {
+  level: 'warning' | 'strict';
+  strikes: number;
+  text: string;
+}
+
 export interface ChatSnapshot {
   status: 'loading' | 'ready' | 'paused' | 'off' | 'offline' | 'error';
   theme: ChatTheme;
@@ -113,6 +120,8 @@ export interface ChatSnapshot {
   point?: { x: number; y: number; at: number } | null;
   /** The customer's chat notification switch: when off, replies do not push to this device. */
   notify?: boolean;
+  /** Set when the last message used foul language; show it to the customer, then clear it with `dismissConduct`. */
+  conduct?: ChatConduct | null;
 }
 
 export interface ChatUser {

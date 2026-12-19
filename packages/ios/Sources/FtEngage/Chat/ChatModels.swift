@@ -171,6 +171,22 @@ public struct ChatPoint: Sendable, Equatable {
 }
 
 /// Everything a chat screen draws. `status`: loading, ready, paused (trial over, unpaid), off, or offline.
+/// A notice about how the customer writes: a warning for foul language, or the strict warning once it keeps happening.
+public struct ChatConduct: Sendable, Equatable, Decodable {
+    public init(level: String, strikes: Int, text: String) {
+        self.level = level
+        self.strikes = strikes
+        self.text = text
+    }
+
+    /// `warning` or `strict`.
+    public var level: String
+    public var strikes: Int
+    public var text: String
+
+    public var strict: Bool { level == "strict" }
+}
+
 public struct ChatSnapshot: Sendable, Equatable {
     public var status = "loading"
     public var theme = ChatTheme()
@@ -190,6 +206,8 @@ public struct ChatSnapshot: Sendable, Equatable {
     public var point: ChatPoint?
     /// The customer's chat notification switch: when off, replies do not push to this phone.
     public var notify = true
+    /// Set when the last message used foul language; show it to the customer, then clear it with `dismissConduct()`.
+    public var conduct: ChatConduct?
 
     public init() {}
 

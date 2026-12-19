@@ -91,20 +91,43 @@ fun FtEngage.watchSupportChat(onChange: (SupportChat?) -> Unit): () -> Unit {
     return runCatching { LiveChatSocket.open(live, config.publicKey, installId, onChange) }.getOrElse { {} }
 }
 
-/** Starts a voice call with the team on the customer's chat: (call id, ICE servers as JSON), or null when there is no agent yet. */
-fun FtEngage.startSupportCall(): Pair<String, String>? {
+/** A call placed to the team: its id, the ICE servers as JSON, and whether the team was already ringing this chat. */
+data class PlacedCall(val callId: String, val iceServers: String, val merged: Boolean)
+
+/**
+ * Places a call to the team on the customer's chat. [PlacedCall.merged] is true when the team was already ringing, so
+ * pressing call picked that call up: answer it with [answerSupportCall] instead of waiting for an offer. Null when no
+ * call could start, for example no agent on the chat yet or a call already under way.
+ */
+fun FtEngage.placeSupportCall(): PlacedCall? {
     val (status, body) = runCatching { transport.exchange(supportUrl("/v1/support/chat/call"), supportHeaders(), JSONObject().put("installId", installId).toString()) }.getOrNull() ?: return null
-    if (status != 201) return null
+    if (status != 201 && status != 200) return null
     val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
     val id = json.optJSONObject("call")?.optString("id")?.takeIf { it.isNotEmpty() } ?: return null
-    return id to (json.optJSONArray("iceServers")?.toString() ?: "[]")
+    return PlacedCall(id, json.optJSONArray("iceServers")?.toString() ?: "[]", json.optBoolean("merged", false))
 }
 
-/** Answers the agent's ringing call; returns the ICE servers as JSON, or null. */
+/**
+ * Starts a voice call with the team on the customer's chat: (call id, ICE servers as JSON), or null when there is no
+ * agent yet. Also null when the team was already calling and this press picked their call up; use [placeSupportCall].
+ */
+fun FtEngage.startSupportCall(): Pair<String, String>? {
+    val placed = placeSupportCall() ?: return null
+    return if (placed.merged) null else placed.callId to placed.iceServers
+}
+
+/**
+ * Answers the agent's ringing call; returns the ICE servers as JSON, or null. The team sets up the recording before a
+ * call can be answered, so a call answered in the first moments is retried briefly.
+ */
 fun FtEngage.answerSupportCall(callId: String): String? {
-    val (status, body) = runCatching { transport.exchange(supportUrl("/v1/support/chat/call/$callId/answer"), supportHeaders(), JSONObject().put("installId", installId).toString()) }.getOrNull() ?: return null
-    if (status != 200) return null
-    return runCatching { JSONObject(body).optJSONArray("iceServers")?.toString() ?: "[]" }.getOrNull()
+    repeat(8) {
+        val (status, body) = runCatching { transport.exchange(supportUrl("/v1/support/chat/call/$callId/answer"), supportHeaders(), JSONObject().put("installId", installId).toString()) }.getOrNull() ?: return null
+        if (status == 200) return runCatching { JSONObject(body).optJSONArray("iceServers")?.toString() ?: "[]" }.getOrNull()
+        if (status != 409 || !body.contains("recording_required")) return null
+        Thread.sleep(500)
+    }
+    return null
 }
 
 /** Ends a call, so its minutes are counted. */

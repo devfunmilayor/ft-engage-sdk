@@ -245,7 +245,7 @@ export class FtEngageChat {
         this.outbox.shift();
         await this.store.set('chat.outbox', JSON.stringify(this.outbox.filter((x) => !x.media)));
         const fresh = this.snap.conversation?.id !== out.conversation.id;
-        this.set({ conversation: out.conversation, messages: mergeMessages(fresh ? this.pendingMessages() : this.snap.messages, out.messages) });
+        this.set({ conversation: out.conversation, messages: mergeMessages(fresh ? this.pendingMessages() : this.snap.messages, out.messages), ...(out.conduct ? { conduct: out.conduct } : {}) });
         if (fresh && this.visible) this.goLive();
       }
       this.failures = 0;
@@ -290,6 +290,11 @@ export class FtEngageChat {
     } catch {
       this.set({ screen: null });
     }
+  }
+
+  /** Clears the foul language notice after the customer has seen it. */
+  dismissConduct(): void {
+    if (this.snap.conduct) this.set({ conduct: null });
   }
 
   /** Stops sharing the screen; the team sees how long it lasted. */

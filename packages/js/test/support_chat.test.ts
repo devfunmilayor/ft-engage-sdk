@@ -58,3 +58,28 @@ test('the live chat connects with the public key and install id and reports each
   stop();
   assert.equal(closed, true);
 });
+
+test('a dropped live socket is opened again, so a ringing call still arrives', async () => {
+  const sockets: any[] = [];
+  const pushes: any[] = [];
+  const open = () => {
+    const socket: any = { onopen: null, onmessage: null, onclose: null, sent: [] as any[], send(d: string) { socket.sent.push(JSON.parse(d)); }, close() { socket.closed = true; } };
+    sockets.push(socket);
+    return socket;
+  };
+  const stop = watchSupportChat('wss://live.test/v1/graphql/ws', 'pk_test_abc', 'inst_1', (c) => pushes.push(c), open, 5);
+  assert.equal(sockets.length, 1);
+  sockets[0].onopen();
+  sockets[0].onclose();
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(sockets.length, 2, 'it connected again after the drop');
+  sockets[1].onopen();
+  assert.equal(sockets[1].sent[0].type, 'connection_init');
+  sockets[1].onmessage({ data: JSON.stringify({ type: 'connection_ack' }) });
+  sockets[1].onmessage({ data: JSON.stringify({ id: '1', type: 'next', payload: { data: { myChat: { id: 'c1', status: 'assigned', messages: [], call: { id: 'k9', status: 'ringing', startedBy: 'agent' } } } } }) });
+  assert.deepEqual(pushes.at(-1).call, { id: 'k9', status: 'ringing', startedBy: 'agent' });
+  stop();
+  sockets[1].onclose();
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(sockets.length, 2, 'stopping ends the retries');
+});

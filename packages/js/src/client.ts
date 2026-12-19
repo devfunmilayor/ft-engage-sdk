@@ -904,7 +904,8 @@ export class FtEngage {
     const link = this.link();
     if (!link) return null;
     const r = await this.supportCall('POST', '/v1/support/chat/call', { installId: this.installId });
-    if (r.status !== 201) return null;
+    if (r.status !== 201 && r.status !== 200) return null;
+    if ((r.json as { merged?: boolean }).merged === true) return this.answerSupportCall((r.json as { call: { id: string } }).call.id);
     const call = this.callFrom(r.json, link);
     await call.start(false);
     return call;
@@ -914,7 +915,11 @@ export class FtEngage {
   async answerSupportCall(callId: string): Promise<SupportCall | null> {
     const link = this.link();
     if (!link) return null;
-    const r = await this.supportCall('POST', `/v1/support/chat/call/${encodeURIComponent(callId)}/answer`, { installId: this.installId });
+    let r = await this.supportCall('POST', `/v1/support/chat/call/${encodeURIComponent(callId)}/answer`, { installId: this.installId });
+    for (let tries = 0; tries < 8 && r.status === 409 && JSON.stringify(r.json).includes('recording_required'); tries++) {
+      await new Promise((done) => setTimeout(done, 500));
+      r = await this.supportCall('POST', `/v1/support/chat/call/${encodeURIComponent(callId)}/answer`, { installId: this.installId });
+    }
     if (r.status !== 200) return null;
     const call = this.callFrom({ call: { id: callId }, iceServers: (r.json as { iceServers: [] }).iceServers }, link);
     await call.start(true);

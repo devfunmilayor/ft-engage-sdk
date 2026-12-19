@@ -64,18 +64,37 @@ export const watchSupportChat = (
   installId: string,
   onChange: (chat: SupportChat | null) => void,
   open: (url: string) => Socket = (u) => new (globalThis as unknown as { WebSocket: new (u: string, p: string) => Socket }).WebSocket(u, 'graphql-transport-ws'),
+  retryBaseMs = 1000,
 ): (() => void) => {
-  const ws = open(url);
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'connection_init', payload: { authorization: `Bearer ${publicKey}`, installId } }));
-  ws.onmessage = (e) => {
-    const m = JSON.parse(String(e.data)) as { type: string; payload?: { data?: { myChat?: unknown } } };
-    if (m.type === 'connection_ack') ws.send(JSON.stringify({ id: '1', type: 'subscribe', payload: { query: MY_CHAT } }));
-    else if (m.type === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
-    else if (m.type === 'next') {
-      const c = m.payload?.data?.myChat as Record<string, unknown> | null | undefined;
-      const call = c?.call as SupportCallInfo | null | undefined;
-      onChange(c ? { id: typeof c.id === 'string' ? c.id : null, status: statusOf(c.status), messages: messagesOf(c.messages), call: call && typeof call.id === 'string' ? call : null } : null);
-    }
+  let stopped = false;
+  let failures = 0;
+  let current: Socket | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const connect = () => {
+    if (stopped) return;
+    const ws = (current = open(url));
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'connection_init', payload: { authorization: `Bearer ${publicKey}`, installId } }));
+    ws.onclose = () => {
+      if (stopped || current !== ws) return;
+      failures += 1;
+      timer = setTimeout(connect, retryBaseMs * 2 ** Math.min(failures - 1, 5));
+    };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(String(e.data)) as { type: string; payload?: { data?: { myChat?: unknown } } };
+      if (m.type === 'connection_ack') ws.send(JSON.stringify({ id: '1', type: 'subscribe', payload: { query: MY_CHAT } }));
+      else if (m.type === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
+      else if (m.type === 'next') {
+        failures = 0;
+        const c = m.payload?.data?.myChat as Record<string, unknown> | null | undefined;
+        const call = c?.call as SupportCallInfo | null | undefined;
+        onChange(c ? { id: typeof c.id === 'string' ? c.id : null, status: statusOf(c.status), messages: messagesOf(c.messages), call: call && typeof call.id === 'string' ? call : null } : null);
+      }
+    };
   };
-  return () => ws.close();
+  connect();
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    current?.close();
+  };
 };

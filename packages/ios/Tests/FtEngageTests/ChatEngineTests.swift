@@ -13,6 +13,7 @@ final class FakeChatServer: ChatHttp, @unchecked Sendable {
     var screenCalls: [String] = []
     var colors: [String: Any]?
     var sessionBodies: [[String: Any]] = []
+    var conduct: [String: Any]?
 
     private func json(_ o: Any) -> Data { try! JSONSerialization.data(withJSONObject: o) }
 
@@ -43,7 +44,9 @@ final class FakeChatServer: ChatHttp, @unchecked Sendable {
             if let r = b["replyTo"] { m["replyTo"] = r }
             if let a = b["attachment"] { m["attachment"] = a }
             messages.append(m)
-            return (200, json(["conversation": conversation!, "messages": [m]]))
+            var out: [String: Any] = ["conversation": conversation!, "messages": [m]]
+            if let conduct { out["conduct"] = conduct }
+            return (200, json(out))
         case ("GET", "/v1/chat/messages"):
             return (200, json(["conversation": (conversation as Any?) ?? NSNull(), "messages": messages]))
         case ("POST", "/v1/chat/uploads"):
@@ -109,6 +112,20 @@ final class ChatEngineTests: XCTestCase {
         await waitFor { second.snapshot.messages.first?.pending != true && !second.snapshot.messages.isEmpty }
         XCTAssertEqual(server.messages.count, 1)
         XCTAssertEqual(second.snapshot.messages.map(\.body), ["Hello from the bus"])
+    }
+
+    func testFoulLanguageBringsAConductNoticeThatIsClearedOnceSeen() async {
+        let server = FakeChatServer()
+        server.conduct = ["level": "warning", "strikes": 1, "text": "Warning 1 of 2."]
+        let chat = await FtEngageChat.start(chatKey: "ck_test_x", endpoint: endpoint, storage: MemoryStorage(), http: server)
+        defer { chat.dispose() }
+        XCTAssertNil(chat.snapshot.conduct)
+        chat.send("this is rubbish")
+        await waitFor { chat.snapshot.conduct != nil }
+        XCTAssertEqual(chat.snapshot.conduct, ChatConduct(level: "warning", strikes: 1, text: "Warning 1 of 2."))
+        XCTAssertFalse(chat.snapshot.conduct!.strict)
+        chat.dismissConduct()
+        XCTAssertNil(chat.snapshot.conduct)
     }
 
     func testEndingLocksTheChatAndRatingIsSaved() async {

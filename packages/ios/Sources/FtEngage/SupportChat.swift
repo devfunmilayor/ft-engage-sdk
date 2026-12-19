@@ -98,23 +98,39 @@ extension FtEngage {
     }
 
     /// Starts a voice call with the team on the customer's chat: the call id and ICE servers, or nil when there is no
-    /// agent on the chat yet. Audio needs the FtEngageCalls library.
+    /// agent on the chat yet. Audio needs the FtEngageCalls library. Returns nil too when the team was already calling
+    /// and this press picked their call up; use `placeSupportCall()` to tell the two apart.
     public func startSupportCall() async -> (String, [[String: Any]])? {
-        guard let ex = transport as? EngageExchanger, let url = supportURL("/v1/support/chat/call"),
-              let body = try? JSONSerialization.data(withJSONObject: ["installId": installId]),
-              let (status, data) = try? await ex.exchange(url, headers: supportHeaders, body: body), status == 201,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let id = (json["call"] as? [String: Any])?["id"] as? String else { return nil }
-        return (id, json["iceServers"] as? [[String: Any]] ?? [])
+        guard let placed = await placeSupportCall(), !placed.merged else { return nil }
+        return (placed.callId, placed.iceServers)
     }
 
-    /// Answers the agent's ringing call; returns the ICE servers, or nil.
+    /// Places a call to the team. `merged` is true when the team was already ringing this chat, so pressing call picked
+    /// that call up: answer it with `answerSupportCall` instead of waiting for an offer. Nil when no call could start,
+    /// for example no agent on the chat yet or a call already under way.
+    public func placeSupportCall() async -> (callId: String, iceServers: [[String: Any]], merged: Bool)? {
+        guard let ex = transport as? EngageExchanger, let url = supportURL("/v1/support/chat/call"),
+              let body = try? JSONSerialization.data(withJSONObject: ["installId": installId]),
+              let (status, data) = try? await ex.exchange(url, headers: supportHeaders, body: body), status == 201 || status == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = (json["call"] as? [String: Any])?["id"] as? String else { return nil }
+        return (id, json["iceServers"] as? [[String: Any]] ?? [], json["merged"] as? Bool ?? false)
+    }
+
+    /// Answers the agent's ringing call; returns the ICE servers, or nil. The team sets up the recording before a call can
+    /// be answered, so a call answered in the first moments is retried briefly.
     public func answerSupportCall(_ callId: String) async -> [[String: Any]]? {
         guard let ex = transport as? EngageExchanger, let url = supportURL("/v1/support/chat/call/\(callId)/answer"),
-              let body = try? JSONSerialization.data(withJSONObject: ["installId": installId]),
-              let (status, data) = try? await ex.exchange(url, headers: supportHeaders, body: body), status == 200,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        return json["iceServers"] as? [[String: Any]] ?? []
+              let body = try? JSONSerialization.data(withJSONObject: ["installId": installId]) else { return nil }
+        for _ in 0..<8 {
+            guard let (status, data) = try? await ex.exchange(url, headers: supportHeaders, body: body) else { return nil }
+            if status == 200, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                return json["iceServers"] as? [[String: Any]] ?? []
+            }
+            guard status == 409, String(data: data, encoding: .utf8)?.contains("recording_required") == true else { return nil }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        return nil
     }
 
     /// Ends a call, so its minutes are counted.
@@ -130,41 +146,70 @@ extension FtEngage {
     }
 }
 
-/// graphql-ws over URLSessionWebSocketTask, subscribed to this device's chat only.
+/// graphql-ws over URLSessionWebSocketTask, subscribed to this device's chat only. If the socket drops it is opened
+/// again after a growing wait, so a call from the team still reaches the device after a network change.
 enum LiveChatSocket {
     static let query = "subscription { myChat { id status messages { id author body at } call { id status startedBy } } }"
 
     static func stream(url: URL, publicKey: String, installId: String) -> AsyncStream<SupportChat?> {
         AsyncStream { continuation in
-            var request = URLRequest(url: url)
-            request.setValue("graphql-transport-ws", forHTTPHeaderField: "Sec-WebSocket-Protocol")
-            let task = liveSocketTask(request)
-            func send(_ object: [String: Any]) {
-                guard let data = try? JSONSerialization.data(withJSONObject: object), let text = String(data: data, encoding: .utf8) else { return }
-                task.send(.string(text)) { _ in }
-            }
-            func receive() {
-                task.receive { result in
-                    guard case .success(let message) = result, case .string(let text) = message,
-                          let m = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
-                        continuation.finish()
-                        return
-                    }
-                    switch m["type"] as? String {
-                    case "connection_ack": send(["id": "1", "type": "subscribe", "payload": ["query": query]])
-                    case "ping": send(["type": "pong"])
-                    case "next":
-                        let data = (m["payload"] as? [String: Any])?["data"] as? [String: Any]
-                        continuation.yield(SupportChat.live(data?["myChat"]))
-                    default: break
-                    }
-                    receive()
+            let state = LiveState()
+            func open() {
+                if state.stopped { return }
+                var request = URLRequest(url: url)
+                request.setValue("graphql-transport-ws", forHTTPHeaderField: "Sec-WebSocket-Protocol")
+                let task = liveSocketTask(request)
+                state.generation += 1
+                let mine = state.generation
+                state.task = task
+                func send(_ object: [String: Any]) {
+                    guard let data = try? JSONSerialization.data(withJSONObject: object), let text = String(data: data, encoding: .utf8) else { return }
+                    task.send(.string(text)) { _ in }
                 }
+                func lost() {
+                    if state.stopped || state.generation != mine { return }
+                    state.failures += 1
+                    let wait = UInt64(1_000_000_000) << UInt64(min(state.failures - 1, 5))
+                    Task {
+                        try? await Task.sleep(nanoseconds: wait)
+                        open()
+                    }
+                }
+                func receive() {
+                    task.receive { result in
+                        guard case .success(let message) = result, case .string(let text) = message,
+                              let m = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
+                            lost()
+                            return
+                        }
+                        switch m["type"] as? String {
+                        case "connection_ack": send(["id": "1", "type": "subscribe", "payload": ["query": query]])
+                        case "ping": send(["type": "pong"])
+                        case "next":
+                            state.failures = 0
+                            let data = (m["payload"] as? [String: Any])?["data"] as? [String: Any]
+                            continuation.yield(SupportChat.live(data?["myChat"]))
+                        default: break
+                        }
+                        receive()
+                    }
+                }
+                task.resume()
+                send(["type": "connection_init", "payload": ["authorization": "Bearer \(publicKey)", "installId": installId]])
+                receive()
             }
-            task.resume()
-            send(["type": "connection_init", "payload": ["authorization": "Bearer \(publicKey)", "installId": installId]])
-            receive()
-            continuation.onTermination = { _ in task.cancel(with: .normalClosure, reason: nil) }
+            open()
+            continuation.onTermination = { _ in
+                state.stopped = true
+                state.task?.cancel(with: .normalClosure, reason: nil)
+            }
         }
     }
+}
+
+private final class LiveState: @unchecked Sendable {
+    var stopped = false
+    var failures = 0
+    var generation = 0
+    var task: (any SocketTask)?
 }

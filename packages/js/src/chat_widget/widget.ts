@@ -119,6 +119,7 @@ export const mountChatWidget = (chat: FtEngageChat, options: WidgetOptions = {})
   };
 
   let noticeUntil = 0;
+  let conductTimer: ReturnType<typeof setTimeout> | undefined;
   const render = (s: ChatSnapshot) => {
     const before = snap;
     snap = s;
@@ -148,7 +149,18 @@ export const mountChatWidget = (chat: FtEngageChat, options: WidgetOptions = {})
     );
     notifyBox.checked = s.notify !== false;
     endItem.hidden = !c || c.state === 'ended';
-    if (s.screen === 'asked') {
+    banner.onclick = s.conduct ? () => chat.dismissConduct() : null;
+    if (s.conduct) {
+      banner.hidden = false;
+      banner.className = `banner${s.conduct.level === 'strict' ? ' bad' : ''}`;
+      banner.textContent = s.conduct.text;
+      if (s.conduct.level !== 'strict' && !conductTimer) {
+        conductTimer = setTimeout(() => {
+          conductTimer = undefined;
+          chat.dismissConduct();
+        }, 9000);
+      }
+    } else if (s.screen === 'asked') {
       void chat.answerScreenShare(false);
       noticeUntil = Date.now() + 6000;
       banner.hidden = false;
