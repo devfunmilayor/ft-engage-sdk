@@ -5,7 +5,7 @@ import { FtEngageChat, MemoryStorage } from '../src/index.ts';
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 /** A tiny /v1/chat server with the real one's rules: sessions, clientId de-duplication, seqs, ending, uploads. */
-const server = (opts: { paused?: boolean; offline?: () => boolean; expireOnce?: boolean } = {}) => {
+const server = (opts: { paused?: boolean; offline?: () => boolean; expireOnce?: boolean; conduct?: unknown } = {}) => {
   const messages: any[] = [];
   const puts: string[] = [];
   let conversation: any = null;
@@ -38,7 +38,7 @@ const server = (opts: { paused?: boolean; offline?: () => boolean; expireOnce?: 
       conversation.lastSeq += 1;
       const m = { id: `m${conversation.lastSeq}`, seq: conversation.lastSeq, kind: body.kind, author: 'customer', authorName: null, body: body.body, replyTo: body.replyTo ?? null, attachment: body.attachment ?? null, masked: false, deleted: false, meta: null, clientId: body.clientId, at: new Date().toISOString(), conversationId: conv().id };
       messages.push(m);
-      return reply(200, { conversation: conv(), messages: [m] });
+      return reply(200, { conversation: conv(), messages: [m], ...(opts.conduct ? { conduct: opts.conduct } : {}) });
     }
     if (u.pathname === '/v1/chat/messages') return reply(200, { conversation: conv(), messages: messages.filter((m) => m.seq > Number(u.searchParams.get('since') ?? 0)) });
     if (u.pathname === '/v1/chat/uploads') {
@@ -275,4 +275,17 @@ test('the widget styles take every colour from the server palette, and ignore a 
   const bad = css({ accent: '#C02E6B', colors: { light: { ...mode('#C02E6B'), header: 'red;}*{x:y' }, dark: mode('#5A1532') } as any });
   assert.ok(!bad.includes('red;}'), 'nothing unsafe reaches the stylesheet');
   assert.match(css({ accent: null }), /--accent: #0e7c66/);
+});
+
+test('foul language brings a conduct notice with the reply, and it is cleared once seen', async () => {
+  const s = server({ conduct: { level: 'warning', strikes: 1, text: 'Warning 1 of 2.' } });
+  const chat = await FtEngageChat.start({ chatKey: 'ck_test_x', endpoint: 'https://api.test', storage: new MemoryStorage(), fetch: s.fetch as any });
+  await tick();
+  assert.equal(chat.snapshot.conduct ?? null, null, 'nothing before a message');
+  chat.send('this is rubbish');
+  await tick(10);
+  assert.deepEqual(chat.snapshot.conduct, { level: 'warning', strikes: 1, text: 'Warning 1 of 2.' });
+  chat.dismissConduct();
+  assert.equal(chat.snapshot.conduct, null);
+  chat.dispose();
 });

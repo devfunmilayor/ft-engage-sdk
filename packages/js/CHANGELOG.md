@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.35.0
+
+- A call from the team reaches the page again after a dropped connection: the live chat socket reconnects with a growing wait.
+- `callSupport()` joins a call the team is already ringing, and `answerSupportCall` waits for the team's recording to be ready.
+- The chat widget shows a warning when a message used foul language, and a strict warning that stays until it is closed. `snapshot.conduct` and `dismissConduct()` are on the chat engine.
+
 ## 0.33.0
 
 - `engage.track(name, props, { revenue: { amount, currency } })` for events that earned money, in the smallest unit of the currency.

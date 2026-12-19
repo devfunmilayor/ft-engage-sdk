@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.35.0
+
+- `useChat` returns `dismissConduct`, and `snapshot.conduct` holds the foul language warning to show. Calls from the team survive a dropped connection and joining a call the team is already ringing works, from `@ft-engage/sdk` 0.35.0.
+
 ## 0.33.0
 
 - Version bump with the Dart and web SDKs: events can carry revenue.

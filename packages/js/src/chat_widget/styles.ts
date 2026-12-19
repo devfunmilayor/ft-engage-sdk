@@ -40,6 +40,7 @@ header .online { width: 8px; height: 8px; border-radius: 4px; background: #3dd68
 header button { color: var(--on-header); width: 34px; height: 34px; border-radius: 17px; display: grid; place-items: center; } header button:hover { background: rgb(255 255 255 / .16); }
 .banner { font-size: 12.5px; padding: 8px 14px; text-align: center; background: #fff4d6; color: #6b4e00; }
 .banner.ok { background: #dff6e9; color: #0d5b35; }
+.banner.bad { background: #feecea; color: #b42318; cursor: pointer; }
 .list { flex: 1; overflow-y: auto; padding: 12px 12px 6px; display: flex; flex-direction: column; gap: 2px; scroll-behavior: smooth;
   background-image: radial-gradient(var(--line) 1px, transparent 1.2px); background-size: 22px 22px; }
 .chip { align-self: center; margin: 8px 0; padding: 5px 11px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 12px; color: var(--muted); max-width: 85%; text-align: center; }

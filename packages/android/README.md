@@ -92,6 +92,8 @@ setContent { EngageChatScreen(chat, onBack = ::finish) }
 FtEngagePush.onChatOpened = { _ -> startActivity(Intent(this, ChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 ```
 
+**Foul language and calls (0.35).** When a message uses foul language the reply carries a warning: `EngageChatScreen` shows it above the message box, and your own screen reads `chat.snapshot.value.conduct` (`level` is `warning` or `strict`) and calls `chat.dismissConduct()` once it was seen. A call to the team uses `engage.placeSupportCall()`; `merged` is true when the team was already ringing, so answer with `answerSupportCall`. `SupportCall.call(context, engage)` from `ft-engage-android-calls` does this for you. The live chat reconnects by itself after a dropped connection.
+
 ## Report issues
 
 ```kotlin

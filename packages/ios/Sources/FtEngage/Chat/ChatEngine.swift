@@ -387,6 +387,7 @@ public final class FtEngageChat: ObservableObject {
                 update {
                     $0.conversation = page.conversation ?? $0.conversation
                     $0.messages = mergeChatMessages(fresh ? pendingMessages() : $0.messages, page.messages ?? [])
+                    if let conduct = page.conduct { $0.conduct = conduct }
                     if $0.status == "offline" { $0.status = "ready" }
                 }
                 if fresh, visible { goLive() }
@@ -422,6 +423,11 @@ public final class FtEngageChat: ObservableObject {
         guard let c = snapshot.conversation, !c.ended, let link, Date().timeIntervalSince(lastTyping) >= 3 else { return }
         lastTyping = Date()
         link.send(Self.typingOp, ["c": c.id, "t": true])
+    }
+
+    /// Clears the foul language notice after the customer has seen it.
+    public func dismissConduct() {
+        if snapshot.conduct != nil { update { $0.conduct = nil } }
     }
 
     /// Marks everything shown as read (the screen is open and scrolled to the newest message).

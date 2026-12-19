@@ -202,6 +202,9 @@ fun EngageChatScreen(
                 }
             }
         }
+        AnimatedVisibility(snap.conduct != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            snap.conduct?.let { ConductNotice(it) { chat.dismissConduct() } }
+        }
         val c = snap.conversation
         when {
             snap.status == "paused" || snap.status == "off" ->

@@ -4,7 +4,7 @@ import android.content.Context
 import io.ftengage.FtEngage
 import io.ftengage.answerSupportCall
 import io.ftengage.endSupportCall
-import io.ftengage.startSupportCall
+import io.ftengage.placeSupportCall
 import org.json.JSONArray
 import org.json.JSONObject
 import org.webrtc.AudioTrack
@@ -53,8 +53,9 @@ class SupportCall private constructor(private val engage: FtEngage, private val 
         /** Calls the team. Null without liveEndpoint or when the chat has no agent yet. */
         fun call(context: Context, engage: FtEngage): SupportCall? {
             val link = link(engage) ?: return null
-            val (id, ice) = engage.startSupportCall() ?: return null
-            return SupportCall(engage, link, id).also { it.start(factory(context), ice, offerer = false) }
+            val placed = engage.placeSupportCall() ?: return null
+            if (placed.merged) return answer(context, engage, placed.callId)
+            return SupportCall(engage, link, placed.callId).also { it.start(factory(context), placed.iceServers, offerer = false) }
         }
 
         /** Answers the agent's ringing call. */

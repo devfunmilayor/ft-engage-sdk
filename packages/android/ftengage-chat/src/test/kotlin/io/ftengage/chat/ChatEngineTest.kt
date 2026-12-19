@@ -24,6 +24,7 @@ class FakeChatServer : ChatHttp {
     val screenCalls = mutableListOf<String>()
     var colors: JSONObject? = null
     val sessionBodies = mutableListOf<JSONObject>()
+    var conduct: JSONObject? = null
 
     override suspend fun send(method: String, url: String, headers: Map<String, String>, body: String?): Pair<Int, String> {
         if (!online) throw java.io.IOException("offline")
@@ -47,7 +48,7 @@ class FakeChatServer : ChatHttp {
                 b.optStringOrNull("replyTo")?.let { m.put("replyTo", it) }
                 b.optJSONObject("attachment")?.let { m.put("attachment", it) }
                 messages += m
-                200 to JSONObject().put("conversation", c).put("messages", JSONArray().put(m)).toString()
+                200 to JSONObject().put("conversation", c).put("messages", JSONArray().put(m)).apply { conduct?.let { put("conduct", it) } }.toString()
             }
             "GET /v1/chat/messages" -> 200 to JSONObject().put("conversation", conversation).put("messages", JSONArray(messages)).toString()
             "POST /v1/chat/uploads" -> 200 to JSONObject().put("conversationId", "c1").put("key", "chat/c1/abc").put("url", "https://storage.test/put").toString()
@@ -91,6 +92,19 @@ class ChatEngineTest {
         assertEquals(1, server.puts)
         assertEquals("chat/c1/abc", chat.snapshot.value.messages.last().attachment?.key)
         assertEquals("m1", chat.snapshot.value.messages.last().replyTo)
+        chat.dispose()
+    }
+
+    @Test fun foulLanguageBringsAConductNoticeThatIsClearedOnceSeen() = runTest {
+        val server = FakeChatServer().apply { conduct = JSONObject().put("level", "warning").put("strikes", 1).put("text", "Warning 1 of 2.") }
+        val chat = start(server)
+        assertNull(chat.snapshot.value.conduct)
+        chat.send("this is rubbish")
+        runCurrent()
+        assertEquals(ChatConduct("warning", 1, "Warning 1 of 2."), chat.snapshot.value.conduct)
+        assertTrue(!chat.snapshot.value.conduct!!.strict)
+        chat.dismissConduct()
+        assertNull(chat.snapshot.value.conduct)
         chat.dispose()
     }
 

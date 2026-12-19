@@ -40,9 +40,10 @@ public final class SupportCall: NSObject, RTCPeerConnectionDelegate, @unchecked 
 
     /// Calls the team. Nil without liveEndpoint or when the chat has no agent yet.
     public static func call(_ engage: FtEngage) async -> SupportCall? {
-        guard let link = await link(engage), let (id, ice) = await engage.startSupportCall() else { return nil }
-        let c = SupportCall(engage: engage, link: link, callId: id)
-        c.start(ice, offerer: false)
+        guard let link = await link(engage), let placed = await engage.placeSupportCall() else { return nil }
+        if placed.merged { return await answer(engage, callId: placed.callId) }
+        let c = SupportCall(engage: engage, link: link, callId: placed.callId)
+        c.start(placed.iceServers, offerer: false)
         return c
     }
 

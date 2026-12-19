@@ -66,6 +66,8 @@ Add `NSMicrophoneUsageDescription` for voice notes.
 FtEngagePush.onChatOpened = { _ in router.present(EngageChatView(chat: chat)) }
 ```
 
+**Foul language and calls (0.35).** When a message uses foul language the reply carries a warning: `EngageChatView` shows it above the message box, and your own screen reads `chat.snapshot.conduct` (`level` is `warning` or `strict`) and calls `chat.dismissConduct()` once it was seen. A call to the team uses `engage.placeSupportCall()`; `merged` is true when the team was already ringing, so answer with `answerSupportCall`. `SupportCall.call(engage)` from `FtEngageCalls` does this for you. The live chat reconnects by itself after a dropped connection.
+
 ## In-app messages
 
 Messages built in the console are drawn over your app. Attach once, after `FtEngageUIKit.start`:

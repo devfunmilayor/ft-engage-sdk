@@ -206,6 +206,24 @@ data class ChatTheme(
 data class ChatPoint(val x: Double, val y: Double, val at: Long)
 
 /** Everything a chat screen draws. `status`: loading, ready, paused (trial over, unpaid), off, or offline. */
+/** A notice about how the customer writes: a warning for foul language, or the strict warning once it keeps happening. */
+data class ChatConduct(
+    /** `warning` or `strict`. */
+    val level: String,
+    val strikes: Int,
+    val text: String,
+) {
+    val strict: Boolean get() = level == "strict"
+
+    companion object {
+        fun from(json: org.json.JSONObject?): ChatConduct? {
+            json ?: return null
+            val text = json.optString("text").takeIf { it.isNotEmpty() } ?: return null
+            return ChatConduct(if (json.optString("level") == "strict") "strict" else "warning", json.optInt("strikes"), text)
+        }
+    }
+}
+
 data class ChatSnapshot(
     val status: String = "loading",
     val theme: ChatTheme = ChatTheme(),
@@ -225,6 +243,8 @@ data class ChatSnapshot(
     val point: ChatPoint? = null,
     /** The customer's chat notification switch: when off, replies do not push to this phone. */
     val notify: Boolean = true,
+    /** Set when the last message used foul language; show it to the customer, then clear it with `dismissConduct()`. */
+    val conduct: ChatConduct? = null,
 ) {
     fun message(id: String?): ChatMessage? = id?.let { i -> messages.firstOrNull { it.id == i } }
 }

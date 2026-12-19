@@ -1,4 +1,4 @@
-import type { ChatConversation, ChatMessage, ChatTheme, ChatUser, Fetch } from './types.ts';
+import type { ChatConduct, ChatConversation, ChatMessage, ChatTheme, ChatUser, Fetch } from './types.ts';
 
 export class ChatPaused extends Error {
   readonly state: string;
@@ -110,7 +110,7 @@ export class ChatApi {
   }
 
   send(message: Record<string, unknown>) {
-    return this.call('POST', '/v1/chat/messages', message) as Promise<{ conversation: ChatConversation; messages: ChatMessage[] }>;
+    return this.call('POST', '/v1/chat/messages', message) as Promise<{ conversation: ChatConversation; messages: ChatMessage[]; conduct?: ChatConduct }>;
   }
 
   /** Uploads straight to storage with a short-lived link; our servers never see the bytes. */

@@ -53,6 +53,7 @@ struct ChatPage: Decodable {
     var conversation: ChatConversation?
     var messages: [ChatMessage]?
     var more: Bool?
+    var conduct: ChatConduct?
 }
 
 /// Talks to /v1/chat with an hour-long session from the chat key, renewed before it runs out.
