@@ -37,6 +37,8 @@ class RegisterInfo {
     this.pushStatus = 'unknown',
     this.pushToken,
     this.pushButtons = false,
+    this.installedAt,
+    this.appUpdatedAt,
   });
 
   final String platform;
@@ -51,6 +53,11 @@ class RegisterInfo {
   /// The app draws notifications itself and shows their buttons, so Android
   /// pushes with buttons may arrive as data for it to draw.
   final bool pushButtons;
+
+  /// When the phone says the app was first installed and last updated. The
+  /// platform uses them to tell a new install from an updated one.
+  final DateTime? installedAt;
+  final DateTime? appUpdatedAt;
 }
 
 class FlushResult {
@@ -479,6 +486,8 @@ class EngageClient {
       'pushStatus': info.pushStatus,
       'pushToken': ?(granted ? info.pushToken : null),
       'pushButtons': ?(info.pushButtons ? true : null),
+      'installedAt': ?info.installedAt?.toUtc().toIso8601String(),
+      'appUpdatedAt': ?info.appUpdatedAt?.toUtc().toIso8601String(),
     };
     await _store.write(_registerKey, jsonEncode(_pendingRegister));
     await flush(force: true);

@@ -18,7 +18,8 @@ let package = Package(
             name: "ft_engage_flutter",
             dependencies: [
                 .product(name: "FlutterFramework", package: "FlutterFramework")
-            ]
+            ],
+            resources: [.process("PrivacyInfo.xcprivacy")]
         )
     ]
 )

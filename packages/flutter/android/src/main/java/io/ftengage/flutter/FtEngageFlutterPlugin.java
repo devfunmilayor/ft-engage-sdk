@@ -72,6 +72,18 @@ public class FtEngageFlutterPlugin implements FlutterPlugin, ActivityAware, Meth
             result.success(context.getPackageName());
             return;
         }
+        if ("installDates".equals(call.method)) {
+            try {
+                final android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+                final java.util.Map<String, Long> dates = new java.util.HashMap<>();
+                dates.put("installed", info.firstInstallTime);
+                dates.put("updated", info.lastUpdateTime);
+                result.success(dates);
+            } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+                result.success(null);
+            }
+            return;
+        }
         if ("deviceModel".equals(call.method)) {
             final String maker = android.os.Build.MANUFACTURER == null ? "" : android.os.Build.MANUFACTURER;
             final String model = android.os.Build.MODEL == null ? "" : android.os.Build.MODEL;

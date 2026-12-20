@@ -41,6 +41,10 @@ public class FtEngageFlutterPlugin: NSObject, FlutterPlugin {
             result(Bundle.main.bundleIdentifier)
             return
         }
+        if call.method == "installDates" {
+            result(FtEngageFlutterPlugin.installDates())
+            return
+        }
         if call.method == "deviceModel" {
             result(FtEngageFlutterPlugin.deviceModel())
             return
@@ -54,6 +58,22 @@ public class FtEngageFlutterPlugin: NSObject, FlutterPlugin {
             if let token = FtEngageFlutterPlugin.appleToken() { found["appleToken"] = token }
             DispatchQueue.main.async { result(found) }
         }
+    }
+
+    /// The Documents folder is made at first install and survives updates; the
+    /// app binary is replaced by each update.
+    static func installDates() -> [String: Int] {
+        let files = FileManager.default
+        var dates: [String: Int] = [:]
+        if let documents = files.urls(for: .documentDirectory, in: .userDomainMask).first,
+           let made = (try? files.attributesOfItem(atPath: documents.path))?[.creationDate] as? Date {
+            dates["installed"] = Int(made.timeIntervalSince1970 * 1000)
+        }
+        if let binary = Bundle.main.executablePath,
+           let changed = (try? files.attributesOfItem(atPath: binary))?[.modificationDate] as? Date {
+            dates["updated"] = Int(changed.timeIntervalSince1970 * 1000)
+        }
+        return dates
     }
 
     static func appleToken() -> String? {

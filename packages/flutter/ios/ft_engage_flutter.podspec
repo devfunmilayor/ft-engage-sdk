@@ -7,6 +7,7 @@ Pod::Spec.new do |s|
   s.authors          = 'FT.Engage'
   s.source           = { :path => '.' }
   s.source_files     = 'ft_engage_flutter/Sources/ft_engage_flutter/**/*.swift'
+  s.resource_bundles = { 'ft_engage_flutter_privacy' => ['ft_engage_flutter/Sources/ft_engage_flutter/PrivacyInfo.xcprivacy'] }
   s.dependency 'Flutter'
   s.platform         = :ios, '13.0'
   s.weak_frameworks  = 'AdServices'

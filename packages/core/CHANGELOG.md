@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `RegisterInfo` takes `installedAt` and `appUpdatedAt`. Needs a platform version that accepts them.
+
 ## 0.35.0
 
 - `placeSupportCall` joins a call the team is already ringing (`SupportCallAttempt.merged`) and reports `CallRefusal.busy` when a call is under way.
