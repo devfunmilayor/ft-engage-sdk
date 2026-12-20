@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.36.0
 
 - Registration sends when the phone says the app was installed and last updated, so the console can tell new installs from updated ones. Needs a platform version that accepts the two dates.
 
