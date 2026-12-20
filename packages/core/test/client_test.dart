@@ -200,6 +200,22 @@ void main() {
     );
   });
 
+  test('register sends the install dates in UTC', () async {
+    final transport = ScriptedTransport();
+    final client = await makeClient(transport: transport);
+    await client.register(
+      RegisterInfo(
+        platform: 'android',
+        installedAt: DateTime.utc(2026, 12, 1, 10),
+        appUpdatedAt: DateTime.utc(2026, 12, 9, 10),
+      ),
+    );
+    await client.flush(force: true);
+    final body = transport.to('/v1/register').last.json;
+    expect(body['installedAt'], '2026-12-01T10:00:00.000Z');
+    expect(body['appUpdatedAt'], '2026-12-09T10:00:00.000Z');
+  });
+
   test(
     'register carries the device model, and leaves it out when unknown',
     () async {

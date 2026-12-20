@@ -39,6 +39,7 @@ class FtEngage with WidgetsBindingObserver {
   final String? _platform;
   final String? _appVersion;
   String? _deviceModel;
+  InstallDates? _installDates;
   String? _appId;
   final String? _timezone;
   final SessionTracker? sessions;
@@ -438,6 +439,7 @@ class FtEngage with WidgetsBindingObserver {
     final push = await _pushSource?.read() ?? PushState.unknown;
     if (!force && push == _lastPush) return;
     _lastPush = push;
+    final dates = _installDates ??= await readInstallDates();
     await client.register(
       RegisterInfo(
         platform: platform,
@@ -449,6 +451,8 @@ class FtEngage with WidgetsBindingObserver {
         pushStatus: push.status,
         pushToken: push.token,
         pushButtons: _pushButtons,
+        installedAt: dates.installed,
+        appUpdatedAt: dates.updated,
       ),
     );
   }

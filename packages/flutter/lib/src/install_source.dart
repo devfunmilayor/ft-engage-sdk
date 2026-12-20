@@ -36,6 +36,22 @@ Future<String?> readDeviceModel() async {
   }
 }
 
+typedef InstallDates = ({DateTime? installed, DateTime? updated});
+
+/// When the app was first installed and last updated, from the phone. Empty
+/// when the native side is not available.
+Future<InstallDates> readInstallDates() async {
+  try {
+    final found = await _channel.invokeMapMethod<String, int>('installDates');
+    DateTime? at(int? ms) => ms == null || ms <= 0
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+    return (installed: at(found?['installed']), updated: at(found?['updated']));
+  } on Object {
+    return (installed: null, updated: null);
+  }
+}
+
 /// Reads where the app was installed from: the Google Play install referrer
 /// on Android, the Apple Search Ads token on iOS 14.3 and later. Empty when
 /// the platform has neither or the native side is not available.

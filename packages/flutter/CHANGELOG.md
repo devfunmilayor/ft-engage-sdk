@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Registration sends when the phone says the app was installed and last updated, so the console can tell new installs from updated ones. Needs a platform version that accepts the two dates.
+
 ## 0.35.0
 
 - The chat is redesigned. It opens as a popup card that rises in with a soft spring and a dimmed backdrop, on a tablet or the web as a floating card. Text is set in FT.Engage's Outfit font, bundled with the package, in calmer sizes. Pass `fontFamily` to `EngageChatScreen` to use your own font.
