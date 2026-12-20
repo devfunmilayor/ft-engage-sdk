@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.36.0
 
 - `RegisterInfo` takes `installedAt` and `appUpdatedAt`. Needs a platform version that accepts them.
 
