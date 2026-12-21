@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.37.0
+
+- Version bump to match ft_engage_core 0.37.0.
+
 ## 0.36.0
 
 - Kept in step with `ft_engage_core` 0.36.0.
