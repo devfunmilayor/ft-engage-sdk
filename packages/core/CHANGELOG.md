@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.37.1
+
+- Version bump to match ft_engage_flutter 0.37.1.
+
 ## 0.37.0
 
 - Replay pictures are no longer lost. They go on mobile data as well as Wi-Fi, wait for the next day when over the daily budget (now 12 MB), are tried again when the install is not yet known, retry on their own every 30 seconds, and a failed error picture is kept. Pictures are sharper: 480 px wide, up to 40 a visit. Needs a platform version that accepts pictures up to 650 KB.
