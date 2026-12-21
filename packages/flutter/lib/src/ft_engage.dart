@@ -424,11 +424,13 @@ class FtEngage with WidgetsBindingObserver {
     client.close();
   }
 
-  String? _deviceTimezone() {
+  Future<String?> _deviceTimezone() async {
     final now = DateTime.now();
     return resolveTimezone(
       configured: _timezone,
-      deviceName: now.timeZoneName,
+      deviceName: _timezone == null
+          ? await readDeviceTimezone() ?? now.timeZoneName
+          : now.timeZoneName,
       offset: now.timeZoneOffset,
     );
   }
@@ -445,7 +447,7 @@ class FtEngage with WidgetsBindingObserver {
         platform: platform,
         appVersion: _appVersion,
         appId: _appId ??= await readAppId(),
-        timezone: _deviceTimezone(),
+        timezone: await _deviceTimezone(),
         locale: PlatformDispatcher.instance.locale.toLanguageTag(),
         deviceModel: _deviceModel ??= await readDeviceModel(),
         pushStatus: push.status,

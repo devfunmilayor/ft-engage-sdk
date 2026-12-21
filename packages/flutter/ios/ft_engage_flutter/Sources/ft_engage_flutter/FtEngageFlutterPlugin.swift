@@ -45,6 +45,10 @@ public class FtEngageFlutterPlugin: NSObject, FlutterPlugin {
             result(FtEngageFlutterPlugin.installDates())
             return
         }
+        if call.method == "timezone" {
+            result(TimeZone.current.identifier)
+            return
+        }
         if call.method == "deviceModel" {
             result(FtEngageFlutterPlugin.deviceModel())
             return

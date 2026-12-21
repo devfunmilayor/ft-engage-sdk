@@ -36,6 +36,18 @@ Future<String?> readDeviceModel() async {
   }
 }
 
+/// The phone's own zone name, such as `Africa/Lagos`, or null when the native
+/// side is not available. Dart alone only sees an abbreviation such as `WAT`.
+Future<String?> readDeviceTimezone() async {
+  try {
+    final raw = await _channel.invokeMethod<String>('timezone');
+    final text = raw?.trim();
+    return text == null || text.isEmpty ? null : text;
+  } on Object {
+    return null;
+  }
+}
+
 typedef InstallDates = ({DateTime? installed, DateTime? updated});
 
 /// When the app was first installed and last updated, from the phone. Empty
