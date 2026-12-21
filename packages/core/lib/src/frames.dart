@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -41,12 +42,13 @@ const maskingVersion = 1;
 class FrameConfig {
   const FrameConfig({
     this.level = PrivacyLevel.inputs,
-    this.width = 360,
-    this.maxPerVisit = 20,
-    this.minGap = const Duration(seconds: 1),
-    this.dailyBytes = 2 * 1024 * 1024,
-    this.everythingOnMobileData = false,
+    this.width = 480,
+    this.maxPerVisit = 40,
+    this.minGap = const Duration(milliseconds: 800),
+    this.dailyBytes = 12 * 1024 * 1024,
+    this.everythingOnMobileData = true,
     this.maskBudget = const Duration(milliseconds: 150),
+    this.retryEvery = const Duration(seconds: 30),
   });
 
   final PrivacyLevel level;
@@ -64,6 +66,9 @@ class FrameConfig {
 
   /// Masking that takes longer than this drops the frame.
   final Duration maskBudget;
+
+  /// How often frames that could not be sent are tried again.
+  final Duration retryEvery;
 }
 
 /// A 64-bit average hash of an 8x8 grey picture, as 16 hex characters.
@@ -122,7 +127,7 @@ class FrameUploader {
     required FramePost post,
     required Future<bool> Function() unmetered,
     this.config = const FrameConfig(),
-    this.maxWaiting = 30,
+    this.maxWaiting = 60,
   }) : _store = store,
        _clock = clock,
        _post = post,
@@ -137,6 +142,7 @@ class FrameUploader {
   final FramePost _post;
   final Future<bool> Function() _unmetered;
   final List<Map<String, Object?>> _waiting = [];
+  Timer? _retry;
   bool _disabled = false;
 
   int get waiting => _waiting.length;
@@ -145,7 +151,10 @@ class FrameUploader {
   Future<void> add(Map<String, Object?> frame, {required bool urgent}) async {
     if (_disabled) return;
     if (urgent) {
-      await _send(frame);
+      if (!await _send(frame)) {
+        _waiting.add(frame);
+        _later();
+      }
       return;
     }
     _waiting.add(frame);
@@ -155,12 +164,20 @@ class FrameUploader {
     await pump();
   }
 
+  void _later() {
+    if (_disabled || _waiting.isEmpty || _retry != null) return;
+    _retry = Timer(config.retryEvery, () {
+      _retry = null;
+      pump();
+    });
+  }
+
   /// Sends what waits when the network allows it.
   Future<void> pump() async {
     if (_disabled || _waiting.isEmpty) return;
-    if (!config.everythingOnMobileData && !await _unmetered()) return;
+    if (!config.everythingOnMobileData && !await _unmetered()) return _later();
     while (_waiting.isNotEmpty) {
-      if (!await _send(_waiting.first)) return;
+      if (!await _send(_waiting.first, keep: true)) return _later();
       _waiting.removeAt(0);
     }
   }
@@ -174,9 +191,16 @@ class FrameUploader {
     await _send(frame);
   }
 
-  void clear() => _waiting.clear();
+  void clear() {
+    _retry?.cancel();
+    _retry = null;
+    _waiting.clear();
+  }
 
-  Future<bool> _send(Map<String, Object?> frame) async {
+  /// True when the frame is finished with: sent, or refused for good. False
+  /// when it should wait and be tried again. A frame that is allowed to wait
+  /// (`keep`) also waits when today's data budget is used up.
+  Future<bool> _send(Map<String, Object?> frame, {bool keep = false}) async {
     final size = ((frame['data'] as String?)?.length ?? 0) * 3 ~/ 4;
     final day = _clock.now().toUtc().toIso8601String().substring(0, 10);
     final saved = await _store.read(budgetKey);
@@ -184,10 +208,10 @@ class FrameUploader {
     if (saved != null && saved.startsWith('$day:')) {
       used = int.tryParse(saved.substring(11)) ?? 0;
     }
-    if (used + size > config.dailyBytes) return true;
+    if (used + size > config.dailyBytes) return !keep;
     final status = await _post({
       for (final e in frame.entries)
-        if (e.key != 'sent') e.key: e.value,
+        if (e.key != 'sent' && e.key != 'tries') e.key: e.value,
     });
     if (status == 403) {
       _disabled = true;
@@ -195,6 +219,12 @@ class FrameUploader {
       return false;
     }
     if (status == null || status >= 500 || status == 429) return false;
+    if (status == 404 || status == 409) {
+      final tries = ((frame['tries'] as int?) ?? 0) + 1;
+      frame['tries'] = tries;
+      return tries >= 5;
+    }
+    if (status >= 400) return true;
     await _store.write(budgetKey, '$day:${used + size}');
     frame['sent'] = true;
     return true;
