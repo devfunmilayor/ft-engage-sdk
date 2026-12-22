@@ -514,7 +514,9 @@ class EngageClient {
       if (revenue != null) 'revenue': revenue.toJson(),
       if (props.isNotEmpty) 'props': Map<String, Object?>.from(props),
     });
-    if (_queue.length >= config.batchSize) {
+    if (name.startsWith('inapp.') && config.flushInterval != null) {
+      unawaited(flush());
+    } else if (_queue.length >= config.batchSize) {
       unawaited(flush(fullBatchesOnly: true));
     }
     final listener = onTracked;
