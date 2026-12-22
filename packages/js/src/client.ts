@@ -432,6 +432,7 @@ export class FtEngage {
     if (name === 'app.opened' && this.now().getTime() - this.openedAt < 2000) return;
     const revenue = options.revenue === undefined ? undefined : checkRevenue(options.revenue);
     this.enqueue(name, cleanProps(props), options.screen ?? this.screenName ?? undefined, this.now(), revenue);
+    if (name.startsWith('inapp.') && this.config.flushIntervalMs !== null) void this.flush().catch(() => {});
   }
 
   screen(name: string) {
