@@ -80,6 +80,8 @@ export const readPage = (doc: Document = document): ScreenContent => {
   };
 };
 
+const secretPage = (doc: Document) => doc.querySelector('input[type="password"], input[autocomplete="one-time-code"]') !== null;
+
 export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (() => void) => {
   const w = globalThis.window;
   if (!w) return () => undefined;
@@ -117,11 +119,22 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
       if (!target || target.closest(SENSITIVE)) return;
       const hit = target.closest(INTERACTIVE);
       const label = hit ? text(hit).slice(0, 40) || labelOf(hit) : null;
+      if (!secretPage(w.document)) engage.touched({ k: 'tap', x: Math.max(0, Math.round(e.clientX)), y: Math.max(0, Math.round(e.clientY)), ...(hit ? {} : { dead: true as const }) });
+      frame('change', undefined, 300);
       engage.tap({ x: e.clientX / Math.max(1, w.innerWidth), y: e.clientY / Math.max(1, w.innerHeight), label, dead: !hit });
     };
     w.document.addEventListener('click', onClick, true);
     stops.push(() => w.document.removeEventListener('click', onClick, true));
   }
+  let settling: ReturnType<typeof setTimeout> | undefined;
+  const onScroll = () => {
+    settling ??= setTimeout(() => {
+      settling = undefined;
+      frame('change');
+    }, 500);
+  };
+  w.document.addEventListener('scroll', onScroll, true);
+  stops.push(() => w.document.removeEventListener('scroll', onScroll, true));
   if (options.errors !== false) {
     const onError = (e: ErrorEvent) => engage.error(e.error ?? e.message, { source: 'window' });
     const onRejection = (e: PromiseRejectionEvent) => engage.error(e.reason, { source: 'promise' });

@@ -70,6 +70,7 @@ class FtEngageChat {
   Timer? _typingOff;
   DateTime _lastTyping = DateTime(2000);
   bool _visible = false;
+  String? _focus;
   ChatSocket? _socket;
   void Function()? _stopLive;
   final _media = <String, String>{};
@@ -223,6 +224,9 @@ class FtEngageChat {
       for (final c in s.conversations) {
         if (current == null && !c.ended) current = c;
       }
+      for (final c in s.conversations) {
+        if (current == null && c.id == _focus) current = c;
+      }
       _set(
         _snap.copyWith(
           status: 'ready',
@@ -259,6 +263,13 @@ class FtEngageChat {
     }
   }
 
+  /// The chat a notification is about. An open chat still comes first; an ended
+  /// one is shown so the person picks up where they left off, and can rate it.
+  Future<void> focus(String conversationId) async {
+    _focus = conversationId;
+    await refresh();
+  }
+
   /// The chat screen appeared: go live and mark what is shown as read.
   void show() {
     _visible = true;
@@ -289,6 +300,7 @@ class FtEngageChat {
       };
     try {
       _stopLive = await _socket!.events(c.id, c.lastSeq, _onEvent);
+      if (!_wantLive) hide();
     } on Object {
       _stopLive = null;
     }
@@ -708,6 +720,7 @@ class FtEngageChat {
   void startNewChat() {
     final c = _snap.conversation;
     if (c == null || !c.ended) return;
+    _focus = null;
     _set(
       _snap.copyWith(
         earlier: [c, ..._snap.earlier.where((x) => x.id != c.id)],

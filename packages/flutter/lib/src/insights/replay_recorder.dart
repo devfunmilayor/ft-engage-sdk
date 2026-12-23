@@ -30,6 +30,11 @@ class ReplayRecorder extends InsightsListener {
 
   /// Takes a masked frame of the app. Set by `EngageInsights`.
   FrameTaker? takeFrame;
+
+  /// Set from the last frame: the screen asks for a secret, so tap positions
+  /// are not kept.
+  bool secretScreen = false;
+  bool _secretName = false;
   final LayoutCapture _capture;
   int _framesThisVisit = 0;
   DateTime? _lastFrameAt;
@@ -52,6 +57,10 @@ class ReplayRecorder extends InsightsListener {
   void screenChanged(String name) {
     _offset = 0;
     _content = 0;
+    secretScreen = false;
+    _secretName = secretText(name.replaceAll(RegExp(r'[_\-.]'), ' '));
+    _frameTimer?.cancel();
+    _frameTimer = null;
     _sentOffset = -1000;
     buffer.screen(name);
     schedule(settle);
@@ -73,10 +82,25 @@ class ReplayRecorder extends InsightsListener {
   }
 
   void _scheduleFrame(FrameReason why) {
-    if (frames == null) return;
-    _frameTimer?.cancel();
+    if (frames == null || (_frameTimer?.isActive ?? false)) return;
     _frameTimer = Timer(settle, () => unawaited(frame(why)));
   }
+
+  /// A drag that ended, shown in replay as the finger moving.
+  void swiped(double x, double y, double toX, double toY, Duration took) {
+    _scheduleFrame(FrameReason.change);
+    if (!_keepTouches) return;
+    buffer.swipe(
+      x.round(),
+      y.round(),
+      toX.round(),
+      toY.round(),
+      millis: took.inMilliseconds,
+    );
+  }
+
+  bool get _keepTouches =>
+      buffer.config.recordTouches && !secretScreen && !_secretName;
 
   /// Takes, masks and queues one frame. Error frames are sent at once.
   Future<void> frame(FrameReason why, {String? error}) async {
@@ -133,7 +157,13 @@ class ReplayRecorder extends InsightsListener {
   }
 
   @override
-  void tapped(TapRecord tap) => schedule(afterTap);
+  void tapped(TapRecord tap) {
+    if (_keepTouches) {
+      buffer.tap(tap.x.round(), tap.y.round(), dead: tap.dead, rage: tap.rage);
+    }
+    schedule(afterTap);
+    _scheduleFrame(FrameReason.change);
+  }
 
   @override
   void scrolled(double offset, double contentHeight) {
@@ -149,6 +179,7 @@ class ReplayRecorder extends InsightsListener {
       buffer.scroll(offset.round(), contentHeight: contentHeight.round());
     }
     schedule(settle);
+    _scheduleFrame(FrameReason.change);
   }
 
   void mark(String kind) => buffer.mark(kind);

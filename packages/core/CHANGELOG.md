@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.38.0
+
+- Replay shows the real screen: only sensitive values are painted over (passwords, PINs, codes, BVN, NIN, SSN, SIN, card, account and ID numbers, emails and phone numbers). Names and amounts are now visible; use `PrivacyLevel.inputs` for the old behaviour.
+- Replay shows taps and swipes. Frames are taken more often and on any network, up to 30 MB a day.
+- Support chat: a chat screen left open in the background no longer stops reply notifications, and `EngageChatScreen.openFromPush` opens the right chat from a tapped notification, even one that launched the app.
+- In-app events are sent at once.
+
 ## 0.37.1
 
 - Version bump to match ft_engage_flutter 0.37.1.

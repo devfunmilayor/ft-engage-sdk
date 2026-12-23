@@ -19,6 +19,7 @@ class ReplayConfig {
     this.scrollInterval = const Duration(milliseconds: 200),
     this.captureFieldText = false,
     this.captureScreenText = true,
+    this.recordTouches = true,
     this.frames = const FrameConfig(),
   }) : assert(sampleRate >= 0 && sampleRate <= 1, 'sampleRate is 0 to 1'),
        assert(maxNodes > 0 && maxNodes <= 250, 'maxNodes is 1 to 250'),
@@ -32,6 +33,10 @@ class ReplayConfig {
   /// Puts the words of text on screen into replay frames, masked on the
   /// device. Field values follow [captureFieldText].
   final bool captureScreenText;
+
+  /// Keeps where the finger went, so replay shows the movement. Never kept on
+  /// password, PIN or code screens, or for areas marked sensitive.
+  final bool recordTouches;
   final double sampleRate;
   final int maxNodes;
   final Duration snapshotInterval;
@@ -147,6 +152,18 @@ class ReplayBuffer {
 
   void scroll(int offset, {int? contentHeight}) {
     _add({'k': 'scroll', 'so': offset < 0 ? 0 : offset, 'ch': ?contentHeight});
+  }
+
+  /// A drag across the screen, so replay can show how the finger moved.
+  void swipe(int x, int y, int toX, int toY, {required int millis}) {
+    _add({
+      'k': 'swipe',
+      'x': x < 0 ? 0 : x,
+      'y': y < 0 ? 0 : y,
+      'x2': toX < 0 ? 0 : toX,
+      'y2': toY < 0 ? 0 : toY,
+      'd': millis.clamp(1, 60000),
+    });
   }
 
   void mark(String kind) {

@@ -10,9 +10,25 @@ private func holdsPersonalData(_ text: String) -> Bool {
     return redactText(plain, max: 100_000) != plain
 }
 
-private func alwaysHidden(_ view: UIView) -> Bool {
-    if view.engageSensitive || view is UITextField || view is UISearchBar { return true }
-    if let text = view as? UITextView, text.isEditable || text.isSecureTextEntry { return true }
+@MainActor private func secretTraits(_ traits: UITextInputTraits) -> Bool {
+    if traits.isSecureTextEntry ?? false { return true }
+    if let kind = traits.keyboardType, [.emailAddress, .phonePad, .namePhonePad].contains(kind) { return true }
+    guard let content = traits.textContentType ?? nil else { return false }
+    return [.password, .newPassword, .oneTimeCode, .creditCardNumber, .emailAddress, .telephoneNumber].contains(content)
+}
+
+@MainActor private func alwaysHidden(_ view: UIView, level: PrivacyLevel) -> Bool {
+    if view.engageSensitive { return true }
+    if let field = view as? UITextField {
+        if level != .sensitive { return true }
+        let label = [field.placeholder, field.accessibilityLabel].compactMap { $0 }.joined(separator: " ")
+        return hideField(value: field.text ?? "", label: label, secret: secretTraits(field))
+    }
+    if view is UISearchBar { return level != .sensitive }
+    if let text = view as? UITextView, text.isEditable || text.isSecureTextEntry {
+        if level != .sensitive { return true }
+        return hideField(value: text.text ?? "", label: text.accessibilityLabel ?? "", secret: secretTraits(text))
+    }
     let name = NSStringFromClass(type(of: view))
     return ["WKWebView", "AVPlayer", "MKMapView", "AVCaptureVideoPreview", "PreviewView"].contains { name.contains($0) }
 }
@@ -25,12 +41,14 @@ private func alwaysHidden(_ view: UIView) -> Bool {
         guard !view.isHidden, view.alpha > 0.01 else { return }
         let frame = view.convert(view.bounds, to: window)
         guard frame.intersects(window.bounds) else { return }
-        if alwaysHidden(view) {
+        if alwaysHidden(view, level: level) {
             rects.append(frame)
             return
         }
         if let label = view as? UILabel {
-            if level != .inputs || holdsPersonalData(label.text ?? "") { rects.append(frame) }
+            let text = label.text ?? ""
+            let hide = level == .sensitive ? !sensitiveSpans(text).isEmpty : level != .inputs || holdsPersonalData(text)
+            if hide { rects.append(frame) }
         } else if level == .structure, view is UIImageView {
             rects.append(frame)
         }
@@ -89,12 +107,15 @@ enum FrameCapture {
         } catch {
             return nil
         }
-        return (request.results ?? []).compactMap { o in
-            guard let text = o.topCandidates(1).first?.string else { return nil }
-            return level != .inputs || holdsPersonalData(text) ? o.boundingBox : nil
+        return (request.results ?? []).flatMap { o -> [CGRect] in
+            guard let top = o.topCandidates(1).first else { return [] }
+            if level == .sensitive {
+                return sensitiveSpans(top.string).map { (try? top.boundingBox(for: $0))?.boundingBox ?? o.boundingBox }
+            }
+            return level != .inputs || holdsPersonalData(top.string) ? [o.boundingBox] : []
         }
         #else
-        return level == .inputs ? [] : nil
+        return level == .inputs || level == .sensitive ? [] : nil
         #endif
     }
 

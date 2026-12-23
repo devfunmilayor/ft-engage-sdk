@@ -10,6 +10,31 @@ private func holdsPersonalData(_ text: String) -> Bool {
     return redactText(plain, max: 100_000) != plain
 }
 
+/// Passwords, codes, identity, card and account numbers, email addresses and phone numbers. Nothing else.
+private func holdsSecrets(_ text: String) -> Bool {
+    if text.range(of: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", options: .regularExpression) != nil { return true }
+    guard let runs = try? NSRegularExpression(pattern: "\\+?\\(?\\d(?:[\\d ()\\-/.]*\\d)?") else { return true }
+    return runs.matches(in: text, range: NSRange(text.startIndex..., in: text)).contains { match in
+        guard let range = Range(match.range, in: text) else { return false }
+        let run = String(text[range])
+        if run.filter(\.isNumber).count < 6 { return false }
+        if run.range(of: "^(?:\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+\\.\\d{1,2})$", options: .regularExpression) != nil { return false }
+        let before = String(text[..<range.lowerBound])
+        return before.range(of: "(?:[₦$€£¥₵]|NGN|USD|EUR|GBP|GHS|KES|ZAR|CAD)\\s?$", options: .regularExpression) == nil
+    }
+}
+
+private func hideInput(_ field: UITextField) -> Bool {
+    if field.isSecureTextEntry { return true }
+    if [.emailAddress, .phonePad].contains(field.keyboardType) { return true }
+    if let content = field.textContentType, [.password, .newPassword, .oneTimeCode, .creditCardNumber, .emailAddress, .telephoneNumber].contains(content) { return true }
+    let label = [field.placeholder, field.accessibilityLabel].compactMap { $0 }.joined(separator: " ")
+    let names = "pass[\\s_-]?(?:word|code)|\\bpin\\b|\\botp\\b|one.?time|\\bcvv\\b|card[\\s_-]?number|account[\\s_-]?number|\\bbvn\\b|\\bnin\\b|\\bssn\\b|social security|\\bsin\\b|passport|national id|id number|date of birth"
+    if label.range(of: names, options: [.regularExpression, .caseInsensitive]) != nil { return true }
+    let value = (field.text ?? "").replacingOccurrences(of: " ", with: "")
+    return holdsSecrets(field.text ?? "") || (label.isEmpty && value.count >= 3 && value.allSatisfy(\.isNumber))
+}
+
 private func nativeId(_ view: UIView) -> String? {
     for name in ["nativeID", "nativeId"] where view.responds(to: NSSelectorFromString(name)) {
         if let value = view.value(forKey: name) as? String { return value }
@@ -17,9 +42,11 @@ private func nativeId(_ view: UIView) -> String? {
     return nil
 }
 
-private func alwaysHidden(_ view: UIView) -> Bool {
-    if nativeId(view) == "ft-engage-sensitive" || view is UITextField || view is UISearchBar { return true }
-    if let text = view as? UITextView, text.isEditable || text.isSecureTextEntry { return true }
+private func alwaysHidden(_ view: UIView, level: String) -> Bool {
+    if nativeId(view) == "ft-engage-sensitive" { return true }
+    if level == "sensitive", let field = view as? UITextField { return hideInput(field) }
+    if view is UITextField || view is UISearchBar { return level != "sensitive" }
+    if let text = view as? UITextView, text.isEditable || text.isSecureTextEntry { return level != "sensitive" || text.isSecureTextEntry || holdsSecrets(text.text ?? "") }
     let name = NSStringFromClass(type(of: view))
     return ["WKWebView", "AVPlayer", "MKMapView", "AVCaptureVideoPreview", "RCTVideo", "Camera"].contains { name.contains($0) }
 }
@@ -30,11 +57,11 @@ private func maskRects(in window: UIWindow, level: String) -> [CGRect] {
         guard !view.isHidden, view.alpha > 0.01 else { return }
         let frame = view.convert(view.bounds, to: window)
         guard frame.intersects(window.bounds) else { return }
-        if alwaysHidden(view) {
+        if alwaysHidden(view, level: level) {
             rects.append(frame)
             return
         }
-        if let label = view as? UILabel, level != "inputs" || holdsPersonalData(label.text ?? "") {
+        if let label = view as? UILabel, level == "sensitive" ? holdsSecrets(label.text ?? "") : level != "inputs" || holdsPersonalData(label.text ?? "") {
             rects.append(frame)
         } else if level == "structure", view is UIImageView || NSStringFromClass(type(of: view)).contains("ImageView") {
             rects.append(frame)
@@ -84,7 +111,8 @@ class FtEngageCapture: NSObject {
                 }
                 let size = raw.size
                 let found = (request.results ?? []).compactMap { o -> CGRect? in
-                    guard let text = o.topCandidates(1).first?.string, level != "inputs" || holdsPersonalData(text) else { return nil }
+                    guard let text = o.topCandidates(1).first?.string,
+                          level == "sensitive" ? holdsSecrets(text) : level != "inputs" || holdsPersonalData(text) else { return nil }
                     let b = o.boundingBox
                     return CGRect(x: b.minX * size.width, y: (1 - b.maxY) * size.height, width: b.width * size.width, height: b.height * size.height)
                 }

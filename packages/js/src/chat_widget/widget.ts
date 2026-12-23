@@ -209,6 +209,13 @@ export const mountChatWidget = (chat: FtEngageChat, options: WidgetOptions = {})
     render(snap);
   };
 
+  /** A hidden tab is not reading: replies must push instead. */
+  const onVisibility = () => {
+    if (!open) return;
+    if (globalThis.document?.visibilityState === 'hidden') chat.hide();
+    else chat.show();
+  };
+  globalThis.document?.addEventListener?.('visibilitychange', onVisibility);
   launcher.addEventListener('click', () => setOpen(!open));
   list.addEventListener('scroll', () => {
     if (list.scrollTop < 80) void chat.loadOlder();
@@ -221,6 +228,7 @@ export const mountChatWidget = (chat: FtEngageChat, options: WidgetOptions = {})
     close: () => setOpen(false),
     destroy: () => {
       stop();
+      globalThis.document?.removeEventListener?.('visibilitychange', onVisibility);
       chat.hide();
       host.remove();
       rated = new Set();

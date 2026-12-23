@@ -6,7 +6,7 @@ final class FrameTests: XCTestCase {
 
     private func make(_ t: FakeTransport, _ flag: Flag, budget: Int = 2 * 1024 * 1024) throws -> FtEngage {
         var config = EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com")!)
-        config.frames = FrameConfig(minGap: 0, dailyBytes: budget)
+        config.frames = FrameConfig(minGap: 0, dailyBytes: budget, everythingOnMobileData: false)
         return try FtEngage(config: config, storage: MemoryStorage(), transport: t, now: { Date() }, unmetered: { flag.wifi })
     }
 
@@ -64,7 +64,7 @@ final class FrameTests: XCTestCase {
         let flag = Flag()
         flag.wifi = true
         var config = EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com")!)
-        config.frames = FrameConfig(minGap: 0)
+        config.frames = FrameConfig(minGap: 0, everythingOnMobileData: false)
         let engage = try FtEngage(config: config, storage: MemoryStorage(), transport: t, unmetered: { flag.wifi })
         await engage.screen("Home")
         await engage.frameTaken(shot("00000000ffffffff"), why: .error)

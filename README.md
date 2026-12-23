@@ -55,7 +55,7 @@ Servers use a **secret key** (`sk_...`) and keep it out of every app. Each libra
 | NDPA consent receipts (`recordConsent`) | Yes | Yes, with a consent banner | Yes | Yes | Yes |
 | Chat with your team (own `ck_` key): replies, photos, voice notes, read ticks, offline | `EngageChatScreen` | `startChatWidget` | `useChat` | `EngageChatView` (`FtEngageChatUI`) | `EngageChatScreen` (`ft-engage-android-chat`) |
 
-Everything is masked on the device before it leaves: field values are never read, and emails, amounts of money and runs of four or more digits are replaced. Mark anything private as sensitive to keep it out completely: `EngageSensitive` in Flutter, `data-engage-sensitive` on the web, and `view.engageSensitive = true` on iOS and Android.
+Masking happens on the device. Events and screen words never carry field values, emails, amounts or long numbers. Replay pictures show the screen as it was with passwords, PINs, codes, identity, card and account numbers, emails and phone numbers painted over ([what is covered](docs/replay.md#what-is-painted-over)). Mark anything private as sensitive to keep it out completely: `EngageSensitive` in Flutter, `data-engage-sensitive` on the web, and `view.engageSensitive = true` on iOS and Android.
 
 ## Integrate
 

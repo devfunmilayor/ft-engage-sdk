@@ -1,6 +1,7 @@
 import type { CapturedFrame, PrivacyLevel } from './frames.ts';
 import { fnv } from './ids.ts';
 import { redactText } from './redact.ts';
+import { coverText, hideField } from './sensitive.ts';
 
 const DROP = new Set(['SCRIPT', 'NOSCRIPT', 'TEMPLATE', 'OBJECT', 'EMBED', 'PORTAL', 'META', 'BASE']);
 const BOXED = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'IFRAME', 'VIDEO', 'AUDIO', 'CANVAS', 'FRAME']);
@@ -14,6 +15,32 @@ const holdsPersonalData = (text: string) => {
 const bars = (text: string) => text.replace(/\S/g, '█');
 
 const FALLBACK_HEIGHT: Record<string, number> = { INPUT: 44, SELECT: 44, TEXTAREA: 88, IFRAME: 180, VIDEO: 200, AUDIO: 54, CANVAS: 160 };
+
+const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+
+const fieldLabel = (el: Element): string => {
+  const id = el.getAttribute('id');
+  const named = id ? Array.from(el.ownerDocument?.querySelectorAll('label') ?? []).find((l) => l.getAttribute('for') === id) : undefined;
+  return ['aria-label', 'placeholder', 'name', 'id', 'autocomplete']
+    .map((a) => el.getAttribute(a) ?? '')
+    .concat(named?.textContent ?? '', el.closest('label')?.textContent ?? '')
+    .join(' ')
+    .replace(/[_-]+/g, ' ')
+    .trim();
+};
+
+/** Shows a harmless field as it was, typed value and all. False when it must be covered. */
+const showField = (copy: Element, from: Element): boolean => {
+  const value = (from as HTMLInputElement).value ?? from.getAttribute('value') ?? '';
+  const type = (from.getAttribute('type') ?? '').toLowerCase();
+  const label = fieldLabel(from) + (/cc-|password|one-time-code/.test(from.getAttribute('autocomplete') ?? '') ? ' password' : '');
+  if (type === 'file' || hideField({ value, label, type })) return false;
+  copy.removeAttribute('autocomplete');
+  if (from.tagName === 'INPUT') copy.setAttribute('value', value);
+  else if (from.tagName === 'TEXTAREA') copy.textContent = value;
+  else for (const option of Array.from(copy.querySelectorAll('option'))) option.toggleAttribute('selected', option.getAttribute('value') === value || option.textContent === value);
+  return true;
+};
 
 const box = (doc: Document, from: Element): HTMLElement => {
   const r = from.getBoundingClientRect?.();
@@ -53,9 +80,10 @@ export const snapshotDom = (doc: Document, level: PrivacyLevel, budgetMs = 250):
         }
         if (name === 'value' || name === 'autocomplete') el.removeAttribute(attr.name);
       }
+      const shown = level === 'sensitive' && FIELDS.has(el.tagName) && !from.closest('[data-engage-sensitive]') && showField(el, from);
       if (DROP.has(el.tagName)) {
         replace.push([el, doc.createTextNode('') as unknown as Element]);
-      } else if (BOXED.has(el.tagName) || from.closest('[data-engage-sensitive]') === from) {
+      } else if ((BOXED.has(el.tagName) && !shown) || from.closest('[data-engage-sensitive]') === from) {
         replace.push([el, box(doc, from)]);
       } else if (el.tagName === 'IMG' || el.tagName === 'PICTURE' || el.tagName === 'svg') {
         if (level === 'structure') replace.push([el, box(doc, from)]);
@@ -71,7 +99,8 @@ export const snapshotDom = (doc: Document, level: PrivacyLevel, budgetMs = 250):
     for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n as Text);
     for (const t of texts) {
       const value = t.nodeValue ?? '';
-      if (level !== 'inputs' || holdsPersonalData(value)) t.nodeValue = bars(value);
+      if (level === 'sensitive') t.nodeValue = coverText(value);
+      else if (level !== 'inputs' || holdsPersonalData(value)) t.nodeValue = bars(value);
     }
     if (Date.now() - started > budgetMs) return null;
     const css: string[] = [];

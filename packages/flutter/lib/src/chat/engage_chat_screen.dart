@@ -15,6 +15,8 @@ import 'chat_style.dart';
 import 'chat_text.dart';
 import 'previous_chats.dart';
 
+int _showing = 0;
+
 /// The ready-made chat screen: push it with [EngageChatScreen.open]. Everything the customer needs is here: replies,
 /// photos, voice notes, read ticks, typing, offline sending, locked endings and an animated rating.
 class EngageChatScreen extends StatefulWidget {
@@ -37,6 +39,37 @@ class EngageChatScreen extends StatefulWidget {
   /// Adds a Call button to the header. Give it a function that opens the call screen from ft_engage_calls, for
   /// example `(context) => showSupportCall(context, engage.client)`. Every call with the team is recorded.
   final Future<void> Function(BuildContext context)? onCall;
+
+  /// Whether a chat screen is on the navigator now.
+  static bool get isShowing => _showing > 0;
+
+  /// Opens the chat for a tapped notification, including one that launched the
+  /// app: waits for the navigator, for [ready] (say, your splash screen having
+  /// moved on) and for the chat, then opens it once, on the chat the
+  /// notification is about.
+  static Future<bool> openFromPush(
+    GlobalKey<NavigatorState> navigator, {
+    required Future<FtEngageChat?> Function() chat,
+    String? conversationId,
+    bool Function()? ready,
+    Future<void> Function(BuildContext context)? onCall,
+    String? fontFamily,
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    const step = Duration(milliseconds: 100);
+    for (var waited = Duration.zero; waited < timeout; waited += step) {
+      if (navigator.currentContext != null && (ready?.call() ?? true)) break;
+      await Future<void>.delayed(step);
+    }
+    final found = await chat();
+    final context = navigator.currentContext;
+    if (found == null || context == null || !context.mounted) return false;
+    if (conversationId != null) unawaited(found.focus(conversationId));
+    if (!isShowing) {
+      unawaited(open(context, found, onCall: onCall, fontFamily: fontFamily));
+    }
+    return true;
+  }
 
   static Future<void> open(
     BuildContext context,
@@ -89,7 +122,8 @@ class EngageChatScreen extends StatefulWidget {
   State<EngageChatScreen> createState() => _EngageChatScreenState();
 }
 
-class _EngageChatScreenState extends State<EngageChatScreen> {
+class _EngageChatScreenState extends State<EngageChatScreen>
+    with WidgetsBindingObserver {
   late final ChatCapture _capture = ChatCapture(
     (event) => widget.chat.captured(event),
   );
@@ -109,6 +143,8 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
     _snap = widget.chat.snapshot;
     _sub = widget.chat.changes.listen(_on);
     widget.chat.show();
+    _showing += 1;
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_capture.start(block: _snap.blockScreenshots));
     _scroll.addListener(() {
       if (_scroll.position.maxScrollExtent - _scroll.position.pixels < 200) {
@@ -172,7 +208,21 @@ class _EngageChatScreenState extends State<EngageChatScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        widget.chat.show();
+      case AppLifecycleState.paused || AppLifecycleState.hidden:
+        widget.chat.hide();
+      case AppLifecycleState.inactive || AppLifecycleState.detached:
+        break;
+    }
+  }
+
+  @override
   void dispose() {
+    _showing -= 1;
+    WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     widget.chat.hide();
     unawaited(_capture.stop());

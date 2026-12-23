@@ -219,7 +219,17 @@ class _EngageInsightsState extends State<EngageInsights> {
     final recorder = _recorder;
     final wasMulti = _multi;
     if (_touches.isEmpty) _multi = false;
-    if (touch == null || recorder == null || wasMulti || touch.moved) return;
+    if (touch == null || recorder == null || wasMulti) return;
+    if (touch.moved) {
+      widget.engage.replay?.swiped(
+        touch.start.dx,
+        touch.start.dy,
+        event.position.dx,
+        event.position.dy,
+        DateTime.now().difference(touch.at),
+      );
+      return;
+    }
     if (DateTime.now().difference(touch.at) > _tapTime) return;
     final size = MediaQuery.maybeSizeOf(context);
     if (size == null) return;
@@ -304,7 +314,13 @@ class _EngageInsightsState extends State<EngageInsights> {
     final config = widget.engage.replay?.buffer.config.frames;
     final boundary = _frameKey.currentContext?.findRenderObject();
     if (config == null || boundary is! RenderRepaintBoundary) return null;
-    return captureFrame(boundary, config);
+    final context = _frameKey.currentContext;
+    return captureFrame(
+      boundary,
+      config,
+      elements: context is Element ? context : null,
+      onSecret: (secret) => widget.engage.replay?.secretScreen = secret,
+    );
   }
 
   @override

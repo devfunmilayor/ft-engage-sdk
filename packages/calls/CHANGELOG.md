@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.0
+
+- Works with ft_engage_flutter 0.38.0.
+
 ## 0.37.1
 
 - Version bump to match ft_engage_core 0.37.1.

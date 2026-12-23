@@ -18,7 +18,7 @@ export const takeFrame = async (engage: FtEngage, why: FrameReason, error?: stri
   if (!capture || !frames || !engage.recordingFrames) return;
   if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
   try {
-    const shot = await capture(frames.level ?? 'inputs', frames.maskBudgetMs ?? 600);
+    const shot = await capture(frames.level ?? 'sensitive', frames.maskBudgetMs ?? 600);
     if (shot) await engage.frameTaken(shot, why, error);
   } catch {
     return;

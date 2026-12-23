@@ -11,7 +11,7 @@ class FrameTest {
     private var wifi = false
 
     private fun make(t: FakeTransport, budget: Int = 2 * 1024 * 1024) =
-        FtEngage(EngageConfig("pk_test_android", "https://api.example.com", frames = FrameConfig(minGapMs = 0, dailyBytes = budget)), MemoryStorage(), t, { System.currentTimeMillis() }, direct, { wifi })
+        FtEngage(EngageConfig("pk_test_android", "https://api.example.com", frames = FrameConfig(minGapMs = 0, dailyBytes = budget, everythingOnMobileData = false)), MemoryStorage(), t, { System.currentTimeMillis() }, direct, { wifi })
 
     private fun shot(hash: String, bytes: Int = 300) = CapturedFrame(ByteArray(bytes) { 7 }, "image/jpeg", 360, 780, hash)
 

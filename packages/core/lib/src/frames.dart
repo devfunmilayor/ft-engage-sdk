@@ -8,8 +8,13 @@ import 'storage.dart';
 
 /// What is painted over in a real-screen frame, before it leaves the device.
 enum PrivacyLevel {
-  /// Text inputs, secure fields, anything marked sensitive, platform views
-  /// and any visible text that holds personal data. The default.
+  /// Only what is sensitive: passwords, PINs, codes, card, account and
+  /// identity numbers, email, phone and anything marked sensitive. The screen
+  /// is otherwise shown as it was. The default.
+  sensitive('sensitive'),
+
+  /// Every text input, secure fields, anything marked sensitive, platform
+  /// views and any visible text that holds personal data.
   inputs('inputs'),
 
   /// Everything above and all text.
@@ -36,16 +41,16 @@ enum FrameReason {
 }
 
 /// The version of the masking rules. Sent with every frame for audit.
-const maskingVersion = 1;
+const maskingVersion = 2;
 
 /// How real-screen frames are taken and sent.
 class FrameConfig {
   const FrameConfig({
-    this.level = PrivacyLevel.inputs,
+    this.level = PrivacyLevel.sensitive,
     this.width = 480,
-    this.maxPerVisit = 40,
-    this.minGap = const Duration(milliseconds: 800),
-    this.dailyBytes = 12 * 1024 * 1024,
+    this.maxPerVisit = 120,
+    this.minGap = const Duration(milliseconds: 500),
+    this.dailyBytes = 30 * 1024 * 1024,
     this.everythingOnMobileData = true,
     this.maskBudget = const Duration(milliseconds: 150),
     this.retryEvery = const Duration(seconds: 30),
