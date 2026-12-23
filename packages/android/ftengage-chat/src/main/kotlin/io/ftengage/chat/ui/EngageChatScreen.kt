@@ -54,6 +54,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import android.view.View
+import android.view.ViewTreeObserver
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -101,9 +104,16 @@ fun EngageChatScreen(
     var backOnline by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
 
-    DisposableEffect(chat) {
+    val view = LocalView.current
+    DisposableEffect(chat, view) {
         chat.show()
-        onDispose { chat.hide() }
+        // Off screen, the chat must stop looking open, or replies would not be pushed.
+        val seen = ViewTreeObserver.OnWindowVisibilityChangeListener { if (it == View.VISIBLE) chat.show() else chat.hide() }
+        view.viewTreeObserver.addOnWindowVisibilityChangeListener(seen)
+        onDispose {
+            view.viewTreeObserver.removeOnWindowVisibilityChangeListener(seen)
+            chat.hide()
+        }
     }
     WatchCaptures(snap.blockScreenshots) { event -> scope.launch { chat.captured(event) } }
     LaunchedEffect(snap.status) {

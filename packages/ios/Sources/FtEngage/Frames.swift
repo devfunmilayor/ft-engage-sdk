@@ -2,6 +2,8 @@ import Foundation
 
 /// What is painted over in a real-screen frame before it leaves the device.
 public enum PrivacyLevel: String, Sendable {
+    /// The screen as it was, with only sensitive values covered: passwords, PINs, codes and identity, card and account numbers.
+    case sensitive
     /// Text inputs, secure fields, anything marked sensitive, web views, video and any visible text holding personal data.
     case inputs
     /// Everything above and all text.
@@ -17,7 +19,7 @@ public enum FrameReason: String, Sendable {
 }
 
 /// The version of the masking rules, sent with every frame.
-public let maskingVersion = 1
+public let maskingVersion = 2
 
 /// How real-screen frames are taken and sent. Replay is off until you pass one in `EngageConfig.frames`.
 public struct FrameConfig: Sendable {
@@ -28,8 +30,8 @@ public struct FrameConfig: Sendable {
     public var dailyBytes: Int
     public var everythingOnMobileData: Bool
     public var maskBudget: TimeInterval
-    public init(level: PrivacyLevel = .inputs, width: CGFloat = 360, maxPerVisit: Int = 20, minGap: TimeInterval = 1,
-                dailyBytes: Int = 2 * 1024 * 1024, everythingOnMobileData: Bool = false, maskBudget: TimeInterval = 0.5) {
+    public init(level: PrivacyLevel = .sensitive, width: CGFloat = 360, maxPerVisit: Int = 120, minGap: TimeInterval = 0.5,
+                dailyBytes: Int = 30 * 1024 * 1024, everythingOnMobileData: Bool = true, maskBudget: TimeInterval = 0.5) {
         self.level = level
         self.width = width
         self.maxPerVisit = maxPerVisit

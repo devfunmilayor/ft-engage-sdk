@@ -245,6 +245,12 @@ public struct EngageChatView: View {
         let center = NotificationCenter.default
         let chat = self.chat
         observers = [
+            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+                Task { @MainActor in chat.hide() }
+            },
+            center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in
+                Task { @MainActor in chat.show() }
+            },
             center.addObserver(forName: UIApplication.userDidTakeScreenshotNotification, object: nil, queue: .main) { _ in
                 Task { @MainActor in await chat.captured("screenshot") }
             },

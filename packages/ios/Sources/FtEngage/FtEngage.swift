@@ -588,6 +588,8 @@ public actor FtEngage {
     }
 
     /// Whether frames are being recorded: set in the config, consent given and replay allowed by the project.
+    nonisolated var frameWidth: CGFloat? { config.frames?.width }
+
     public var recordingFrames: Bool { config.frames != nil && canCollect && !replayOff }
 
     /// The rules frames follow, or nil when replay is off.
@@ -597,6 +599,18 @@ public actor FtEngage {
     public func mark(_ kind: String) {
         guard recordingFrames, ["bg", "fg", "focus"].contains(kind) else { return }
         _ = replay.add(["k": kind], at: now())
+    }
+
+    /// Where a finger went, in frame pixels, so replay can show the movement.
+    public func touched(x: Int, y: Int, toX: Int? = nil, toY: Int? = nil, millis: Int = 0, dead: Bool = false) {
+        guard recordingFrames else { return }
+        var event: [String: Any] = ["k": "tap", "x": max(0, x), "y": max(0, y)]
+        if let toX, let toY {
+            event = ["k": "swipe", "x": max(0, x), "y": max(0, y), "x2": max(0, toX), "y2": max(0, toY), "d": min(60_000, max(1, millis))]
+        } else if dead {
+            event["dead"] = true
+        }
+        _ = replay.add(event, at: now())
     }
 
     /// Records a masked frame the platform layer took. Error frames, and the clean frame just before them, are sent at once.

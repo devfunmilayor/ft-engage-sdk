@@ -50,7 +50,20 @@ class MaskingAndroidTest {
         assertTrue(covered(masks, card))
         assertFalse(covered(masks, plain))
         assertTrue(covered(maskRects(root, PrivacyLevel.TEXT), plain))
+        val seen = maskRects(root, PrivacyLevel.SENSITIVE)
+        assertFalse(covered(seen, plain))
+        assertTrue(covered(seen, card))
         plain.visibility = View.GONE
         assertFalse(covered(maskRects(root, PrivacyLevel.TEXT), plain))
+    }
+}
+
+class SensitiveRulesTest {
+    @Test fun onlySensitiveValuesAreCovered() {
+        assertTrue(sensitiveSpans("Balance ₦250,000.00 on 2026-12-23").isEmpty())
+        assertTrue(sensitiveSpans("Sent to ada@example.com").size == 1)
+        assertTrue(sensitiveSpans("BVN 22345678901").size == 1)
+        assertTrue(hideField("1234", "Transaction PIN"))
+        assertFalse(hideField("Ada", "First name"))
     }
 }

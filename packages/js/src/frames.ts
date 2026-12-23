@@ -1,8 +1,8 @@
 import type { KeyValueStorage } from './storage.ts';
 
-export type PrivacyLevel = 'inputs' | 'text' | 'structure';
+export type PrivacyLevel = 'sensitive' | 'inputs' | 'text' | 'structure';
 export type FrameReason = 'screen' | 'error' | 'before_error' | 'change';
-export const MASKING_VERSION = 1;
+export const MASKING_VERSION = 2;
 
 /** How real-screen frames are taken and sent. Replay is off until you pass `frames` to `FtEngage.init`. */
 export interface FrameConfig {
@@ -15,11 +15,11 @@ export interface FrameConfig {
 }
 
 export const frameDefaults = (c: FrameConfig = {}): Required<FrameConfig> => ({
-  level: c.level ?? 'inputs',
-  maxPerVisit: c.maxPerVisit ?? 20,
-  minGapMs: c.minGapMs ?? 1000,
-  dailyBytes: c.dailyBytes ?? 2 * 1024 * 1024,
-  everythingOnMobileData: c.everythingOnMobileData ?? false,
+  level: c.level ?? 'sensitive',
+  maxPerVisit: c.maxPerVisit ?? 120,
+  minGapMs: c.minGapMs ?? 500,
+  dailyBytes: c.dailyBytes ?? 30 * 1024 * 1024,
+  everythingOnMobileData: c.everythingOnMobileData ?? true,
   maskBudgetMs: c.maskBudgetMs ?? 250,
 });
 

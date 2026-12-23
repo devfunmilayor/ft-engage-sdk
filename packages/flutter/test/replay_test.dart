@@ -170,7 +170,7 @@ void main() {
   );
 
   testWidgets(
-    'screens, scrolling and snapshots become a timeline in the order they happened, without taps',
+    'screens, scrolling and snapshots become a timeline in the order they happened, with the touches',
     (tester) async {
       final (engage, transport) = await start(
         replay: const ReplayConfig(scrollInterval: Duration.zero),
@@ -215,7 +215,7 @@ void main() {
         '/next',
       ]);
       expect(named(events, 'snap'), isNotEmpty);
-      expect(named(events, 'tap'), isEmpty);
+      expect(named(events, 'tap'), hasLength(1));
       expect(named(events, 'scroll'), isNotEmpty);
       expect((named(events, 'scroll').last['so'] as int), greaterThan(100));
       final times = events.map((e) => e['t'] as int).toList();
@@ -228,7 +228,7 @@ void main() {
   );
 
   testWidgets(
-    'taps are never in the replay, and a text field tap is marked as focus',
+    'a sensitive area is never a tap in the replay, and a text field tap is marked as focus',
     (tester) async {
       final (engage, transport) = await start();
       await tester.pumpWidget(
@@ -248,7 +248,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await engage.replay!.buffer.flush();
       final events = transport.events();
-      expect(named(events, 'tap'), isEmpty);
+      expect(named(events, 'tap').map((e) => e['y']), isNot(contains(50)));
       expect(named(events, 'focus'), hasLength(1));
       engage.dispose();
     },
@@ -335,4 +335,30 @@ void main() {
       engage.dispose();
     },
   );
+
+  testWidgets('no tap positions are kept on a PIN screen', (tester) async {
+    final (engage, transport) = await start();
+    await tester.pumpWidget(
+      app(engage, {
+        '/': (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).pushNamed('/create-pin'),
+            child: const Text('Go'),
+          ),
+        ),
+        '/create-pin': (_) => Scaffold(
+          body: Center(
+            child: TextButton(onPressed: () {}, child: const Text('5')),
+          ),
+        ),
+      }),
+    );
+    await tester.tap(find.text('Go'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('5'));
+    await tester.pump(const Duration(seconds: 2));
+    await engage.replay!.buffer.flush();
+    expect(named(transport.events(), 'tap'), hasLength(1));
+    engage.dispose();
+  });
 }

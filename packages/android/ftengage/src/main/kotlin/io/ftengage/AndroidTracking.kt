@@ -6,6 +6,7 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Rect
+import android.text.method.PasswordTransformationMethod
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -89,8 +90,35 @@ fun readDialog(dialog: AlertDialog): ScreenContent {
 }
 
 private class TouchCallback(private val inner: Window.Callback, private val engage: FtEngage, private val window: WeakReference<Window>) : Window.Callback by inner {
+    private var downX = 0f
+    private var downY = 0f
+    private var downAt = 0L
+
+    private fun moved(event: MotionEvent) {
+        val root = window.get()?.decorView ?: return
+        val width = engage.config.frames?.width ?: return
+        if (root.width <= 0 || secretScreen(root)) return
+        fun frame(v: Float) = (v * width / root.width).toInt()
+        val swiped = Math.hypot((event.rawX - downX).toDouble(), (event.rawY - downY).toDouble()) > 24 * root.resources.displayMetrics.density
+        if (swiped) engage.touched(frame(downX), frame(downY), frame(event.rawX), frame(event.rawY), event.eventTime - downAt)
+        else engage.touched(frame(event.rawX), frame(event.rawY), dead = find(root, event.rawX.toInt(), event.rawY.toInt()) == null)
+    }
+
+    /** No finger positions are kept where a password or PIN is being entered. */
+    private fun secretScreen(view: View): Boolean {
+        if (view.visibility != View.VISIBLE) return false
+        if (view is EditText && view.transformationMethod is PasswordTransformationMethod) return true
+        return view is ViewGroup && (0 until view.childCount).any { secretScreen(view.getChildAt(it)) }
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent?): Boolean {
+        if (event?.actionMasked == MotionEvent.ACTION_DOWN) {
+            downX = event.rawX
+            downY = event.rawY
+            downAt = event.eventTime
+        }
         if (event?.actionMasked == MotionEvent.ACTION_UP) {
+            runCatching { moved(event) }
             val root = window.get()?.decorView
             if (root != null && root.width > 0 && root.height > 0) {
                 val hit = find(root, event.rawX.toInt(), event.rawY.toInt())

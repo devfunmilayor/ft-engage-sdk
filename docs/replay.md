@@ -1,6 +1,6 @@
 # Session replay
 
-From 0.17.0 replay shows **the real screen** people saw, on every platform, with everything personal painted over **on the device** before a frame is encoded. It is off unless you turn it on, the project must allow it in the console, and taps are not recorded.
+Replay shows **the real screen** people saw, on every platform, with sensitive values painted over **on the device** before a frame is encoded, and shows where the finger went. It is off unless you turn it on, and the project must allow it in the console.
 
 | Platform | How a frame is taken | Turn it on |
 |---|---|---|
@@ -12,26 +12,33 @@ From 0.17.0 replay shows **the real screen** people saw, on every platform, with
 
 ## What is painted over
 
-Default-deny, on the device, before anything is encoded:
+At the default level, `sensitive` (from Dart 0.38.0 and JavaScript 0.36.0), the screen is recorded as it was, and these are covered before anything is encoded:
 
-- every text input, password field, PIN or OTP box, text area and select, on every platform;
+- password, PIN, one-time code and card security code fields;
+- identity, card and account numbers: BVN, NIN, SSN, SIN, passport, licence and tax numbers, and any number of six or more digits that is not a date or an amount of money;
+- email addresses and phone numbers;
 - anything you mark sensitive: `EngageSensitive` in Flutter and React Native, `data-engage-sensitive` on the web, `view.engageSensitive = true` on iOS and Android;
-- web views, iframes, video, maps, camera previews and canvases;
-- any visible text that holds personal data: an email, a phone, account or card number, an amount of money, an ID number. Flutter, the web and Android read the text from the view tree (on Android, Jetpack Compose text through its semantics; a Compose area that cannot be read is covered whole). iOS also runs Apple's on-device Vision text recognition, so text SwiftUI or React Native draws is found too.
+- web views, iframes, video, maps, camera previews and canvases.
 
-Privacy levels (`level`): `inputs` (the default, the list above), `text` (all text too), `structure` (all text and images too).
+**Names, balances, amounts and transaction descriptions are visible in recordings.** Wrap anything else you want hidden in a sensitive marker, or choose a stricter level: `inputs` (every input, and any text holding personal data or an amount), `text` (all text too) or `structure` (all text and images too). Tell your users that screens are recorded, as your privacy notice and local law require.
+
+A field is recognised by its type, its label and what was typed. Give custom inputs a label, or mark them sensitive.
 
 A frame whose masking fails, or takes longer than its budget, is dropped and never sent. Every frame carries the masking version for audit.
+
+## Finger movement
+
+Taps and swipes are recorded with the frames, so the console shows the finger moving. No positions are kept on a screen with a password, PIN or code, or inside a sensitive area. In Flutter, `ReplayConfig(recordTouches: false)` turns this off.
 
 ## When frames are taken
 
 - when a screen appears;
-- when its content meaningfully changes, at most once a second and 20 times per screen visit, skipping near duplicates;
+- after a tap, a swipe or a scroll, and when its content meaningfully changes, at most twice a second and 120 times per screen visit, skipping near duplicates;
 - the moment an error is shown, with the error's masked words, together with the clean frame taken just before it.
 
 ## Data use
 
-Error frames are sent at once on any network. Every other frame waits for Wi-Fi or a wired network unless you set `everythingOnMobileData`, and one device sends at most 2 MB of frames a day (`dailyBytes`). In React Native, pass `unmetered` from `@react-native-community/netinfo` (`() => state.type === 'wifi'`); without it only error frames are sent. On the web, a desktop browser counts as unmetered and a phone browser only when it reports Wi-Fi.
+Frames are sent on any network, at most 30 MB a day from one device (`dailyBytes`). Set `everythingOnMobileData: false` to send only error frames on mobile data and keep the rest for Wi-Fi. Each frame counts as one event towards your plan. In React Native, pass `unmetered` from `@react-native-community/netinfo` if you turn mobile data off.
 
 ## Older SDKs
 

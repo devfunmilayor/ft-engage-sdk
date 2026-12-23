@@ -1,9 +1,11 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart' show Element;
 import 'package:ft_engage_core/ft_engage_core.dart';
 
 import 'engage_marker.dart';
+import 'screen_masks.dart';
 
 final _space = RegExp(r'\s+');
 
@@ -29,6 +31,7 @@ bool _safeToShow(RenderEditable field) =>
 /// camera) are always covered, and visible text that holds personal data is
 /// covered at the default level.
 List<Rect> maskRects(RenderObject root, PrivacyLevel level) {
+  if (level == PrivacyLevel.sensitive) return sensitiveMasks(root).rects;
   final rects = <Rect>[];
   void visit(RenderObject object, [bool shown = false]) {
     if (object is RenderOffstage && object.offstage) return;
@@ -69,15 +72,26 @@ List<Rect> maskRects(RenderObject root, PrivacyLevel level) {
 /// when the masking fails or takes longer than the budget.
 Future<CapturedFrame?> captureFrame(
   RenderRepaintBoundary boundary,
-  FrameConfig config,
-) async {
+  FrameConfig config, {
+  Element? elements,
+  void Function(bool secret)? onSecret,
+}) async {
   if (!boundary.attached || !boundary.hasSize || boundary.size.isEmpty) {
     return null;
   }
   final watch = Stopwatch()..start();
   final List<Rect> masks;
   try {
-    masks = maskRects(boundary, config.level);
+    if (config.level == PrivacyLevel.sensitive) {
+      final found = sensitiveMasks(
+        boundary,
+        hints: elements == null ? const {} : fieldHints(elements),
+      );
+      onSecret?.call(found.secret);
+      masks = found.rects;
+    } else {
+      masks = maskRects(boundary, config.level);
+    }
   } on Object {
     return null;
   }

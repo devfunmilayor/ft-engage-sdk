@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.36.0
+
+- Replay shows the page as it was: only sensitive values are painted over. Use `frames: { level: 'inputs' }` for the old behaviour.
+- Replay records clicks. Frames are sent on any network, up to 30 MB a day.
+- A chat open in a hidden tab or a backgrounded app no longer stops reply notifications.
+
 ## 0.35.0
 
 - A call from the team reaches the page again after a dropped connection: the live chat socket reconnects with a growing wait.

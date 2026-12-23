@@ -102,9 +102,44 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
             node = n.superview
         }
         let label = (control as? UIButton)?.currentTitle ?? control?.accessibilityLabel
+        if let at = framePoint(point, in: window, engage) {
+            let dead = control == nil
+            Task { await engage.touched(x: at.x, y: at.y, dead: dead) }
+        }
         let x = point.x / max(1, window.bounds.width)
         let y = point.y / max(1, window.bounds.height)
         Task { await engage.tap(x: x, y: y, label: label, dead: control == nil) }
+    }
+
+    private var began = (point: CGPoint.zero, at: Date())
+
+    @objc func panned(_ g: UIPanGestureRecognizer) {
+        guard let window = g.view as? UIWindow, let engage = engageInstance else { return }
+        if g.state == .began {
+            let moved = g.translation(in: window)
+            let now = g.location(in: window)
+            began = (CGPoint(x: now.x - moved.x, y: now.y - moved.y), Date())
+        }
+        guard g.state == .ended, let from = framePoint(began.point, in: window, engage),
+              let to = framePoint(g.location(in: window), in: window, engage) else { return }
+        let millis = Int(Date().timeIntervalSince(began.at) * 1000)
+        Task {
+            await engage.touched(x: from.x, y: from.y, toX: to.x, toY: to.y, millis: millis)
+            await FtEngageUIKit.frame(engage, .change, delay: 0.4)
+        }
+    }
+
+    /// Nil on a password screen, where no finger positions are kept, and when frames are off.
+    private func framePoint(_ point: CGPoint, in window: UIWindow, _ engage: FtEngage) -> (x: Int, y: Int)? {
+        guard let width = engage.frameWidth, window.bounds.width > 0, !secretScreen(window) else { return nil }
+        let scale = width / window.bounds.width
+        return (Int(point.x * scale), Int(point.y * scale))
+    }
+
+    private func secretScreen(_ view: UIView) -> Bool {
+        if view.isHidden { return false }
+        if let field = view as? UITextField, field.isSecureTextEntry { return true }
+        return view.subviews.contains(where: secretScreen)
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
@@ -146,6 +181,10 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
                 tap.cancelsTouchesInView = false
                 tap.delegate = watcher
                 window.addGestureRecognizer(tap)
+                let pan = UIPanGestureRecognizer(target: watcher, action: #selector(TapWatcher.panned(_:)))
+                pan.cancelsTouchesInView = false
+                pan.delegate = watcher
+                window.addGestureRecognizer(pan)
             }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in

@@ -29,7 +29,7 @@ import { SupportCall } from './support_call.ts';
 import { DeepLinkHub, deepLinkFromBody } from './deep_link.ts';
 import type { EngageDeepLink } from './deep_link.ts';
 
-export const SDK_VERSION = '0.35.0';
+export const SDK_VERSION = '0.36.0';
 
 type Value = string | number | boolean | null;
 type Props = Record<string, Value>;
@@ -544,6 +544,11 @@ export class FtEngage {
     if (newError === null) this.struggle.changed(at);
     this.checkStruggle(true);
     return newError === null ? { kind: 'changed' } : { kind: 'error', message: newError };
+  }
+
+  /** Where the pointer went, in page pixels, so replay can show the movement. */
+  touched(move: { k: 'tap'; x: number; y: number; dead?: true } | { k: 'swipe'; x: number; y: number; x2: number; y2: number; d: number }) {
+    if (this.recordingFrames) this.replay.add(move, this.now());
   }
 
   tap(tap: { x: number; y: number; label?: string | null; dead?: boolean }) {

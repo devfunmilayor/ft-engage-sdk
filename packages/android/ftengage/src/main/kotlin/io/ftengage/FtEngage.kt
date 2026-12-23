@@ -608,6 +608,15 @@ class FtEngage(
         if (recordingFrames && kind in setOf("bg", "fg", "focus")) replay.add(JSONObject().put("k", kind), now())
     }
 
+    /** Where a finger went, in frame pixels, so replay can show the movement. */
+    @Synchronized fun touched(x: Int, y: Int, toX: Int? = null, toY: Int? = null, millis: Long = 0, dead: Boolean = false) {
+        if (!recordingFrames) return
+        val event = JSONObject().put("x", maxOf(0, x)).put("y", maxOf(0, y))
+        if (toX == null || toY == null) event.put("k", "tap").also { if (dead) it.put("dead", true) }
+        else event.put("k", "swipe").put("x2", maxOf(0, toX)).put("y2", maxOf(0, toY)).put("d", millis.coerceIn(1, 60000))
+        replay.add(event, now())
+    }
+
     /** Records a masked frame the platform layer took. Error frames, and the clean frame just before them, are sent at once. */
     fun frameTaken(shot: CapturedFrame, why: FrameReason, error: String? = null) {
         val config = config.frames ?: return

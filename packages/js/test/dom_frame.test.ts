@@ -57,7 +57,7 @@ test('web frames ride the same rules: error frames go at once with the clean fra
     flushIntervalMs: null,
     inApp: false,
     timezone: 'Africa/Lagos',
-    frames: { minGapMs: 0 },
+    frames: { minGapMs: 0, everythingOnMobileData: false },
     unmetered: () => false,
     fetch: async (url, init) => (sent.push({ path: new URL(url).pathname, body: JSON.parse(init.body ?? '{}') }), { status: 200 }),
   });
@@ -71,4 +71,15 @@ test('web frames ride the same rules: error frames go at once with the clean fra
   assert.deepEqual(chunk.events.map((e: any) => e.k), ['screen', 'frame', 'frame']);
   assert.equal(chunk.events[2].err, 'Incorrect email or password');
   assert.equal(chunk.events[1].kind, 'dom');
+});
+
+test('the default level shows the page and covers only what is sensitive', () => {
+  const doc = parseHTML(
+    '<html><head></head><body><p>Balance ₦250,000.00</p><p>Sent to ada@example.com</p><label for="n">First name</label><input id="n" value="Ada"><input name="bvn" value="22345678901"><input type="password" value="hunter2"></body></html>',
+  ).document;
+  const shown = decode(snapshotDom(doc as unknown as Document, 'sensitive', 5000)!.data).body;
+  assert.match(shown, /₦250,000\.00/);
+  assert.match(shown, /value="Ada"/);
+  assert.match(shown, /Sent to █+/);
+  assert.doesNotMatch(shown, /22345678901|hunter2|ada@example/);
 });

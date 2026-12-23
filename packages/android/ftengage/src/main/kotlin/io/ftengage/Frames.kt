@@ -7,6 +7,8 @@ import java.util.Date
 
 /** What is painted over in a real-screen frame before it leaves the device. */
 enum class PrivacyLevel(val wire: String) {
+    /** The screen as it was, with only sensitive values covered: passwords, PINs, codes and identity, card and account numbers. */
+    SENSITIVE("sensitive"),
     /** Text inputs, password fields, anything marked sensitive, web views, video and visible text holding personal data. */
     INPUTS("inputs"),
     /** Everything above and all text. */
@@ -18,16 +20,16 @@ enum class PrivacyLevel(val wire: String) {
 /** Why a frame was taken. */
 enum class FrameReason(val wire: String) { SCREEN("screen"), ERROR("error"), BEFORE_ERROR("before_error"), CHANGE("change") }
 
-const val MASKING_VERSION = 1
+const val MASKING_VERSION = 2
 
 /** How real-screen frames are taken and sent. Replay is off until you set `EngageConfig.frames`. */
 data class FrameConfig(
-    val level: PrivacyLevel = PrivacyLevel.INPUTS,
+    val level: PrivacyLevel = PrivacyLevel.SENSITIVE,
     val width: Int = 360,
-    val maxPerVisit: Int = 20,
-    val minGapMs: Long = 1000,
-    val dailyBytes: Int = 2 * 1024 * 1024,
-    val everythingOnMobileData: Boolean = false,
+    val maxPerVisit: Int = 120,
+    val minGapMs: Long = 500,
+    val dailyBytes: Int = 30 * 1024 * 1024,
+    val everythingOnMobileData: Boolean = true,
     val maskBudgetMs: Long = 500,
 )
 

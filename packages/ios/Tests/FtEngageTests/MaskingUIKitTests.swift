@@ -34,8 +34,20 @@ final class MaskingUIKitTests: XCTestCase {
         XCTAssertTrue(covered(masks, notes, in: window))
         XCTAssertFalse(covered(masks, plain, in: window))
         XCTAssertTrue(covered(maskRects(in: window, level: .text), plain, in: window))
+        let seen = maskRects(in: window, level: .sensitive)
+        XCTAssertFalse(covered(seen, plain, in: window))
+        XCTAssertTrue(covered(seen, password, in: window))
+        XCTAssertTrue(covered(seen, email, in: window))
+        XCTAssertTrue(covered(seen, card, in: window))
         plain.isHidden = true
         XCTAssertFalse(covered(maskRects(in: window, level: .text), plain, in: window), "hidden views are not on screen")
+    }
+
+    func testOnlySensitiveValuesAreCovered() {
+        XCTAssertTrue(sensitiveSpans("Balance ₦250,000.00 on 2026-12-23").isEmpty)
+        XCTAssertEqual(sensitiveSpans("BVN 22345678901").count, 1)
+        XCTAssertTrue(hideField(value: "1234", label: "Transaction PIN"))
+        XCTAssertFalse(hideField(value: "Ada", label: "First name"))
     }
 
     private func picture(_ lines: [String]) -> CGImage {
