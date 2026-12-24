@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.36.1
+
+- `trackPush` reads permission and token again when the app returns to the front and after an in-app permission prompt, so a permission granted later no longer waits for a restart.
+- A push token that cannot be read yet (iOS before the APNs token) no longer makes `trackPush` fail.
+- Needs `@ft-engage/sdk` 0.36.1, which keeps the stored token.
+
 ## 0.36.0
 
 - Replay shows the page as it was: only sensitive values are painted over. Use `frames: { level: 'inputs' }` for the old behaviour.

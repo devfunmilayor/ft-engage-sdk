@@ -1,6 +1,6 @@
 import Foundation
 
-public let ftEngageSdkVersion = "0.38.0"
+public let ftEngageSdkVersion = "0.38.1"
 
 public protocol EngageTransport: Sendable {
     func post(_ url: URL, headers: [String: String], body: Data) async throws -> Int
@@ -438,16 +438,22 @@ public actor FtEngage {
         if let appId = config.appId ?? Bundle.main.bundleIdentifier, appId.range(of: "^[A-Za-z0-9._-]{1,150}$", options: .regularExpression) != nil { body["appId"] = appId }
         if let data = storage.get("push")?.data(using: .utf8), let push = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
             body["pushStatus"] = push["status"]
-            body["pushToken"] = push["token"]
+            if push["status"] == PushStatus.granted.rawValue { body["pushToken"] = push["token"] }
         }
         return body
     }
 
     /// Reports whether this device allows notifications and its push token (the Firebase Cloud Messaging
-    /// registration token). Kept on the device and sent with every registration, so it is never lost.
+    /// registration token). Kept on the device and sent with every registration, so it is never lost. A call without
+    /// a token keeps the one already stored, unless the status is `.denied`. The token is sent only while granted.
     public func setPush(_ status: PushStatus, token: String? = nil) async {
         var push = ["status": status.rawValue]
-        if let token, (20...4096).contains(token.count) { push["token"] = token }
+        if let token, (20...4096).contains(token.count) {
+            push["token"] = token
+        } else if status != .denied, let data = storage.get("push")?.data(using: .utf8),
+                  let saved = (try? JSONSerialization.jsonObject(with: data)) as? [String: String] {
+            push["token"] = saved["token"]
+        }
         storage.set("push", Self.encode(push))
         pendingRegister = Self.registration(installId, config, storage)
         await flush(force: true)

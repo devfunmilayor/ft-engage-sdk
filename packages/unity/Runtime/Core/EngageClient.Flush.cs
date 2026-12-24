@@ -71,7 +71,7 @@ namespace FtEngage
         {
             var push = Json.ReadObject(store.Get(PushKey));
             var pushStatus = push?.GetValueOrDefault("status") as string ?? "unknown";
-            var pushToken = push?.GetValueOrDefault("token") as string;
+            var pushToken = pushStatus == "granted" ? push?.GetValueOrDefault("token") as string : null;
             var body = new Dictionary<string, object> { { "installId", InstallId }, { "platform", config.Platform }, { "sdkVersion", SdkVersion }, { "pushStatus", pushStatus } };
             var optional = new[]
             {

@@ -2,6 +2,7 @@ package io.ftengage
 
 import android.app.Activity
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -40,7 +41,25 @@ internal class InAppControls(
     val dark: InAppStyle,
     val onAction: ((EngageAction) -> Boolean)?,
     val onCustom: ((Map<String, Any?>) -> Unit)?,
+    /** Told just before the SDK asks for notification permission, so the answer can be reported. */
+    val onAskPermission: (Activity) -> Unit = {},
 )
+
+/**
+ * The permission dialog and the settings screen give no callback to a library, so the answer is read when the app's
+ * screen comes back, and reported only if this SDK did the asking.
+ */
+internal class PermissionAnswer {
+    private var report: (() -> Unit)? = null
+
+    fun asked(report: () -> Unit) {
+        this.report = report
+    }
+
+    fun resumed() {
+        report?.also { report = null }?.invoke()
+    }
+}
 
 /**
  * Draws in-app messages built in the console over your activities: cards, banners, sheets, full screen, carousels,
@@ -53,6 +72,7 @@ object FtEngageInApp {
     private var overlay: WeakReference<View>? = null
     private var stop: (() -> Unit)? = null
     private val custom = HashMap<String, Pair<InAppEngine, InAppMessage>>()
+    private val permission = PermissionAnswer()
 
     /** The look used at night when you did not set one: dark surfaces with light text. */
     val DARK = InAppStyle(accent = Color.rgb(140, 140, 255), background = Color.rgb(24, 26, 31), text = Color.rgb(240, 241, 245))
@@ -81,11 +101,16 @@ object FtEngageInApp {
     ) {
         val engine = engage.inApp ?: return
         stop?.invoke()
-        val controls = InAppControls(engine, { name, props -> engage.track(name, props) }, style, darkStyle ?: if (style == InAppStyle()) DARK else style, onAction, onCustom)
+        val answered = { context: Context -> work.execute { engage.setPush(FtEngagePush.status(context)) } }
+        val controls = InAppControls(engine, { name, props -> engage.track(name, props) }, style, darkStyle ?: if (style == InAppStyle()) DARK else style, onAction, onCustom) { activity ->
+            val context = activity.applicationContext
+            permission.asked { answered(context) }
+        }
         stop = engine.subscribe { message -> main.post { current?.get()?.let { present(it, message, controls) } } }
         application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(a: Activity) {
                 current = WeakReference(a)
+                permission.resumed()
                 work.execute { engine.refresh() }
             }
             override fun onActivityPaused(a: Activity) {}
@@ -208,7 +233,10 @@ object FtEngageInApp {
             page = { pager?.go(it) },
             copy = { copyToClipboard(activity, it) },
             track = { c.track(it, mapOf("message" to m.id)) },
-            pushPermission = { askForNotifications(activity) },
+            pushPermission = {
+                c.onAskPermission(activity)
+                askForNotifications(activity)
+            },
         )
         val onButton = { actions: List<EngageAction> ->
             if (!tapped && !dismissOnly(actions)) {

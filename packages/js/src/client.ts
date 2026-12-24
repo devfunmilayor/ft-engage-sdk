@@ -31,7 +31,7 @@ import { SupportCall } from './support_call.ts';
 import { DeepLinkHub, deepLinkFromBody } from './deep_link.ts';
 import type { EngageDeepLink } from './deep_link.ts';
 
-export const SDK_VERSION = '0.36.0';
+export const SDK_VERSION = '0.36.1';
 
 type Value = string | number | boolean | null;
 type Props = Record<string, Value>;
@@ -267,7 +267,7 @@ export class FtEngage {
       timezone: this.config.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       ...(this.config.locale ? { locale: this.config.locale } : {}),
       ...(push?.status ? { pushStatus: push.status } : {}),
-      ...(push?.token ? { pushToken: push.token } : {}),
+      ...(push?.status === 'granted' && push.token ? { pushToken: push.token } : {}),
       ...(this.config.pushButtons ? { pushButtons: true } : {}),
     };
   }
@@ -310,11 +310,17 @@ export class FtEngage {
 
   /**
    * Reports whether this browser or device allows notifications and its push token (the Firebase Cloud
-   * Messaging registration token). Kept in storage and sent with every registration, so it is never lost.
+   * Messaging registration token). Kept in storage and sent with every registration, so it is never lost. A call
+   * without a token keeps the one already stored, unless the status is `denied`. The token is sent only while granted.
    */
   async setPush(status: 'granted' | 'denied' | 'unknown', token?: string) {
-    const push = { status, ...(token && token.length >= 20 && token.length <= 4096 ? { token } : {}) };
-    await this.storage.set('push', JSON.stringify(push));
+    const write = this.pushWrite.then(async () => {
+      const fresh = token && token.length >= 20 && token.length <= 4096 ? token : null;
+      const kept = fresh ?? (status === 'denied' ? null : (JSON.parse((await this.storage.get('push')) ?? 'null') as { token?: string } | null)?.token);
+      await this.storage.set('push', JSON.stringify({ status, ...(kept ? { token: kept } : {}) }));
+    });
+    this.pushWrite = write.catch(() => undefined);
+    await write;
     this.pendingRegister = await this.registration();
     await this.flush(true);
   }
@@ -332,6 +338,8 @@ export class FtEngage {
     this.reportPush('push.opened', data, button);
     return pushTarget(data, button);
   }
+
+  private pushWrite: Promise<unknown> = Promise.resolve();
 
   private openedSends = new Set<string>();
 

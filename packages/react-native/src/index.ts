@@ -1,11 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert, AppState, Linking, NativeModules, Platform } from 'react-native';
 import { bind } from './bind.ts';
+import { trackPush as listenForPush } from './push.ts';
 import { setActiveEngage } from './deep_link.ts';
 import type { BoundEngage, RnConfig } from './bind.ts';
 
 export { trackNavigation, currentRoute } from './bind.ts';
-export { trackPush, chatOf } from './push.ts';
+export { chatOf } from './push.ts';
 export { useInbox } from './inbox.ts';
 export { useDeepLink } from './deep_link.ts';
 export { useSupportChat } from './support_chat.ts';
@@ -20,6 +21,12 @@ export type { EngageInAppProps, InAppStyle } from './in_app_view.ts';
 export type { MessagingLike } from './push.ts';
 export type { RnConfig } from './bind.ts';
 export * from '@ft-engage/sdk';
+
+/**
+ * Connects React Native Firebase messaging to FT.Engage. Permission and token are read again every time the app returns
+ * to the front, so a permission granted later is reported without a restart. Returns a function that stops listening.
+ */
+export const trackPush: typeof listenForPush = (engage, messaging, options = {}) => listenForPush(engage, messaging, { appState: AppState, ...options });
 
 declare const ErrorUtils: { getGlobalHandler(): (e: unknown, f?: boolean) => void; setGlobalHandler(fn: (e: unknown, f?: boolean) => void): void } | undefined;
 

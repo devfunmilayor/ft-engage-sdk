@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.min
 
-const val SDK_VERSION = "0.38.0"
+const val SDK_VERSION = "0.38.1"
 private val APP_ID = Regex("^[A-Za-z0-9._-]{1,150}$")
 
 interface EngageTransport {
@@ -419,7 +419,7 @@ class FtEngage(
         storage.get("push")?.let { saved ->
             runCatching { JSONObject(saved) }.getOrNull()?.let { push ->
                 body.put("pushStatus", push.optString("status", "unknown"))
-                if (push.has("token")) body.put("pushToken", push.getString("token"))
+                if (push.has("token") && push.optString("status") == PushStatus.GRANTED.wire) body.put("pushToken", push.getString("token"))
             }
         }
         return body
@@ -427,12 +427,18 @@ class FtEngage(
 
     /**
      * Reports whether this device allows notifications and its Firebase Cloud Messaging token. Kept on the
-     * device and sent with every registration, so it is never lost. Call it from `onNewToken` and at start.
+     * device and sent with every registration, so it is never lost. Call it from `onNewToken` and at start. A call
+     * without a token keeps the one already stored, unless the status is denied. The token is sent only while granted.
      */
     fun setPush(status: PushStatus, token: String? = null) {
         synchronized(this) {
             val push = JSONObject().put("status", status.wire)
-            if (token != null && token.length in 20..4096) push.put("token", token)
+            if (token != null && token.length in 20..4096) {
+                push.put("token", token)
+            } else if (status != PushStatus.DENIED) {
+                storage.get("push")?.let { runCatching { JSONObject(it).optString("token") }.getOrNull() }
+                    ?.takeIf { it.isNotEmpty() }?.let { push.put("token", it) }
+            }
             storage.set("push", push.toString())
             pendingRegister = registration()
         }

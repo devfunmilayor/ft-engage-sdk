@@ -129,6 +129,47 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a granted device with no token yet is retried until it has one',
+    (tester) async {
+      final gateway = FakeGateway(current: GatewayPermission.granted)
+        ..tokenError = StateError('apns-token-not-set');
+      final source = FirebasePushSource(gateway: gateway);
+      var changes = 0;
+      final sub = source.changes.listen((_) => changes += 1);
+      expect(await source.read(), const PushState(status: 'granted'));
+      await tester.pump(const Duration(seconds: 200));
+      expect(changes, 0);
+      gateway.tokenError = null;
+      await tester.pump(const Duration(seconds: 60));
+      expect(changes, 1);
+      await tester.pump(const Duration(seconds: 600));
+      expect(changes, 1);
+      unawaited(sub.cancel());
+    },
+  );
+
+  testWidgets('retrying stops when permission is denied or nobody listens', (
+    tester,
+  ) async {
+    final gateway = FakeGateway(current: GatewayPermission.granted)
+      ..fcmToken = null;
+    final source = FirebasePushSource(gateway: gateway);
+    var changes = 0;
+    final sub = source.changes.listen((_) => changes += 1);
+    await source.read();
+    gateway.current = GatewayPermission.denied;
+    await source.read();
+    gateway.fcmToken = firstToken;
+    await tester.pump(const Duration(seconds: 600));
+    expect(changes, 0);
+    gateway
+      ..current = GatewayPermission.granted
+      ..fcmToken = null;
+    await source.read();
+    unawaited(sub.cancel());
+  });
+
   test('asking prompts once per call and returns the new state', () async {
     final gateway = FakeGateway();
     final source = FirebasePushSource(gateway: gateway);

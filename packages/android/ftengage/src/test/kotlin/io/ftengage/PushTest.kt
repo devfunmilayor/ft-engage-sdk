@@ -34,6 +34,33 @@ class PushTest {
         assertFalse(denied.has("pushToken"))
     }
 
+    @Test fun aCallWithoutATokenKeepsItUnlessDeniedAndItIsSentOnlyWhileGranted() {
+        val t = FakeTransport()
+        val e = make(t, MemoryStorage())
+        val token = "fcm_token_for_android_0001"
+        fun register() = t.sent.last { it.first == "/v1/register" }.third
+        e.setPush(PushStatus.UNKNOWN, token)
+        assertFalse(register().has("pushToken"))
+        e.setPush(PushStatus.GRANTED)
+        assertEquals(token, register().getString("pushToken"))
+        e.setPush(PushStatus.GRANTED, "short")
+        assertEquals(token, register().getString("pushToken"))
+        e.setPush(PushStatus.DENIED)
+        e.setPush(PushStatus.GRANTED)
+        assertFalse(register().has("pushToken"))
+    }
+
+    @Test fun theAnswerToAPromptIsReportedOnceAndOnlyAfterAsking() {
+        var reports = 0
+        val answer = PermissionAnswer()
+        answer.resumed()
+        assertEquals(0, reports)
+        answer.asked { reports++ }
+        answer.resumed()
+        answer.resumed()
+        assertEquals(1, reports)
+    }
+
     @Test fun receiptsAndOpensAreReportedOnceForOurSendsOnly() {
         val t = FakeTransport()
         val e = make(t, MemoryStorage())
