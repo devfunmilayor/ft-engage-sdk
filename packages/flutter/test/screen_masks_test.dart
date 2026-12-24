@@ -46,7 +46,10 @@ void main() {
       ]),
     );
     final masks = _masks(tester);
-    expect(_covers(masks, _rect(tester, find.byKey(const Key('balance')))), isFalse);
+    expect(
+      _covers(masks, _rect(tester, find.byKey(const Key('balance')))),
+      isFalse,
+    );
     expect(_covers(masks, _rect(tester, find.text('Ada'))), isFalse);
     expect(_covers(masks, _rect(tester, find.text('22345678901'))), isTrue);
   });
@@ -79,6 +82,9 @@ void main() {
     );
     final masks = _masks(tester);
     expect(masks.secret, isTrue);
-    expect(_covers(masks, _rect(tester, find.byKey(const Key('digit')))), isTrue);
+    expect(
+      _covers(masks, _rect(tester, find.byKey(const Key('digit')))),
+      isTrue,
+    );
   });
 }
