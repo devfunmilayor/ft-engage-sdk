@@ -52,7 +52,12 @@ class HttpTransport : EngageTransport {
             headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
             c.outputStream.use { it.write(body.toByteArray()) }
             val code = c.responseCode
-            code to if (code == 200) c.inputStream.bufferedReader().use { it.readText() } else ""
+            val reply = when (code) {
+                200 -> c.inputStream
+                401 -> c.errorStream
+                else -> null
+            }
+            code to (reply?.bufferedReader()?.use { it.readText() } ?: "")
         } finally {
             c.disconnect()
         }
@@ -65,7 +70,12 @@ class HttpTransport : EngageTransport {
             c.readTimeout = 20_000
             headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
             val code = c.responseCode
-            code to if (code == 200) c.inputStream.bufferedReader().use { it.readText() } else ""
+            val reply = when (code) {
+                200 -> c.inputStream
+                401 -> c.errorStream
+                else -> null
+            }
+            code to (reply?.bufferedReader()?.use { it.readText() } ?: "")
         } finally {
             c.disconnect()
         }
@@ -174,6 +184,11 @@ class FtEngage(
     private var lastFrameAt = 0L
     private var lastHash: String? = null
     private var lastClean: String? = null
+    /**
+     * Called when the server refused the identity proof, with the reason. The app goes on sending anonymously; call
+     * [identify] again with a fresh `userHash`.
+     */
+    @Volatile var onIdentityRefused: ((String) -> Unit)? = null
     /** Whether the device is on Wi-Fi. Set by `FtEngageAndroid.start`; false until then. */
     @Volatile var onUnmeteredNetwork: () -> Boolean = unmetered ?: { false }
     private val uploader: FrameUploader? = config.frames?.let { frames ->
@@ -847,6 +862,35 @@ class FtEngage(
         return transport.post(config.endpoint.trimEnd('/') + path, headers, body)
     }
 
+    /** Drops a refused identify so it cannot hold back everything queued after it. */
+    private fun refuseIdentity(refused: JSONObject, reason: String) {
+        synchronized(this) {
+            if (pendingIdentify !== refused) return
+            pendingIdentify = null
+            userId = null
+            storage.set("user", null)
+        }
+        runCatching { onIdentityRefused?.invoke(reason) }
+    }
+
+    private fun sendIdentify(identify: JSONObject): Boolean {
+        val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}")
+        config.appId?.let { headers["x-engage-app"] = it }
+        val (status, body) = runCatching { transport.exchange(config.endpoint.trimEnd('/') + "/v1/identify", headers, identify.toString()) }.getOrNull()
+            ?: run { backOff(); return false }
+        val error = if (status == 401) runCatching { JSONObject(body).optString("error") }.getOrNull() else null
+        if (error != null && error.startsWith("identity_")) {
+            refuseIdentity(identify, error)
+            return true
+        }
+        if (status != 200 && status != 400) {
+            backOff()
+            return false
+        }
+        synchronized(this) { if (pendingIdentify === identify) pendingIdentify = null }
+        return true
+    }
+
     private fun step(path: String, body: String, ok: Set<Int>): Boolean {
         val status = runCatching { post(path, body) }.getOrNull()
         if (status != null && status in ok) return true
@@ -900,6 +944,10 @@ class FtEngage(
             val sync = runCatching { JSONObject(body).getJSONObject("data").getJSONObject("sync") }.getOrNull()
             val done = sync?.optJSONObject("done")
             if (status != 200 || done == null || !done.has("consents")) return if (status == 200 || status == 400) null else { backOff(); false }
+            val stopped = sync.optJSONObject("stopped")
+            val stoppedAtIdentify = stopped?.optString("step") == "identify" && stopped.optInt("status") == 401
+            val refused = done.opt("identifyError") as? String ?: if (stoppedAtIdentify) "identity_unverified" else null
+            if (refused != null && identify != null) refuseIdentity(identify, refused)
             synchronized(this) {
                 if (done.optBoolean("register") && register != null) {
                     storage.set("registered", register.toString())
@@ -916,7 +964,7 @@ class FtEngage(
                     persist()
                 }
             }
-            if (sync.optJSONObject("stopped") != null) { backOff(); return false }
+            if (stopped != null && !stoppedAtIdentify) { backOff(); return false }
         }
         return true
     }
@@ -944,10 +992,7 @@ class FtEngage(
             if (!step("/v1/logout", JSONObject().put("installId", installId).toString(), setOf(200, 400, 404))) return
             synchronized(this) { pendingLogout = false }
         }
-        synchronized(this) { pendingIdentify }?.let { i ->
-            if (!step("/v1/identify", i.toString(), setOf(200, 400))) return
-            synchronized(this) { if (pendingIdentify === i) pendingIdentify = null }
-        }
+        synchronized(this) { pendingIdentify }?.let { if (!sendIdentify(it)) return }
         while (recordingFrames) {
             val chunk = replay.take(installId, "android") ?: break
             val status = runCatching { post("/v1/replay", chunk.toString()) }.getOrNull()

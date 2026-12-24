@@ -67,6 +67,11 @@ export interface EngageConfig {
   pushButtons?: boolean;
   /** In-app messages built in the console. On by default; draw them with `mountInApp` or your own UI. */
   inApp?: boolean;
+  /**
+   * Called when the server refused the identity proof, with the reason. The app goes on sending anonymously; call
+   * `identify` again with a fresh `userHash`.
+   */
+  onIdentityRefused?: (reason: string) => void;
   /** Send each flush as one GraphQL Sync request (default). False keeps the older one-request-per-kind REST calls. */
   sync?: boolean;
   /**
@@ -998,6 +1003,41 @@ export class FtEngage {
     return (await this.send(url, { method: 'POST', headers, body: JSON.stringify(body) })).status;
   }
 
+  /** Drops a refused identify so it cannot hold back everything queued after it. */
+  private async refuseIdentity(refused: Record<string, unknown>, reason: string) {
+    if (this.pendingIdentify !== refused) return;
+    this.pendingIdentify = null;
+    this.userId = null;
+    await this.storage.remove('user');
+    try {
+      this.config.onIdentityRefused?.(reason);
+    } catch {
+      // An error in the app's handler must not stop the queue.
+    }
+  }
+
+  private async sendIdentify(identify: Record<string, unknown>): Promise<boolean> {
+    try {
+      const url = `${this.config.endpoint.replace(/\/+$/, '')}/v1/identify`;
+      const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}` };
+      if (this.config.appId) headers['x-engage-app'] = this.config.appId;
+      const res = await this.send(url, { method: 'POST', headers, body: JSON.stringify(identify) });
+      if (res.status === 401 && res.text) {
+        const { error } = JSON.parse(await res.text()) as { error?: string };
+        if (error?.startsWith('identity_')) {
+          await this.refuseIdentity(identify, error);
+          return true;
+        }
+      }
+      if (res.status === 200 || res.status === 400) return true;
+    } catch {
+      this.fail();
+      return false;
+    }
+    this.fail();
+    return false;
+  }
+
   private fail() {
     this.failures += 1;
     this.retryAt = this.now().getTime() + Math.min(300, 2 ** this.failures) * 1000;
@@ -1067,7 +1107,10 @@ export class FtEngage {
         if (this.pendingRegister === register) this.pendingRegister = null;
       }
       if (done.logout) this.pendingLogout = false;
-      if (done.identify && this.pendingIdentify === identify) this.pendingIdentify = null;
+      const stoppedAtIdentify = stopped?.step === 'identify' && stopped.status === 401;
+      const refused = done.identifyError ?? (stoppedAtIdentify ? 'identity_unverified' : null);
+      if (refused && identify) await this.refuseIdentity(identify, refused);
+      else if (done.identify && this.pendingIdentify === identify) this.pendingIdentify = null;
       if (done.consents > 0) {
         this.pendingConsents = this.pendingConsents.slice(done.consents);
         await this.storage.set('consents', JSON.stringify(this.pendingConsents));
@@ -1080,7 +1123,7 @@ export class FtEngage {
         this.queue.splice(0, batch.length);
         await this.storage.set('queue', JSON.stringify(this.queue));
       }
-      if (stopped) {
+      if (stopped && !stoppedAtIdentify) {
         this.fail();
         return false;
       }
@@ -1105,7 +1148,7 @@ export class FtEngage {
     }
     if (this.pendingIdentify) {
       const identify = this.pendingIdentify;
-      if (!(await this.step('/v1/identify', identify, [200, 400]))) return;
+      if (!(await this.sendIdentify(identify))) return;
       if (this.pendingIdentify === identify) this.pendingIdentify = null;
     }
     while (this.recordingFrames) {
