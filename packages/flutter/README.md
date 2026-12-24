@@ -13,6 +13,14 @@ await engage.track('signup.completed', props: {'plan': 'free'});
 
 Built on `ft_engage_core`. See the repository docs for the API reference and privacy notes.
 
+## What was bought
+
+Add a `sku` property to the event that carries the revenue, with the same code the product has in your catalogue. FT.Engage then shows which products sell, which are bought together and how demand is moving. See [the `sku` convention](../../docs/event-naming.md#what-was-bought-sku).
+
+```dart
+await engage.track('purchase.completed', props: {'sku': 'data-5gb'}, revenue: const Revenue(250000, 'NGN'));
+```
+
 ## Chat
 
 Chat has its own key (`ck_…`, from Support, Settings, Chat in the console) and a ready-made screen: replies, photos, voice notes, read ticks and typing, offline sending, locked endings and an animated rating.

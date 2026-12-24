@@ -44,3 +44,11 @@ With the .NET 8 SDK, no Unity needed:
 ```bash
 sh Tests~/run.sh
 ```
+
+## What was bought
+
+Add a `sku` property to the event that carries the revenue, with the same code the product has in your catalogue. FT.Engage then shows which products sell, which are bought together and how demand is moving. See [the `sku` convention](../../docs/event-naming.md#what-was-bought-sku).
+
+```csharp
+engage.Track("purchase.completed", new Dictionary<string, object> { { "sku", "data-5gb" } }, revenue: new Revenue(250000, "NGN"));
+```

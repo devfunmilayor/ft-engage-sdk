@@ -25,6 +25,14 @@ engage.track('transfer.sent', { method: 'bank' });
 
 `autoTrack` records route changes as screens, clicks with their button or link text (and clicks that hit nothing), uncaught errors and promise rejections, the link that opened the page (UTM tags and Meta, TikTok, Snapchat, Google, X and LinkedIn click ids), and what is on the page in words: the heading, text, buttons, form fields (filled or not, never their values), alerts and dialogs. Everything is masked before it leaves the browser: emails, amounts of money and runs of four or more digits. Add `data-engage-sensitive` to any element to keep it out entirely. Turn parts off with `autoTrack(engage, { content: false, taps: false })`.
 
+## What was bought
+
+Add a `sku` property to the event that carries the revenue, with the same code the product has in your catalogue. FT.Engage then shows which products sell, which are bought together and how demand is moving. See [the `sku` convention](../../docs/event-naming.md#what-was-bought-sku).
+
+```ts
+engage.track('purchase.completed', { sku: 'data-5gb' }, { revenue: { amount: 250000, currency: 'NGN' } });
+```
+
 ## React
 
 React apps on the web (React Router, Vite, Create React App, Next.js) use this package. `@ft-engage/react-native` is only for React Native.

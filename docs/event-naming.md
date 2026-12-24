@@ -9,6 +9,22 @@ These rules are the same on every platform, because the server checks them. Each
 - Keys that name money or secrets are refused on the device and on the server: amount, fee, rate, price, balance, revenue, volume, usd, total, cost, salary, pin, password, passcode, secret, token, otp, cvv, card, ssn, bvn, nin, iban, account, routing, credential, mnemonic, seed and passport, alone or as a word inside the key (`order_total`, `card_number`). Keys are checked word by word, so words that only contain those letters, such as `feedback` or `accounting_view`, are fine. FT.Engage tracks people and behaviour, not money or secrets. The one exception is the `revenue` of an event, which the app passes on purpose: `track('purchase.completed', revenue: Revenue(250000, 'NGN'))` in Flutter, `engage.track('purchase.completed', {}, { revenue: { amount: 250000, currency: 'NGN' } })` on the web. The amount is in the smallest unit of the currency, so 250000 kobo is ₦2,500. It is kept apart from `props` so the platform can total it, and is never taken from text.
 - Do not put personal data such as names, emails or phone numbers in event names or properties.
 
+## What was bought: `sku`
+
+The event that earned money can say what was bought in a `sku` property. FT.Engage reads it to show which products sell, which are bought together and how demand is moving.
+
+- The name is exactly `sku`, in lower case, and the value is a string of at most 256 characters.
+- Use the code the product has in your catalogue, so the console can show its name. A code that is not in the catalogue is shown as it is.
+- Only events that also carry `revenue` are counted. A `sku` on any other event is kept as an ordinary property and counts nothing.
+- One event carries one product. For an order with several, send one event for each product, each with its own `revenue` (and, from a server, its own `eventId`), so no money is counted twice.
+- Never put a person, a card or an account number in it.
+
+```js
+engage.track('purchase.completed', { sku: 'data-5gb' }, { revenue: { amount: 250000, currency: 'NGN' } });
+```
+
+The iOS and Android SDKs do not send `revenue` yet. For those apps, send the paid event with its `sku` from your server.
+
 ## KYC steps
 
 KYC rescue in the console uses the events your app sends at each verification step. Use one event per step, in the order people go through them, for example:

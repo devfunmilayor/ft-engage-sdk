@@ -24,6 +24,14 @@ const { engage } = await initEngage({ publicKey: 'pk_test_...', endpoint: 'https
 
 On the first launch the SDK reads the Google Play install referrer on Android, or the Apple Search Ads token on iOS 14.3 and later, and reports it once, so installs from FT.Engage tracking links and Search Ads count toward the right campaign. Neither needs a permission prompt. Turn it off with `installSource: false` in `initEngage`.
 
+## What was bought
+
+Add a `sku` property to the event that carries the revenue, with the same code the product has in your catalogue. FT.Engage then shows which products sell, which are bought together and how demand is moving. See [the `sku` convention](../../docs/event-naming.md#what-was-bought-sku).
+
+```tsx
+engage.track('purchase.completed', { sku: 'data-5gb' }, { revenue: { amount: 250000, currency: 'NGN' } });
+```
+
 ## Chat
 
 ```tsx

@@ -39,6 +39,10 @@ Set `view.engageSensitive = true` on any view to keep it out of screen reading. 
 
 Build and test: `./gradlew :ftengage:testDebugUnitTest`.
 
+## What was bought
+
+This SDK does not send `revenue` yet, so send paid events from your server, with a `sku` property that matches the product's code in your catalogue. See [the `sku` convention](../../docs/event-naming.md#what-was-bought-sku).
+
 ## Where installs came from
 
 Add Google's install referrer library and the SDK reads the Play Store referrer once, on the first launch, and reports it after the install is registered. Installs from FT.Engage tracking links are then attributed exactly.
