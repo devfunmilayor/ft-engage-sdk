@@ -21,14 +21,13 @@ namespace FtEngage
         private const string ReceiptsKey = "receipts";
         private const string RegisteredKey = "registered";
         private const string SessionKey = "session";
+        private const string PushKey = "push";
 
         private readonly EngageConfig config;
         private readonly IEngageStore store;
         private readonly ITransport transport;
         private readonly string endpoint;
         private readonly List<string> queue;
-        private string pushStatus = "unknown";
-        private string pushToken;
         private string screen;
         private int generation;
 
@@ -51,6 +50,8 @@ namespace FtEngage
             if (InstallId == null) NewInstall();
             UserId = store.Get(UserKey);
             Consent = Enum.TryParse(store.Get(ConsentKey), out ConsentState saved) ? saved : ConsentState.Unknown;
+            LoadInApp();
+            linkWaiting = store.Get(WaitingLinkKey) != null;
         }
 
         private void NewInstall()
@@ -87,6 +88,7 @@ namespace FtEngage
             queue.Add(Json.Write(item));
             if (queue.Count > config.MaxQueue) queue.RemoveRange(0, queue.Count - config.MaxQueue);
             SaveQueue();
+            Match(name, where);
             if (config.FlushAt > 0 && queue.Count >= config.FlushAt) _ = FlushAsync();
         }
 
@@ -164,6 +166,8 @@ namespace FtEngage
             generation++;
             queue.Clear();
             foreach (var key in new[] { QueueKey, IdentifyKey, LogoutKey, ReceiptsKey, RegisteredKey }) store.Delete(key);
+            ClearInApp(false);
+            ClearLinks(false);
         }
 
         /// <summary>Keeps a consent receipt on the server, such as analytics or marketing_email. Sent again until accepted.</summary>
@@ -183,11 +187,17 @@ namespace FtEngage
 
         private List<string> Receipts() => (store.Get(ReceiptsKey) ?? "").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).ToList();
 
+        /// <summary>
+        /// Says whether the device may show notifications and, when granted, the push token your game got from Firebase
+        /// or Apple. It is kept and sent with every registration. A token the server would refuse (not 20 to 4096
+        /// characters) is left out.
+        /// </summary>
         public void SetPush(string status, string token = null)
         {
             if (status != "granted" && status != "denied" && status != "unknown") throw new ArgumentException("status is granted, denied or unknown.");
-            pushStatus = status;
-            pushToken = status == "granted" ? token : null;
+            var push = new Dictionary<string, object> { { "status", status } };
+            if (status == "granted" && token != null && token.Length >= 20 && token.Length <= 4096) push["token"] = token;
+            store.Set(PushKey, Json.Write(push));
             _ = FlushAsync(true);
         }
 
@@ -199,7 +209,10 @@ namespace FtEngage
             UserId = null;
             screen = null;
             Consent = ConsentState.Unknown;
+            // The push state belongs to the device, so a new install id keeps it.
             foreach (var key in new[] { QueueKey, UserKey, ConsentKey, IdentifyKey, LogoutKey, ReceiptsKey, RegisteredKey, SessionKey }) store.Delete(key);
+            ClearInApp(true);
+            ClearLinks(true);
             NewInstall();
         }
     }

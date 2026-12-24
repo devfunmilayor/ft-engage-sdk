@@ -14,6 +14,8 @@ namespace FtEngage
         public string Locale;
         public string DeviceModel;
         public bool RequireConsent;
+        /// <summary>Fetch in-app messages and offer them to OnInApp.</summary>
+        public bool InAppMessages = true;
         /// <summary>Seal calls on top of TLS, as the other SDKs do.</summary>
         public bool Encrypt = true;
         /// <summary>Never send plain: a server without a key fails the call. Off by default. Seals even if Encrypt is false.</summary>

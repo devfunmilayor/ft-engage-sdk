@@ -77,6 +77,10 @@ engage.handleIntent(intent)
 
 Add an intent filter for your link domain with `android:autoVerify="true"`.
 
+### Unity
+
+Set `engage.OnDeepLink` and pass opened addresses to `engage.OpenLink`, as shown in [the package README](../packages/unity/README.md). The Unity package has not been run inside Unity.
+
 ## What FT.Engage needs from you
 
 In the console, under Links:

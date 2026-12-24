@@ -30,6 +30,10 @@ namespace FtEngage
             {
                 var done = await Register(mine) && await Unlink(mine) && await Link(mine) && await SendReceipts(mine) && await SendEvents(mine);
                 if (done) failures = 0;
+                // Attribution goes last and never holds events back.
+                if (done && mine == generation) await SendSource(InstallSourceKey, mine);
+                if (done && mine == generation) await SendSource(LinkSourceKey, mine);
+                if (done && mine == generation) await SendLink(mine);
                 return done;
             }
             catch (Exception)
@@ -45,11 +49,14 @@ namespace FtEngage
             retryAt = config.Clock().AddSeconds(Math.Min(300, 5 * Math.Pow(2, Math.Min(failures - 1, 6))));
         }
 
-        private Task<EngageResponse> Post(string path, string body)
+        private Task<EngageResponse> Post(string path, string body) => Request("POST", path, body);
+
+        private Task<EngageResponse> Request(string method, string path, string body)
         {
-            var headers = new Dictionary<string, string> { { "authorization", "Bearer " + config.PublicKey }, { "content-type", "application/json" } };
+            var headers = new Dictionary<string, string> { { "authorization", "Bearer " + config.PublicKey } };
+            if (body != null) headers["content-type"] = "application/json";
             if (config.AppId != null) headers["x-engage-app"] = config.AppId;
-            return transport.SendAsync("POST", new Uri(endpoint + path), headers, body);
+            return transport.SendAsync(method, new Uri(endpoint + path), headers, body);
         }
 
         private Outcome Judge(EngageResponse res)
@@ -62,6 +69,9 @@ namespace FtEngage
 
         private async Task<bool> Register(int mine)
         {
+            var push = Json.ReadObject(store.Get(PushKey));
+            var pushStatus = push?.GetValueOrDefault("status") as string ?? "unknown";
+            var pushToken = push?.GetValueOrDefault("token") as string;
             var body = new Dictionary<string, object> { { "installId", InstallId }, { "platform", config.Platform }, { "sdkVersion", SdkVersion }, { "pushStatus", pushStatus } };
             var optional = new[]
             {

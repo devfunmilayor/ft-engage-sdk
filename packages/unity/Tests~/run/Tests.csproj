@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="../core/Core.csproj" />
     <None Include="../envelope_vector.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../contracts/fixtures/conformance/in_app.json" Link="in_app.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
