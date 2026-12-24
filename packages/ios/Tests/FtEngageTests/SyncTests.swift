@@ -37,7 +37,38 @@ final class SyncServer: EngageTransport, EngageExchanger, @unchecked Sendable {
     }
 }
 
+final class RefusingServer: EngageTransport, EngageExchanger, @unchecked Sendable {
+    var paths: [String] = []
+
+    func post(_ url: URL, headers: [String: String], body: Data) async throws -> Int {
+        paths.append(url.path)
+        return 200
+    }
+
+    func exchange(_ url: URL, headers: [String: String], body: Data) async throws -> (Int, Data) {
+        if url.path == "/v1/graphql" { return (404, Data()) }
+        if url.path == "/v1/identify" { return (401, Data("{\"error\":\"identity_expired\"}".utf8)) }
+        return (try await post(url, headers: headers, body: body), Data())
+    }
+}
+
+final class Reasons: @unchecked Sendable {
+    var all: [String] = []
+}
+
 final class SyncTests: XCTestCase {
+    func testARefusedIdentityProofDoesNotHoldBackEvents() async throws {
+        let server = RefusingServer()
+        let e = try FtEngage(config: EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com/")!), storage: MemoryStorage(), transport: server)
+        let reasons = Reasons()
+        await e.onIdentityRefused { reasons.all.append($0) }
+        await e.identify("ada")
+        await e.track("transfer.sent")
+        await e.flush(force: true)
+        XCTAssertEqual(reasons.all, ["identity_expired"])
+        XCTAssertTrue(server.paths.contains("/v1/events"))
+    }
+
     private func make(_ t: SyncServer, _ c: Clock = Clock()) throws -> FtEngage {
         try FtEngage(config: EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com/")!, appVersion: "3.0.0"), storage: MemoryStorage(), transport: t, now: { c.date })
     }

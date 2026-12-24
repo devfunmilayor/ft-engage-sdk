@@ -8,6 +8,7 @@ export interface SyncDone {
   consents: number;
   issues: number;
   events: boolean;
+  identifyError?: string | null;
 }
 
 export type SyncOutcome =

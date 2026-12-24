@@ -14,7 +14,8 @@ class SyncAnswer {
       issues = 0,
       events = false,
       eventsStatus = 0,
-      stoppedStatus = null;
+      stoppedStatus = null,
+      identityRefused = null;
 
   const SyncAnswer.done({
     required this.register,
@@ -25,6 +26,7 @@ class SyncAnswer {
     required this.events,
     required this.eventsStatus,
     required this.stoppedStatus,
+    this.identityRefused,
   }) : failed = false;
 
   final bool failed;
@@ -38,6 +40,9 @@ class SyncAnswer {
 
   /// Set when the server stopped at a step that should be retried later.
   final int? stoppedStatus;
+
+  /// Why the identity proof was refused for good, when it was.
+  final String? identityRefused;
 }
 
 /// Reads a Sync response, or returns null when the server has no Sync so the SDK uses the REST calls instead.
@@ -57,6 +62,10 @@ SyncAnswer? readSyncAnswer(int status, String body) {
   final done = sync is Map ? sync['done'] : null;
   if (status == 200 && done is Map && done['consents'] is int) {
     final stopped = sync['stopped'];
+    final atIdentify =
+        stopped is Map &&
+        stopped['step'] == 'identify' &&
+        stopped['status'] == 401;
     return SyncAnswer.done(
       register: done['register'] == true,
       logout: done['logout'] == true,
@@ -65,7 +74,12 @@ SyncAnswer? readSyncAnswer(int status, String body) {
       issues: (done['issues'] as int?) ?? 0,
       events: done['events'] == true,
       eventsStatus: (done['eventsStatus'] as int?) ?? 200,
-      stoppedStatus: stopped is Map ? (stopped['status'] as int?) ?? 500 : null,
+      stoppedStatus: stopped is Map && !atIdentify
+          ? (stopped['status'] as int?) ?? 500
+          : null,
+      identityRefused:
+          done['identifyError'] as String? ??
+          (atIdentify ? 'identity_unverified' : null),
     );
   }
   if (status == 200 ||

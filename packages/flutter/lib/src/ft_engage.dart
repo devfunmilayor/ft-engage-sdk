@@ -345,6 +345,12 @@ class FtEngage with WidgetsBindingObserver {
     String? appleToken,
   }) => client.reportAttribution(referrer: referrer, appleToken: appleToken);
 
+  /// Called when the server refused the identity proof, with the reason. The
+  /// app goes on sending anonymously; call [identify] again with a fresh
+  /// `userHash`.
+  set onIdentityRefused(void Function(String reason)? handler) =>
+      client.onIdentityRefused = handler;
+
   Future<void> trackLinkOpened(Uri link) => client.trackLinkOpened(link);
 
   /// Tell FT.Engage the app was opened from [link] (a universal link or app

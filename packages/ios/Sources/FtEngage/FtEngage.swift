@@ -473,6 +473,14 @@ public actor FtEngage {
         storage.set("queue", Self.encode(queue))
     }
 
+    /// Called when the server refused the identity proof, with the reason. The app goes on sending anonymously; call
+    /// `identify` again with a fresh `userHash`.
+    private var identityRefused: (@Sendable (String) -> Void)?
+
+    public func onIdentityRefused(_ handler: @escaping @Sendable (String) -> Void) {
+        identityRefused = handler
+    }
+
     /// Links this install to a person. When the project requires signed identity, pass the `userHash` your
     /// server made (and `userHashExpiresAt` for a hash that expires). `marketingConsent` records the person's
     /// choice per channel: email, whatsapp or sms.
@@ -795,6 +803,40 @@ public actor FtEngage {
         return try await transport.post(URL(string: base + path)!, headers: headers, body: try JSONSerialization.data(withJSONObject: body))
     }
 
+    /// Drops a refused identify so it cannot hold back everything queued after it.
+    private func refuseIdentity(_ refused: [String: Any], _ reason: String) {
+        guard Self.same(pendingIdentify, refused) else { return }
+        pendingIdentify = nil
+        userId = nil
+        storage.set("user", nil)
+        identityRefused?(reason)
+    }
+
+    private func sendIdentify(_ identify: [String: Any]) async -> Bool {
+        var base = config.endpoint.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        var headers = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)"]
+        headers["x-engage-app"] = config.appId
+        var status: Int?
+        if let exchanger = transport as? EngageExchanger, let data = try? JSONSerialization.data(withJSONObject: identify),
+           let (code, reply) = try? await exchanger.exchange(URL(string: base + "/v1/identify")!, headers: headers, body: data) {
+            status = code
+            let error = ((try? JSONSerialization.jsonObject(with: reply)) as? [String: Any])?["error"] as? String
+            if code == 401, let error, error.hasPrefix("identity_") {
+                refuseIdentity(identify, error)
+                return true
+            }
+        } else if !(transport is EngageExchanger) {
+            status = try? await post("/v1/identify", identify)
+        }
+        guard status == 200 || status == 400 else {
+            backOff()
+            return false
+        }
+        if Self.same(pendingIdentify, identify) { pendingIdentify = nil }
+        return true
+    }
+
     private func step(_ path: String, _ body: Any, _ ok: Set<Int>) async -> Bool {
         if let status = try? await post(path, body), ok.contains(status) { return true }
         backOff()
@@ -858,7 +900,13 @@ public actor FtEngage {
                 if Self.same(pendingRegister, register) { pendingRegister = nil }
             }
             if done["logout"] as? Bool == true, logout { pendingLogout = false }
-            if done["identify"] as? Bool == true, let identify, Self.same(pendingIdentify, identify) { pendingIdentify = nil }
+            let stopped = sync?["stopped"] as? [String: Any]
+            let stoppedAtIdentify = stopped?["step"] as? String == "identify" && stopped?["status"] as? Int == 401
+            if let identify, let refused = done["identifyError"] as? String ?? (stoppedAtIdentify ? "identity_unverified" : nil) {
+                refuseIdentity(identify, refused)
+            } else if done["identify"] as? Bool == true, let identify, Self.same(pendingIdentify, identify) {
+                pendingIdentify = nil
+            }
             if doneConsents > 0 {
                 pendingConsents.removeFirst(min(doneConsents, consents.count, pendingConsents.count))
                 storage.set("consents", Self.encode(pendingConsents))
@@ -871,7 +919,7 @@ public actor FtEngage {
                 queue.removeFirst(min(batch.count, queue.count))
                 storage.set("queue", Self.encode(queue))
             }
-            if sync?["stopped"] is [String: Any] {
+            if stopped != nil, !stoppedAtIdentify {
                 backOff()
                 return false
             }
@@ -900,8 +948,7 @@ public actor FtEngage {
             pendingLogout = false
         }
         if let i = pendingIdentify {
-            guard await step("/v1/identify", i, [200, 400]) else { return }
-            if Self.same(pendingIdentify, i) { pendingIdentify = nil }
+            guard await sendIdentify(i) else { return }
         }
         while let consent = pendingConsents.first {
             guard await step("/v1/consent", consent, [200, 400, 404]) else { return }

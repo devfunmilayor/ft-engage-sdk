@@ -298,6 +298,35 @@ class EngageClient {
     await flush(force: true);
   }
 
+  /// Called when the server refused the identity proof, with the reason
+  /// (`identity_unverified`, `identity_expired` and the like). The app goes on
+  /// sending anonymously; call [identify] again with a fresh `userHash`.
+  void Function(String reason)? onIdentityRefused;
+
+  /// Drops a refused identify so it cannot hold back everything queued after it.
+  Future<void> _refuseIdentity(
+    Map<String, Object?> refused,
+    String reason,
+  ) async {
+    if (!identical(_pendingIdentify, refused)) return;
+    _pendingIdentify = null;
+    _userId = null;
+    await _store.delete(_identifyKey);
+    await _store.delete(_userKey);
+    onIdentityRefused?.call(reason);
+  }
+
+  static String? _identityError(TransportResponse response) {
+    if (response.status != 401) return null;
+    try {
+      final body = jsonDecode(response.body);
+      final error = body is Map ? body['error'] : null;
+      return error is String && error.startsWith('identity_') ? error : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
   Future<void> logout() async {
     final hadUser = _userId != null || _pendingIdentify != null;
     _userId = null;
@@ -1161,7 +1190,10 @@ class EngageClient {
         _pendingLogout = false;
         await _store.delete(_logoutKey);
       }
-      if (answer.identify && identical(_pendingIdentify, identify)) {
+      final refused = answer.identityRefused;
+      if (refused != null && identify != null) {
+        await _refuseIdentity(identify, refused);
+      } else if (answer.identify && identical(_pendingIdentify, identify)) {
         _pendingIdentify = null;
         await _store.delete(_identifyKey);
       }
@@ -1258,7 +1290,10 @@ class EngageClient {
           jsonEncode(identify),
         );
         status = response.status;
-        if (status == 200 || status == 400) {
+        final refused = _identityError(response);
+        if (refused != null) {
+          await _refuseIdentity(identify, refused);
+        } else if (status == 200 || status == 400) {
           if (identical(_pendingIdentify, identify)) {
             _pendingIdentify = null;
             await _store.delete(_identifyKey);
