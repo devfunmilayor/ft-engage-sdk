@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../seal_policy.dart';
 import '../sealed_channel.dart';
 
 /// graphql-ws for one chat: signs in with the session token, streams chatEvents, sends chatTyping.
@@ -11,6 +12,7 @@ class ChatSocket {
     this.url,
     this.token, {
     WebSocketChannel Function(Uri url)? connect,
+    SealPolicy seal = const SealPolicy(),
   }) : _connect =
            connect ??
            ((u) => SealedChannel(
@@ -18,7 +20,8 @@ class ChatSocket {
                u,
                protocols: const ['graphql-transport-ws'],
              ),
-             () => liveKey(u),
+             () => liveKey(u, policy: seal),
+             required: seal.required,
            ));
 
   final Uri url;

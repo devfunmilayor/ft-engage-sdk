@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:ft_engage_core/ft_engage_core.dart' show SealedChannel, liveKey;
+import 'package:ft_engage_core/ft_engage_core.dart'
+    show SealPolicy, SealedChannel, liveKey;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 /// A minimal GraphQL-over-WebSocket (graphql-ws) client for one device. It connects with the public key and install
@@ -12,11 +13,13 @@ class LiveLink {
     this.publicKey,
     this.installId, {
     WebSocketChannel Function(Uri url)? connect,
+    SealPolicy seal = const SealPolicy(),
   }) : _connect =
            connect ??
            ((u) => SealedChannel(
              WebSocketChannel.connect(u, protocols: ['graphql-transport-ws']),
-             () => liveKey(u),
+             () => liveKey(u, policy: seal),
+             required: seal.required,
            ));
 
   final Uri url;

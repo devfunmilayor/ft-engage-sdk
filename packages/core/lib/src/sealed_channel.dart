@@ -7,10 +7,16 @@ import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'envelope.dart';
+import 'seal_policy.dart';
 
 final _keys = <String, Future<EnvelopeKey?>>{};
 
-Future<EnvelopeKey?> liveKey(Uri socket) {
+/// The server's key for this socket's host, or null when it has none. With a
+/// [policy] that requires sealing, no key or an unpinned key is an error.
+Future<EnvelopeKey?> liveKey(
+  Uri socket, {
+  SealPolicy policy = const SealPolicy(),
+}) {
   final origin = socket
       .replace(
         scheme: socket.scheme == 'wss' ? 'https' : 'http',
@@ -19,7 +25,7 @@ Future<EnvelopeKey?> liveKey(Uri socket) {
         fragment: '',
       )
       .toString();
-  return _keys[origin] ??= http
+  final found = _keys[origin] ??= http
       .get(Uri.parse(origin))
       .then((r) {
         if (r.statusCode == 404) return null;
@@ -34,12 +40,26 @@ Future<EnvelopeKey?> liveKey(Uri socket) {
         _keys.remove(origin);
         throw e;
       });
+  if (!policy.required) return found;
+  return found.then((key) {
+    if (key == null) {
+      _keys.remove(origin);
+      throw StateError('envelope_required');
+    }
+    policy.checkKey(key.publicKey);
+    return key;
+  });
 }
 
 class SealedChannel
     with StreamChannelMixin<dynamic>
     implements WebSocketChannel {
-  SealedChannel(this._inner, this._load, {this.privateKey}) {
+  SealedChannel(
+    this._inner,
+    this._load, {
+    this.privateKey,
+    this.required = false,
+  }) {
     _inner.stream.listen(
       _onFrame,
       onError: _out.addError,
@@ -51,6 +71,10 @@ class SealedChannel
   final WebSocketChannel _inner;
   final Future<EnvelopeKey?> Function() _load;
   final Uint8List? privateKey;
+
+  /// Close rather than run plain.
+  final bool required;
+  var _plain = false;
   final _out = StreamController<dynamic>();
   final _ready = Completer<void>();
   final _ack = Completer<void>();
@@ -61,7 +85,10 @@ class SealedChannel
     try {
       await _inner.ready;
       final key = await _load();
-      if (key != null) {
+      if (key == null) {
+        if (required) throw StateError('envelope_required');
+        _plain = true;
+      } else {
         final s = _stream = EnvelopeStream.start(key, privateKey: privateKey);
         _inner.sink.add(jsonEncode(s.hello));
         await _ack.future.timeout(const Duration(seconds: 10));
@@ -75,7 +102,12 @@ class SealedChannel
 
   void _onFrame(dynamic raw) {
     final s = _stream;
-    if (s == null) return _out.add(raw);
+    // Until the key is known nothing is delivered: a sealing server sends
+    // nothing before the hello.
+    if (s == null) {
+      if (_plain) _out.add(raw);
+      return;
+    }
     if (!_open) {
       _open = true;
       return _ack.complete();
@@ -124,6 +156,8 @@ class _SealedSink implements WebSocketSink {
 
   void _send(dynamic data) {
     final s = _c._stream;
+    // A channel that failed before it had a key drops the frame.
+    if (s == null && !_c._plain) return;
     _c._inner.sink.add(s == null ? data : s.seal(data as String));
   }
 

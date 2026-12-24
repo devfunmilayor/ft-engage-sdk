@@ -1,4 +1,5 @@
 import 'exceptions.dart';
+import 'seal_policy.dart';
 
 const sdkVersion = '0.38.0';
 const maxBatchSize = 50;
@@ -16,6 +17,7 @@ class EngageConfig {
     this.liveEndpoint,
     this.sync = true,
     this.probableMatching = true,
+    this.seal = const SealPolicy(),
   }) : batchSize = batchSize.clamp(1, maxBatchSize) {
     if (publicKey.startsWith('sk_')) {
       throw const EngageConfigException(
@@ -63,4 +65,7 @@ class EngageConfig {
   /// the install to a recent link click by network and OS version. Matches are
   /// labelled `probable`. Turn off to attribute only on exact signals.
   final bool probableMatching;
+
+  /// Whether calls must be sealed, and to which server keys.
+  final SealPolicy seal;
 }

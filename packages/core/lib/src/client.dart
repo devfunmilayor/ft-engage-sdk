@@ -1,4 +1,5 @@
 import 'sync_answer.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -25,6 +26,8 @@ import 'replay.dart';
 import 'session.dart';
 import 'storage.dart';
 import 'transport.dart';
+import 'sealed_transport.dart';
+import 'exceptions.dart';
 
 class RegisterInfo {
   const RegisterInfo({
@@ -132,6 +135,22 @@ class EngageClient {
   /// Links the person opened or arrived through, delivered once to the app.
   late final DeepLinkHub links = DeepLinkHub(_store, _clock);
 
+  /// An app that requires sealing gets it whatever transport it passed in.
+  static Transport _sealedWhenRequired(EngageConfig config, Transport given) {
+    if (!config.seal.required) return given;
+    final inner = given is SealedTransport ? given.inner : given;
+    if (inner is! ReadTransport) {
+      throw const EngageConfigException(
+        'Requiring sealed calls needs a transport that can also read (ReadTransport).',
+      );
+    }
+    return SealedTransport(
+      inner,
+      endpoint: config.endpoint,
+      policy: config.seal,
+    );
+  }
+
   static Future<EngageClient> create({
     required EngageConfig config,
     required Transport transport,
@@ -159,7 +178,7 @@ class EngageClient {
     final client = EngageClient._(
       config,
       kv,
-      transport,
+      _sealedWhenRequired(config, transport),
       clock,
       generator,
       queue,
@@ -823,6 +842,7 @@ class EngageClient {
     if (live == null) return const Stream.empty();
     return liveSupportChat(
       url: live,
+      seal: config.seal,
       publicKey: config.publicKey,
       installId: _installId,
     );

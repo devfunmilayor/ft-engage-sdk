@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'sealed_channel.dart';
+import 'seal_policy.dart';
 
 /// One line in a support chat.
 class SupportChatMessage {
@@ -157,6 +158,7 @@ Stream<SupportChat?> liveSupportChat({
   required String installId,
   WebSocketChannel Function(Uri url)? connect,
   Duration retryBase = const Duration(seconds: 1),
+  SealPolicy seal = const SealPolicy(),
 }) {
   WebSocketChannel? channel;
   Timer? retry;
@@ -179,7 +181,8 @@ Stream<SupportChat?> liveSupportChat({
         (connect ??
         (u) => SealedChannel(
           WebSocketChannel.connect(u, protocols: ['graphql-transport-ws']),
-          () => liveKey(u),
+          () => liveKey(u, policy: seal),
+          required: seal.required,
         ))(url);
     channel = ch;
     try {
