@@ -118,6 +118,19 @@ The Kotlin library, minSdk 23.
 | `flush(force)` | Send now. |
 | `view.engageSensitive = true` | Keep a view out of screen reading. |
 
+## Unity
+
+The `io.ftengage.sdk` package, Unity 2021.3 and later. It has not yet been run in the Unity editor or on a device.
+
+| Member | Purpose |
+|---|---|
+| `FtEngageUnity.Init(EngageConfig { PublicKey, Endpoint }, trackScenes)` | Start the client, flush on a timer and follow the app being paused. |
+| `Identify(userId, email, phone, traits, marketingConsent, userHash, userHashExpiresAt)` | Link this install to a person. |
+| `Track(name, props, screen, revenue)`, `Screen(name)` | Queue events. |
+| `RequireConsent`, `SetConsent(granted)`, `RecordConsent(purposes, language)` | Collect nothing until allowed, and keep consent receipts. |
+| `SetPush(status, token)` | Register the push permission and token your game obtained. |
+| `Logout()`, `Forget()`, `FlushAsync(force)` | Unlink, start over, send now. |
+
 ## Server libraries
 
 The same calls in each language, with a secret key. See each package's README for the exact signatures.

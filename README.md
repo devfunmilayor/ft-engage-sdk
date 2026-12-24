@@ -15,6 +15,7 @@ Every SDK speaks one [protocol](docs/PROTOCOL.md), checked against the same [JSO
 | React Native | `@ft-engage/react-native` 0.31.0 | `npm install @ft-engage/react-native @react-native-async-storage/async-storage` | [packages/react-native](packages/react-native/README.md) |
 | iOS (Swift) | `FtEngage` | Swift Package Manager, this repository, from 0.37.1 | [packages/ios](packages/ios/README.md) |
 | Android (Kotlin) | `ft-engage-sdk` | JitPack, `com.github.devfunmilayor:ft-engage-sdk:v0.37.1` | [packages/android](packages/android/README.md) |
+| Unity (C#), not yet run in the Unity editor or on a device | `io.ftengage.sdk` | Unity Package Manager, this repository, `?path=packages/unity` | [packages/unity](packages/unity/README.md) |
 
 Apps use a **public key** (`pk_test_...` in sandbox, `pk_live_...` in production). Every app SDK refuses to start with a secret key.
 
@@ -219,6 +220,7 @@ The product documentation is at [ft-engage-docs-5042.web.app](https://ft-engage-
 | `packages/core`, `packages/flutter`, `packages/firebase` | The Dart client, the Flutter plugin and the Firebase push source |
 | `packages/js`, `packages/react-native` | The web SDK and its React Native binding |
 | `packages/ios`, `packages/android` | The Swift package and the Kotlin library |
+| `packages/unity` | The Unity package |
 | `packages/server-node`, `server-python`, `server-go`, `server-php` | Server libraries |
 | `example` | A Flutter app that runs against a mock server in this repository |
 | `docs` | The guides above |

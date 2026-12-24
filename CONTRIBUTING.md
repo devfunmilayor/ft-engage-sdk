@@ -48,6 +48,12 @@ swift test
 (cd packages/android && ./gradlew :ftengage:testDebugUnitTest :ftengage:assembleRelease)
 ```
 
+**Unity** (`packages/unity`, needs the .NET 8 SDK, not Unity)
+
+```bash
+sh packages/unity/Tests~/run.sh
+```
+
 **Server libraries**
 
 ```bash
