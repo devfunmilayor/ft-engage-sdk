@@ -129,7 +129,13 @@ data class EngageConfig(
     val liveEndpoint: String? = null,
     /** Send each flush as one GraphQL Sync request (default). False keeps the older one-request-per-kind REST calls. */
     val sync: Boolean = true,
-)
+    /** Never send plain: a server without a key fails the call. Off by default. Seals even if `encrypt` is false. */
+    val requireSealed: Boolean = false,
+    /** Server public keys (base64) the app accepts; setting any also requires sealing. See docs/PROTOCOL.md. */
+    val pinnedServerKeys: List<String> = emptyList(),
+) {
+    val seal: SealPolicy get() = SealPolicy(requireSealed, pinnedServerKeys)
+}
 
 private val HASH = Regex("^[a-f0-9]{64}$")
 private val NAME = Regex("^[a-z][a-z0-9_.]{0,63}$")
@@ -159,7 +165,11 @@ class FtEngage(
     private val executor: Executor = Executors.newSingleThreadExecutor(),
     unmetered: (() -> Boolean)? = null,
 ) {
-    internal val transport: EngageTransport = if (transport is HttpTransport && config.encrypt) SealedTransport(transport, config.endpoint) else transport
+    internal val transport: EngageTransport = when {
+        config.seal.required -> SealedTransport((transport as? SealedTransport)?.inner ?: transport, config.endpoint, policy = config.seal)
+        transport is HttpTransport && config.encrypt -> SealedTransport(transport, config.endpoint)
+        else -> transport
+    }
     val trail = Trail()
     internal val deepLinks = DeepLinks(storage, now)
 

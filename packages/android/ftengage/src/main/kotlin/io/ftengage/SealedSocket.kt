@@ -13,8 +13,21 @@ import java.util.concurrent.ConcurrentHashMap
 
 private val liveKeys = ConcurrentHashMap<String, EnvelopeKey>()
 
-/** The server's public key for this socket's host, or null when it has none. A failure throws; it is never sent plain. */
-internal fun liveKey(socketUrl: String): EnvelopeKey? {
+/**
+ * The server's public key for this socket's host, or null when it has none. A failure throws; it is never sent plain.
+ * With a [policy] that requires sealing, no key or an unpinned key is a failure too.
+ */
+internal fun liveKey(socketUrl: String, policy: SealPolicy = SealPolicy()): EnvelopeKey? {
+    val key = fetchLiveKey(socketUrl)
+    if (key == null) {
+        if (policy.required) throw java.io.IOException("envelope_required")
+        return null
+    }
+    policy.checkKey(key.publicKey)
+    return key
+}
+
+private fun fetchLiveKey(socketUrl: String): EnvelopeKey? {
     val origin = socketUrl.replaceFirst("wss:", "https:").replaceFirst("ws:", "http:").substringBefore("/v1/graphql/ws").trimEnd('/')
     val url = "$origin/v1/envelope/key"
     liveKeys[url]?.let { return it }
@@ -35,9 +48,10 @@ internal fun liveKey(socketUrl: String): EnvelopeKey? {
  * Opens a websocket that, when the server has a key, says hello first and seals every frame both ways. The listener
  * sees an ordinary socket: `onOpen` fires once the connection is ready, and messages arrive already opened.
  */
-fun sealedWebSocket(client: OkHttpClient, request: Request, listener: WebSocketListener): WebSocket = SealedSocket(client, request, listener)
+@JvmOverloads
+fun sealedWebSocket(client: OkHttpClient, request: Request, listener: WebSocketListener, policy: SealPolicy = SealPolicy()): WebSocket = SealedSocket(client, request, listener, policy)
 
-private class SealedSocket(client: OkHttpClient, request: Request, private val listener: WebSocketListener) : WebSocket {
+private class SealedSocket(client: OkHttpClient, request: Request, private val listener: WebSocketListener, policy: SealPolicy) : WebSocket {
     @Volatile private var stream: EnvelopeStream? = null
     @Volatile private var ready = false
     private var opened: Response? = null
@@ -47,7 +61,7 @@ private class SealedSocket(client: OkHttpClient, request: Request, private val l
             opened = response
             Thread {
                 try {
-                    val key = liveKey(request.url.toString())
+                    val key = liveKey(request.url.toString(), policy)
                     if (key == null) {
                         becomeReady()
                     } else {
@@ -63,7 +77,11 @@ private class SealedSocket(client: OkHttpClient, request: Request, private val l
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             val s = stream
-            if (s == null) return listener.onMessage(this@SealedSocket, text)
+            // Until the key is known nothing is delivered: a sealing server sends nothing before the hello.
+            if (s == null) {
+                if (ready) listener.onMessage(this@SealedSocket, text)
+                return
+            }
             if (!ready) return becomeReady()
             try {
                 listener.onMessage(this@SealedSocket, s.open(text))

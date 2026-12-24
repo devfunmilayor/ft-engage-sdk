@@ -28,7 +28,7 @@ internal object LiveChatSocket {
      * drops it is opened again after a growing wait, so a call from the team still reaches the device after a network
      * change. [retryBaseMs] is the first wait.
      */
-    fun open(url: String, publicKey: String, installId: String, onChange: (SupportChat?) -> Unit, retryBaseMs: Long = 1000): () -> Unit {
+    fun open(url: String, publicKey: String, installId: String, onChange: (SupportChat?) -> Unit, retryBaseMs: Long = 1000, seal: SealPolicy = SealPolicy()): () -> Unit {
         val request = Request.Builder().url(url).header("Sec-WebSocket-Protocol", "graphql-transport-ws").build()
         val lock = Any()
         var stopped = false
@@ -54,7 +54,7 @@ internal object LiveChatSocket {
                         }
                         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { lost(webSocket) }
                         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { lost(webSocket) }
-                    })
+                    }, seal)
                 }
             }
         }

@@ -28,6 +28,7 @@ class FtEngageChat internal constructor(
     private val store: EngageStorage,
     private val liveEndpoint: String?,
     private val scope: CoroutineScope,
+    private val seal: io.ftengage.SealPolicy = io.ftengage.SealPolicy(),
 ) {
     private val state = MutableStateFlow(ChatSnapshot())
 
@@ -71,13 +72,15 @@ class FtEngageChat internal constructor(
             userId: String? = null,
             userHash: String? = null,
             userHashExpiresAt: Long? = null,
-            http: ChatHttp = SealedChatHttp(OkHttpChatHttp(), endpoint),
+            http: ChatHttp? = null,
             scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            seal: io.ftengage.SealPolicy = io.ftengage.SealPolicy(),
         ): FtEngageChat {
+            require(http == null || !seal.required) { "A custom ChatHttp cannot be sealed: leave http out when sealing is required." }
             val install = installId ?: storage.get("chat.install") ?: "inst_${newClientId()}".also { storage.set("chat.install", it) }
-            val api = ChatApi(endpoint, chatKey, install, userId?.let { Triple(it, userHash, userHashExpiresAt) }, http)
+            val api = ChatApi(endpoint, chatKey, install, userId?.let { Triple(it, userHash, userHashExpiresAt) }, http ?: SealedChatHttp(OkHttpChatHttp(), endpoint, seal))
             api.notify = storage.get("chat.notify") != "0"
-            return FtEngageChat(api, storage, liveEndpoint, scope).apply {
+            return FtEngageChat(api, storage, liveEndpoint, scope, seal).apply {
                 state.value = state.value.copy(notify = api.notify)
                 loadCache()
                 refresh()
@@ -93,7 +96,8 @@ class FtEngageChat internal constructor(
             userId: String? = null,
             userHash: String? = null,
             userHashExpiresAt: Long? = null,
-        ): FtEngageChat = start(chatKey, endpoint, liveEndpoint, io.ftengage.SharedPreferencesStorage(context.applicationContext), userId = userId, userHash = userHash, userHashExpiresAt = userHashExpiresAt)
+            seal: io.ftengage.SealPolicy = io.ftengage.SealPolicy(),
+        ): FtEngageChat = start(chatKey, endpoint, liveEndpoint, io.ftengage.SharedPreferencesStorage(context.applicationContext), userId = userId, userHash = userHash, userHashExpiresAt = userHashExpiresAt, seal = seal)
 
         internal fun newClientId() = UUID.randomUUID().toString()
     }
@@ -175,7 +179,7 @@ class FtEngageChat internal constructor(
     private fun goLive() {
         val c = state.value.conversation ?: return
         if (liveEndpoint == null || c.ended || stopLive != null) return
-        val l = link ?: ChatLink(liveEndpoint) { api.token }.also { link = it }
+        val l = link ?: ChatLink(liveEndpoint, seal) { api.token }.also { link = it }
         stopLive = l.subscribe(EVENTS, JSONObject().put("c", c.id).put("s", c.lastSeq), onEnd = {
             scope.launch {
                 stopLive = null

@@ -88,7 +88,7 @@ fun FtEngage.talkToPerson(): Handoff {
  */
 fun FtEngage.watchSupportChat(onChange: (SupportChat?) -> Unit): () -> Unit {
     val live = config.liveEndpoint ?: return {}
-    return runCatching { LiveChatSocket.open(live, config.publicKey, installId, onChange) }.getOrElse { {} }
+    return runCatching { LiveChatSocket.open(live, config.publicKey, installId, onChange, seal = config.seal) }.getOrElse { {} }
 }
 
 /** A call placed to the team: its id, the ICE servers as JSON, and whether the team was already ringing this chat. */
