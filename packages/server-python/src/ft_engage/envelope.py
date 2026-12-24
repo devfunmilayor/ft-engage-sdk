@@ -58,22 +58,28 @@ def seal_call(key: Tuple[str, bytes], call: Dict[str, Any], now_ms: int, private
     return envelope, open_reply
 
 
-def sealed_transport(endpoint: str, base: Transport, clock: Callable[[], float] = time.time) -> Transport:
+def sealed_transport(endpoint: str, base: Transport, clock: Callable[[], float] = time.time, require_sealed: bool = False) -> Transport:
     """Wraps a transport so calls to the API are sealed. Plain only when the server has no key (404); a key that
-    cannot be fetched fails the call, so nothing is sent plain by accident."""
+    cannot be fetched fails the call, so nothing is sent plain by accident. With require_sealed there is no
+    fallback, and any reply that is not sealed is refused, whatever its status."""
     root = endpoint.rstrip("/")
     state: Dict[str, Any] = {"key": None, "off": False, "skew": 0}
+
+    def unavailable() -> None:
+        if require_sealed:
+            raise OSError("envelope_required")
+        state["off"] = True
 
     def load(timeout: float) -> None:
         status, body = base("GET", f"{root}/v1/envelope/key", {}, None, timeout)
         if status == 404:
-            state["off"] = True
+            unavailable()
             return
         if status != 200:
             raise OSError("envelope_key_unavailable")
         j = json.loads(body)
         if not isinstance(j.get("kid"), str) or not isinstance(j.get("publicKey"), str):
-            state["off"] = True
+            unavailable()
             return
         state["key"] = (j["kid"], base64.b64decode(j["publicKey"]))
         state["skew"] = int(j["now"] - clock() * 1000) if isinstance(j.get("now"), (int, float)) else 0
@@ -91,10 +97,19 @@ def sealed_transport(endpoint: str, base: Transport, clock: Callable[[], float] 
             call["b"] = json.loads(body)
         envelope, open_reply = seal_call(state["key"], call, int(clock() * 1000) + state["skew"])
         status, raw = base("POST", f"{root}/v1/x", {"content-type": "application/json"}, json.dumps(envelope).encode(), timeout)
-        wire = json.loads(raw or b"{}")
-        if status != 200 or "ct" not in wire:
+        try:
+            wire = json.loads(raw or b"{}")
+        except ValueError:
+            if not require_sealed:
+                raise
+            wire = {}
+        if require_sealed and not isinstance(wire, dict):
+            wire = {}
+        if status != 200 or "ct" not in wire or (require_sealed and "iv" not in wire):
             if not retried and wire.get("error") in ("stale_request", "invalid_envelope"):
                 return run(method, url, headers, body, timeout, True)
+            if require_sealed:
+                raise OSError("unsealed_reply")
             return status, raw
         inner = open_reply(wire)
         text = inner["x"].encode() if "x" in inner else json.dumps(inner.get("b", {})).encode()

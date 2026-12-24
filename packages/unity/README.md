@@ -1,8 +1,8 @@
 # FT.Engage for Unity
 
-Identify people, record events and revenue, respect consent and keep everything in a queue while the game is offline. It speaks the same [protocol](../../docs/PROTOCOL.md) as the other SDKs.
+Identify people, record events and revenue, register for push, decide which in-app message to show, attribute installs and links, respect consent and keep everything in a queue while the game is offline. It speaks the same [protocol](../../docs/PROTOCOL.md) as the other SDKs.
 
-**Status:** this package has not yet been run in the Unity editor or on a device. The client in `Runtime/Core` is plain C# and is tested with .NET. The two files in `Runtime/Unity` have not been compiled against Unity. Try it in a test build before you ship it.
+**Status:** nothing in this package has been run inside Unity, in the editor or on a device. That includes push registration, in-app messages and attribution. The client in `Runtime/Core` is plain C# and is tested with .NET against a stand-in server. The two files in `Runtime/Unity` have not been compiled against Unity. Try it in a test build before you ship it.
 
 ## Install
 
@@ -35,7 +35,52 @@ Call it from the main thread. Use a public key only; a secret key is refused. In
 - **Signed identity** pass `userHash` and `userHashExpiresAt` made by your server. `OnIdentityRefused` tells you when to ask for a new one.
 - **Sealed calls** are on by default. Set `Encrypt = false` to turn them off. A success that is not sealed is refused. `RequireSealed = true` never falls back to plain calls, and `PinnedServerKeys` accepts only the server keys you list; see [sealed calls](../../docs/PROTOCOL.md#sealed-calls) for what this does and does not protect. Unity has no built in P-256 or AES-GCM, so both are written in C# here and checked against .NET and the shared test vector. The P-256 multiplication and the GCM hash are written to take the same steps whatever the key; this has not been measured on a device or reviewed by an outside cryptographer. The AES block cipher is Unity's own managed one, which is not hardened against another program on the same device watching the cache, and keys are not wiped from memory. Sealing sits on top of TLS and does not replace it.
 
-Not included: push delivery, in-app messages, screen replay, chat and attribution. Get the push token with your own plugin and pass it to `SetPush`. On WebGL the files are kept in the browser's storage, which the browser may write late, and the server must allow the page's origin.
+## Push
+
+Unity has no push of its own. Ask for permission and get the token with your push plugin (Firebase Cloud Messaging, for example), then pass both on, at start and whenever the token changes:
+
+```csharp
+engage.SetPush("granted", token);   // or "denied", "unknown"
+```
+
+The state is kept on the device and sent with every registration, including after `Forget()`. Notifications are not displayed, and `push.received` and `push.opened` are not reported by this package.
+
+## In-app messages
+
+The SDK fetches the live messages, keeps them for offline use and applies the trigger, screen, delay, limit and priority rules of the other SDKs. **It draws nothing.** Draw the message with your own UI and say what happened:
+
+```csharp
+engage.OnInApp = message =>
+{
+    myPopup.Show(message.Title, message.Body, message.ButtonLabel,
+        onButton: () => { engage.InAppClicked(message); Follow(message.ActionUrl); },
+        onClose: () => engage.InAppDismissed(message));
+    engage.InAppShown(message);
+};
+```
+
+One message is offered at a time, so always call `InAppClicked` or `InAppDismissed`. Set `OnInApp` straight after `Init`: a message that comes due with no handler is dropped. The server sends this package the plain card (title, text, one button, optional picture), not version 2 designs, and `ActionUrl` is yours to check and follow. `InAppMessages = false` turns it off.
+
+## Attribution and links
+
+```csharp
+engage.OnDeepLink = link => OpenScreen(link.Route, link.Params);
+
+// Links that open the game.
+Application.deepLinkActivated += engage.OpenLink;
+if (!string.IsNullOrEmpty(Application.absoluteURL)) engage.OpenLink(Application.absoluteURL);
+
+// Once per install. Unity cannot read these itself: get them from a native plugin.
+if (engage.NeedsInstallSource) engage.ReportInstallSource(referrer: playInstallReferrer, appleToken: adServicesToken);
+```
+
+`OpenLink` records campaign tags and ad click ids, and sends an https address to the server, so pass it only links meant to be opened this way. With neither a referrer nor a token, an iPhone build can ask for a probable match with `ReportInstallSource(probable: true, osVersion: "17.2")`. `engage.Attribution` says where the install came from once the server has matched it. Nothing is recorded while consent is missing.
+
+`FtEngageUnity` calls `Tick()` each frame, which is what runs `OnInApp` and `OnDeepLink`. If you use `EngageClient` on its own, call it yourself.
+
+## Not included
+
+Screen replay, chat, support calls, the inbox, showing notifications, push receipts and version 2 in-app designs. On WebGL the files are kept in the browser's storage, which the browser may write late, and the server must allow the page's origin.
 
 ## Test
 

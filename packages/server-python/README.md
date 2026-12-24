@@ -28,6 +28,10 @@ identity = sign_identity(os.environ["ENGAGE_IDENTITY_SECRET"], "user_1001", ttl_
 - A public key is refused with `EngageConfigError`.
 - `get(path, query)` reads any route your key may read.
 
+## Requiring sealed calls
+
+Off by default. With `require_sealed=True` nothing is sent or accepted unsealed. It applies to a custom `transport` too. A reply that is not sealed is refused whatever its status, including errors from a proxy or load balancer and the server's own plain errors: the call is retried like a failed request and then raises `OSError('unsealed_reply')` (or `envelope_required` when the server has no key). The one exception is a `stale_request` or `invalid_envelope` answer, which makes the library fetch the key again and retry once, and that retry must be sealed.
+
 ## Revenue
 
 ```python

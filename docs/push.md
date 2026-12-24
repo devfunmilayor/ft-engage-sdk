@@ -7,6 +7,7 @@
 | React Native | `trackPush(engage, messaging())` with `@react-native-firebase/messaging`. |
 | iOS | `FtEngagePush.requestPermission(engage, token:)` or `FtEngagePush.sync(engage, token:)` with the Firebase Messaging token. |
 | Android | `FtEngagePush.sync(engage, context, token)` from `FirebaseMessagingService.onNewToken` and at start. |
+| Unity | `engage.SetPush(status, token)` with the token from your push plugin. Registration only: no display or receipts. Not yet run inside Unity. |
 
 Every SDK keeps the push state on the device and sends it with every registration, so an app update or a new install id never resets a device to "unknown".
 

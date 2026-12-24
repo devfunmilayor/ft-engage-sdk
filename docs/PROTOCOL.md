@@ -84,6 +84,12 @@ Both are off by default.
 | Android | `requireSealed`, `pinnedServerKeys` on `EngageConfig`; `seal = SealPolicy(...)` on `FtEngageChat.start` |
 | iOS | `requireSealed`, `pinnedServerKeys` on `EngageConfig`; `seal: SealPolicy(...)` on `FtEngageChat.start` |
 | Unity | `RequireSealed`, `PinnedServerKeys` on `EngageConfig` |
+| Node server | `requireSealed` on the config |
+| Go server | `WithRequireSealed()` |
+| Python server | `require_sealed=True` |
+| PHP server | `requireSealed: true` |
+
+The server libraries are stricter in one way: with the setting on they also refuse unsealed answers that are not 2xx, including the server's own plain errors, apart from the one retry after `stale_request` or `invalid_envelope`. With it off they pass every unsealed answer on with its status, including a 2xx. They have no `pinnedServerKeys`.
 
 A chat started on its own, not from the main SDK object, does not see the main settings: pass them to it as well. A custom chat transport cannot be sealed: Dart and Android refuse it when sealing is required, and iOS then uses it for media uploads only. An iOS custom transport must also conform to `EngageReader` and `EngageExchanger`, and a Dart one to `ReadTransport`, or the SDK refuses to start.
 
@@ -96,7 +102,7 @@ Sealing alone keeps the path, token and body of API calls out of logs and proxie
 None of these settings protect against:
 
 - Unsealed error answers. Someone on the path can fake a 4xx or 5xx, block or delay calls, and an SDK may drop data it believes the server rejected.
-- Traffic that does not go through a sealed call: media uploads and downloads at storage links, in-app and push images, voice and screen streams, and the server libraries (Node, Go, Python, PHP), which do not have these settings.
+- Traffic that does not go through a sealed call: media uploads and downloads at storage links, in-app and push images, voice and screen streams, and, unless `requireSealed` is on, the server libraries (Node, Go, Python, PHP).
 - Learning that the app talks to the server, how often, and roughly how much (bodies are padded to size steps).
 - A device, app or server that is itself compromised. On the web, anyone who can change the page's script can also remove the settings.
 

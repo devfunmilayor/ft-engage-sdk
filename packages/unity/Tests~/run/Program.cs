@@ -8,7 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FtEngage;
 
-internal static class Program
+internal static partial class Program
 {
     private static int failed;
     private static DateTimeOffset now = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
@@ -346,6 +346,8 @@ internal static class Program
             ok.Track("a");
             Check(await ok.FlushAsync(true) && server.Opened.Count > 0 && server.Plain == 0, "pinned");
         });
+
+        await Features();
 
         Console.WriteLine(failed == 0 ? "all passed" : failed + " failed");
         return failed == 0 ? 0 : 1;

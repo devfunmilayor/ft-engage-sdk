@@ -4,6 +4,8 @@ Cards, banners, sheets, full screens, carousels and tappable pictures shown insi
 
 Every SDK draws them the same way (Flutter, the web and React, React Native, iOS and Android) and decides when to show one by the same rules, checked against one shared set of cases in `packages/contracts/fixtures/conformance/in_app.json`.
 
+The Unity package decides when to show a message and hands your game the data to draw; it is sent the plain card and has not been run inside Unity. See [its README](../packages/unity/README.md).
+
 **Version 2 needs SDK 0.27.0 or later.** Older apps keep working: the server sends them a plain card (title, text, one button) instead of the design, and the "App opened" trigger as the event they send.
 
 ## What a message can be

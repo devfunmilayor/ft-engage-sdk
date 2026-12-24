@@ -55,6 +55,7 @@ class FtEngage:
         retries: int = 2,
         transport: Optional[Transport] = None,
         sleep: Callable[[float], None] = time.sleep,
+        require_sealed: bool = False,
     ):
         if not re.match(r"^sk_(test|live)_", secret_key or ""):
             raise EngageConfigError("FT.Engage server libraries need a secret key (sk_test_ or sk_live_). Public keys belong in apps.")
@@ -64,7 +65,10 @@ class FtEngage:
         self._endpoint = endpoint.rstrip("/")
         self._timeout = timeout
         self._retries = retries
-        self._transport = transport or sealed_transport(self._endpoint, _urllib_transport)
+        # require_sealed seals through a custom transport too, and refuses every reply that is not sealed.
+        if require_sealed or transport is None:
+            transport = sealed_transport(self._endpoint, transport or _urllib_transport, require_sealed=require_sealed)
+        self._transport = transport
         self._sleep = sleep
 
     def track(self, events: Iterable[Dict[str, Any]]) -> Dict[str, Any]:

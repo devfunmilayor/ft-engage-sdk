@@ -25,6 +25,10 @@ identity := ftengage.SignIdentity(os.Getenv("ENGAGE_IDENTITY_SECRET"), "user_100
 - A public key is refused with `*ftengage.ConfigError`.
 - `Get(ctx, path, query)` reads any route your key may read. Options: `WithTimeout`, `WithRetries`, `WithHTTPClient`.
 
+## Requiring sealed calls
+
+Off by default. With `ftengage.WithRequireSealed()` nothing is sent or accepted unsealed. It applies to `WithoutEncryption` and `WithHTTPClient` too. A reply that is not sealed is refused whatever its status, including errors from a proxy or load balancer and the server's own plain errors: the call is retried like a failed request and then returns `ftengage.ErrUnsealedReply` (or `ftengage.ErrEnvelopeRequired` when the server has no key). The one exception is a `stale_request` or `invalid_envelope` answer, which makes the library fetch the key again and retry once, and that retry must be sealed.
+
 ## Revenue
 
 ```go

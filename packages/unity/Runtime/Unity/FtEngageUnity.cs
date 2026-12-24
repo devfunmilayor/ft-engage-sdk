@@ -57,6 +57,7 @@ namespace FtEngage
 
         private void Update()
         {
+            client.Tick();
             since += Time.unscaledDeltaTime;
             if (since < FlushSeconds) return;
             since = 0;

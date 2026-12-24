@@ -17,6 +17,11 @@ export interface ServerConfig {
   fetch?: Fetch;
   /** Seal every call to the API. On by default with the built-in fetch; turn on with a custom fetch, or off with `false`. */
   encrypt?: boolean;
+  /**
+   * Never send or accept anything unsealed. Off by default. A server without a key fails the call, and so does any
+   * reply that is not sealed, whatever its status. Overrides `encrypt: false` and seals through a custom fetch.
+   */
+  requireSealed?: boolean;
   sleep?: (ms: number) => Promise<void>;
 }
 
@@ -133,7 +138,8 @@ export class FtEngageServer {
     if (!/^https?:\/\//.test(config.endpoint ?? '')) throw new EngageConfigError('endpoint must be an http or https URL');
     this.endpoint = config.endpoint.replace(/\/+$/, '');
     const plain = config.fetch ?? (globalThis.fetch as unknown as Fetch);
-    this.send = config.encrypt === true || (config.encrypt !== false && !config.fetch) ? (sealedFetch(config.endpoint, plain) as unknown as Fetch) : plain;
+    const seal = config.requireSealed === true || config.encrypt === true || (config.encrypt !== false && !config.fetch);
+    this.send = seal ? (sealedFetch(config.endpoint, plain, undefined, config.requireSealed === true) as unknown as Fetch) : plain;
     this.sleep = config.sleep ?? pause;
   }
 

@@ -12,6 +12,7 @@ namespace FtEngage
             BeginOrResume();
             Enqueue("app.opened", null, null, null, config.Clock());
             _ = FlushAsync(true);
+            _ = RefreshInAppAsync();
         }
 
         public void Foreground()
@@ -19,6 +20,7 @@ namespace FtEngage
             BeginOrResume();
             Enqueue("app.foregrounded", null, null, null, config.Clock());
             _ = FlushAsync();
+            _ = RefreshInAppAsync();
         }
 
         public void Background()
