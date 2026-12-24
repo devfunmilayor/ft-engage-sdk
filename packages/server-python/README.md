@@ -28,6 +28,14 @@ identity = sign_identity(os.environ["ENGAGE_IDENTITY_SECRET"], "user_1001", ttl_
 - A public key is refused with `EngageConfigError`.
 - `get(path, query)` reads any route your key may read.
 
+## Revenue
+
+```python
+engage.track([{"eventId": event_id_from(f"order:{order.id}:paid"), "name": "purchase.completed", "installId": install_id, "userId": "user_1001", "revenue": {"amount": 250000, "currency": "NGN"}}])  # ₦2,500
+```
+
+An event that earned money carries `revenue`, separate from `props` (which refuse money keys such as `amount`). The amount is a whole number in the smallest unit of the currency (kobo, cents), from 0 to 1,000,000,000,000, and the currency is a three letter ISO code in capitals. A bad value raises `EngageConfigError` before anything is sent. Send the same `eventId` for the same payment, so a retry is counted once.
+
 ## Report why a request failed
 
 ```python

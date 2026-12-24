@@ -60,6 +60,20 @@ class ClientTest(unittest.TestCase):
         client, _, _ = fake([(422, {"error": "no_valid_events", "accepted": 0, "duplicates": 0, "rejected": [{"index": 0, "errors": ["name"]}]})])
         self.assertEqual(client.track([{"eventId": "evt_00000001", "name": "Bad", "installId": "inst_00000001"}])["rejected"], [{"index": 0, "errors": ["name"]}])
 
+    def test_revenue_is_sent_beside_the_props_and_checked_before_anything_is_sent(self):
+        client, calls, _ = fake([(200, {"accepted": 2, "duplicates": 0, "rejected": []})])
+        event = {"eventId": "evt_00000001", "name": "purchase.completed", "installId": "inst_00000001"}
+        client.track([{**event, "revenue": {"amount": 250000, "currency": "NGN"}}, {**event, "eventId": "evt_00000002"}])
+        sent = calls[0]["body"]["events"]
+        self.assertEqual(sent[0]["revenue"], {"amount": 250000, "currency": "NGN"})
+        self.assertEqual(sent[0]["props"], {})
+        self.assertNotIn("revenue", sent[1])
+        bad = [(-1, "NGN"), (12.5, "NGN"), (True, "NGN"), (10**12 + 1, "NGN"), (100, "naira"), (100, "ngn"), (100, "NGN\n"), (100, None)]
+        for amount, currency in bad:
+            with self.assertRaises(EngageConfigError):
+                client.track([event] * 51 + [{**event, "revenue": {"amount": amount, "currency": currency}}])
+        self.assertEqual(len(calls), 1)
+
     def test_routes(self):
         client, calls, _ = fake([(200, {}), (200, {}), (204, ""), (201, {"code": "c", "url": "u"}), (200, {}), (200, {})])
         client.identify("inst_00000001", "user_42", email="ada@example.com", consent={"email": "granted"})

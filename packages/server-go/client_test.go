@@ -180,3 +180,35 @@ func TestRetries(t *testing.T) {
 		t.Errorf("502: %v", err)
 	}
 }
+
+func TestRevenueIsSentBesidePropsAndCheckedBeforeSending(t *testing.T) {
+	c, calls, _ := serve(t, answer{200, `{"accepted":2,"duplicates":0,"rejected":[]}`})
+	event := Event{EventID: "evt_00000001", Name: "purchase.completed", InstallID: "inst_00000001"}
+	paid := event
+	paid.Revenue = &Revenue{Amount: 250000, Currency: "NGN"}
+	if _, err := c.Track(context.Background(), []Event{paid, event}); err != nil {
+		t.Fatal(err)
+	}
+	sent := (*calls)[0].body["events"].([]any)
+	first, second := sent[0].(map[string]any), sent[1].(map[string]any)
+	if !reflect.DeepEqual(first["revenue"], map[string]any{"amount": float64(250000), "currency": "NGN"}) || !reflect.DeepEqual(first["props"], map[string]any{}) {
+		t.Errorf("sent %+v", first)
+	}
+	if _, ok := second["revenue"]; ok {
+		t.Error("revenue sent for an event that earned nothing")
+	}
+	for _, r := range []Revenue{{-1, "NGN"}, {1_000_000_000_001, "NGN"}, {100, "naira"}, {100, "ngn"}, {100, ""}} {
+		events := make([]Event, 52)
+		for i := range events {
+			events[i] = event
+		}
+		events[51].Revenue = &r
+		var cfg *ConfigError
+		if _, err := c.Track(context.Background(), events); !errors.As(err, &cfg) {
+			t.Errorf("%+v accepted: %v", r, err)
+		}
+	}
+	if len(*calls) != 1 {
+		t.Errorf("%d calls", len(*calls))
+	}
+}
