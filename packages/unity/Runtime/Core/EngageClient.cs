@@ -10,7 +10,7 @@ namespace FtEngage
     /// <summary>Call it from one thread. In Unity that is the main thread.</summary>
     public sealed partial class EngageClient
     {
-        public const string SdkVersion = "unity-0.1.0";
+        public const string SdkVersion = "unity-0.1.1";
 
         private const string InstallKey = "install_id";
         private const string UserKey = "user_id";
@@ -190,13 +190,15 @@ namespace FtEngage
         /// <summary>
         /// Says whether the device may show notifications and, when granted, the push token your game got from Firebase
         /// or Apple. It is kept and sent with every registration. A token the server would refuse (not 20 to 4096
-        /// characters) is left out.
+        /// characters) is left out. A call without a usable token keeps the one already stored, unless the status is
+        /// denied. The token is sent only while granted.
         /// </summary>
         public void SetPush(string status, string token = null)
         {
             if (status != "granted" && status != "denied" && status != "unknown") throw new ArgumentException("status is granted, denied or unknown.");
             var push = new Dictionary<string, object> { { "status", status } };
-            if (status == "granted" && token != null && token.Length >= 20 && token.Length <= 4096) push["token"] = token;
+            if (token != null && token.Length >= 20 && token.Length <= 4096) push["token"] = token;
+            else if (status != "denied" && Json.ReadObject(store.Get(PushKey))?.GetValueOrDefault("token") is string kept) push["token"] = kept;
             store.Set(PushKey, Json.Write(push));
             _ = FlushAsync(true);
         }

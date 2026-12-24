@@ -28,6 +28,22 @@ final class PushTests: XCTestCase {
         XCTAssertNil(denied["pushToken"])
     }
 
+    func testACallWithoutATokenKeepsItUnlessDeniedAndItIsSentOnlyWhileGranted() async throws {
+        let t = FakeTransport()
+        let engage = try make(t, MemoryStorage())
+        let token = "fcm_token_for_ios_device_0001"
+        func register() throws -> [String: Any] { try XCTUnwrap(t.sent.last { $0.path == "/v1/register" }?.body) }
+        await engage.setPush(.unknown, token: token)
+        XCTAssertNil(try register()["pushToken"])
+        await engage.setPush(.granted)
+        XCTAssertEqual(try register()["pushToken"] as? String, token)
+        await engage.setPush(.granted, token: "short")
+        XCTAssertEqual(try register()["pushToken"] as? String, token)
+        await engage.setPush(.denied)
+        await engage.setPush(.granted)
+        XCTAssertNil(try register()["pushToken"])
+    }
+
     func testReceiptsAndOpensAreReportedOnceForOurSendsOnly() async throws {
         let t = FakeTransport()
         let engage = try make(t, MemoryStorage())

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.1
+
+- A device that allowed notifications but had no token yet (iOS before the APNs token) is asked again until it has one.
+
 ## 0.38.0
 
 - Works with ft_engage_flutter 0.38.0.

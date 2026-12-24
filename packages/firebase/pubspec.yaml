@@ -1,6 +1,6 @@
 name: ft_engage_firebase
 description: Firebase Cloud Messaging push source for the FT.Engage Flutter SDK. Reads the notification permission and the FCM token, and re-registers when the token changes.
-version: 0.38.0
+version: 0.38.1
 repository: https://github.com/devfunmilayor/ft-engage-sdk/tree/main/packages/firebase
 resolution: workspace
 environment:

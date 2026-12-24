@@ -174,6 +174,14 @@ internal static partial class Program
             again.SetPush("granted", "short");
             sent = api.To("/v1/register").Last().Body;
             Check((string)sent["pushStatus"] == "granted" && !sent.ContainsKey("pushToken"), "a token the server refuses is left out");
+
+            again.SetPush("granted", token);
+            again.SetPush("unknown");
+            sent = api.To("/v1/register").Last().Body;
+            Check(!sent.ContainsKey("pushToken"), "the token is sent only while granted");
+            again.SetPush("granted");
+            sent = api.To("/v1/register").Last().Body;
+            Check((string)sent["pushToken"] == token, "a call without a token keeps it");
         });
 
         const string attributed = "{\"ok\":true,\"attributed\":true,\"source\":\"meta\",\"medium\":\"paid\",\"campaign\":\"launch\",\"method\":\"referrer\",\"confidence\":\"exact\","

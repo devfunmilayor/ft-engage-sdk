@@ -1,5 +1,6 @@
 import { countsAsTap, runActions, safeUrl } from '@ft-engage/sdk';
 import type { ActionEnv, ActionHandler, EngageAction, FtEngage, InAppMessage } from '@ft-engage/sdk';
+import { resyncPush } from './push.ts';
 
 export interface InAppControllerOptions {
   /** Called for `openScreen`, `openUrl`, `deepLink`, `openChat` and `pushPermission`. Return true when your app handled it. */
@@ -44,7 +45,17 @@ export const inAppController = (engage: FtEngage, open: (url: string) => void, o
       if (options.onCopy) await options.onCopy(text);
       else await options.onAction?.({ type: 'copy', value: text });
     },
-    ...(options.onRequestPush ? { pushPermission: options.onRequestPush } : {}),
+    ...(options.onRequestPush
+      ? {
+          pushPermission: async () => {
+            try {
+              await options.onRequestPush?.();
+            } finally {
+              resyncPush();
+            }
+          },
+        }
+      : {}),
     openUrl: open,
     deepLink: open,
   });

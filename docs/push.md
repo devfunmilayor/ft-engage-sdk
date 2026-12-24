@@ -9,7 +9,7 @@
 | Android | `FtEngagePush.sync(engage, context, token)` from `FirebaseMessagingService.onNewToken` and at start. |
 | Unity | `engage.SetPush(status, token)` with the token from your push plugin. Registration only: no display or receipts. Not yet run inside Unity. |
 
-Every SDK keeps the push state on the device and sends it with every registration, so an app update or a new install id never resets a device to "unknown".
+Every SDK keeps the push state on the device and sends it with every registration, so an app update or a new install id never resets a device to "unknown". In the web, iOS, Android and Unity SDKs, reporting a status without a token keeps the stored one unless the status is denied, and the token is sent only while the status is granted.
 
 Sending is configured in the console under Channels: connect your own Firebase project there, and pushes go to the tokens your apps report.
 
@@ -53,7 +53,7 @@ The token is read again when the app comes to the foreground, after `requestPush
 
 ## On iOS
 
-Firebase can take a moment to receive the APNs token after launch. Until it does, a granted device registers without a token, and the token follows by itself when Firebase refreshes. On web, pass `FirebasePushSource(vapidKey: '...')`.
+Firebase can take a moment to receive the APNs token after launch. Until it does, a granted device registers without a token; `FirebasePushSource` keeps asking, with a growing wait of up to a minute, and sends the token as soon as there is one. On web, pass `FirebasePushSource(vapidKey: '...')`.
 
 ## Your own source
 
@@ -116,7 +116,7 @@ await messaging().requestPermission();
 const stop = await trackPush(engage, messaging());
 ```
 
-It reports the permission and token (and every new token), notifications that arrive while the app is open, and the notification that opened the app.
+It reports the permission and token (again when the app returns to the front, and on every new token), notifications that arrive while the app is open, and the notification that opened the app.
 
 ## iOS
 

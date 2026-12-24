@@ -33,6 +33,21 @@ test('push is kept and sent with every registration, so a restart never resets i
   assert.equal(again.registers().at(-1).pushStatus, 'granted');
 });
 
+test('a call without a token keeps it unless denied, and it is sent only while granted', async () => {
+  const r = await rig(new MemoryStorage());
+  const token = 'fcm_web_token_for_browser_01';
+  const last = () => r.registers().at(-1);
+  await r.engage.setPush('unknown', token);
+  assert.equal(last().pushToken, undefined);
+  await r.engage.setPush('granted');
+  assert.equal(last().pushToken, token);
+  await Promise.all([r.engage.setPush('granted', token), r.engage.setPush('granted', 'short')]);
+  assert.equal(last().pushToken, token);
+  await r.engage.setPush('denied');
+  await r.engage.setPush('granted');
+  assert.deepEqual([last().pushStatus, last().pushToken], ['granted', undefined]);
+});
+
 test('receipts and opens are reported once, for our sends only', async () => {
   const r = await rig(new MemoryStorage());
   r.engage.pushReceived({ stepId: 'step_1' });

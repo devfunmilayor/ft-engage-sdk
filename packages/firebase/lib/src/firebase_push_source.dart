@@ -6,11 +6,28 @@ import 'messaging_gateway.dart';
 
 const _minTokenLength = 20;
 
+const _retryDelays = [1, 2, 5, 10, 30, 60];
+
 class FirebasePushSource implements PushSource, PushChanges, PushPermission {
   FirebasePushSource({MessagingGateway? gateway, String? vapidKey})
     : _gateway = gateway ?? FirebaseMessagingGateway(vapidKey: vapidKey);
 
   final MessagingGateway _gateway;
+  StreamSubscription<String>? _refreshes;
+  Timer? _retry;
+  int _attempts = 0;
+
+  late final StreamController<void> _changes = StreamController<void>.broadcast(
+    onListen: () => _refreshes = _gateway.tokenRefreshes.listen(
+      (_) => _changes.add(null),
+      onError: _changes.addError,
+    ),
+    onCancel: () {
+      _stopRetrying();
+      unawaited(_refreshes?.cancel());
+      _refreshes = null;
+    },
+  );
 
   @override
   Future<PushState> read() => _state(_gateway.permission);
@@ -18,8 +35,10 @@ class FirebasePushSource implements PushSource, PushChanges, PushPermission {
   @override
   Future<PushState> request() => _state(_gateway.requestPermission);
 
+  /// Fires on every new token, and when a token that could not be read at
+  /// first (on iOS, before the APNs token arrives) becomes available.
   @override
-  Stream<void> get changes => _gateway.tokenRefreshes.map((_) {});
+  Stream<void> get changes => _changes.stream;
 
   Future<PushState> _state(Future<GatewayPermission> Function() ask) async {
     final GatewayPermission permission;
@@ -30,12 +49,45 @@ class FirebasePushSource implements PushSource, PushChanges, PushPermission {
     }
     switch (permission) {
       case GatewayPermission.denied:
+        _stopRetrying();
         return const PushState(status: 'denied');
       case GatewayPermission.notDetermined:
+        _stopRetrying();
         return PushState.unknown;
       case GatewayPermission.granted:
-        return PushState(status: 'granted', token: await _token());
+        final token = await _token();
+        if (token == null) {
+          _scheduleRetry();
+        } else {
+          _stopRetrying();
+        }
+        return PushState(status: 'granted', token: token);
     }
+  }
+
+  void _scheduleRetry() {
+    if (_retry != null || !_changes.hasListener) return;
+    final step = _attempts < _retryDelays.length
+        ? _attempts
+        : _retryDelays.length - 1;
+    _attempts += 1;
+    _retry = Timer(Duration(seconds: _retryDelays[step]), () async {
+      final token = await _token();
+      _retry = null;
+      if (!_changes.hasListener) return;
+      if (token == null) {
+        _scheduleRetry();
+      } else {
+        _attempts = 0;
+        _changes.add(null);
+      }
+    });
+  }
+
+  void _stopRetrying() {
+    _retry?.cancel();
+    _retry = null;
+    _attempts = 0;
   }
 
   Future<String?> _token() async {

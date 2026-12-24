@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.36.1
+
+- `setPush` without a token no longer discards the stored one, unless the status is `denied`.
+- The token is sent only while the status is `granted`, as the register contract requires.
+
 ## 0.36.0
 
 - Replay shows the page as it was: only sensitive values are painted over. Use `frames: { level: 'inputs' }` for the old behaviour.
