@@ -462,11 +462,12 @@ public actor FtEngage {
         }
     }
 
-    private func enqueue(_ name: String, _ props: [String: Any], at: Date? = nil) {
+    private func enqueue(_ name: String, _ props: [String: Any], at: Date? = nil, revenue: Revenue? = nil) {
         guard canCollect else { return }
         var event: [String: Any] = ["eventId": Ids.event(), "name": name, "installId": installId, "at": ISO8601DateFormatter.engage.string(from: at ?? now()), "props": props]
         event["userId"] = userId
         event["screen"] = screenName.map { String($0.prefix(128)) }
+        event["revenue"] = revenue?.json
         inApp?.onEvent(name, screen: screenName)
         queue.append(event)
         if queue.count > config.maxQueue { queue.removeFirst(queue.count - config.maxQueue) }
@@ -566,10 +567,13 @@ public actor FtEngage {
         return delivered
     }
 
-    public func track(_ name: String, _ props: [String: Any] = [:]) {
+    /// Records an event. Pass `revenue` when the event earned money, such as `try Revenue(250000, "NGN")` for
+    /// ₦2,500: the amount is in the smallest unit of the currency, and is kept apart from the properties. A `sku`
+    /// property on the same event says what was bought.
+    public func track(_ name: String, _ props: [String: Any] = [:], revenue: Revenue? = nil) {
         guard name.range(of: "^[a-z][a-z0-9_.]{0,63}$", options: .regularExpression) != nil else { return }
         _ = active()
-        enqueue(name, props)
+        enqueue(name, props, revenue: revenue)
     }
 
     public func screen(_ name: String) {

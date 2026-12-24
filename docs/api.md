@@ -92,7 +92,7 @@ The `FtEngage` Swift package, iOS 14 and later.
 | `FtEngageInApp.attach(engage, style:)`, `.engageInApp(engage)` | Draw in-app messages in UIKit or SwiftUI. `inApp` is the engine. |
 | `logout()` | Unlink the install on the server. |
 | `reportIssue(_ kind, code:, message:, screen:, httpStatus:, requestId:, attemptedEmail:, attemptedPhone:, props:)` | Report a problem the person just hit, such as `.signInFailed`. Throws `IssueError` for a secret-looking property. See [issues.md](issues.md). |
-| `track(_ name, _ props)` | Queue an event. |
+| `track(_ name, _ props, revenue:)` | Queue an event, with `try Revenue(250000, "NGN")` when it earned money. |
 | `screen(_ name)`, `content(_)`, `tap(x:y:label:dead:)` | Report screens, what is on them and taps yourself, for SwiftUI. |
 | `error(_ error, fatal:)` | Report an error. |
 | `flush(force:)` | Send now. |
@@ -112,7 +112,7 @@ The Kotlin library, minSdk 23.
 | `FtEngageInApp.attach(engage, application, style)` | Draw in-app messages over the current activity. `inApp` is the engine. |
 | `logout()` | Unlink the install on the server. |
 | `reportIssue(kind, code, message, screen, httpStatus, requestId, attemptedEmail, attemptedPhone, props)` | Report a problem the person just hit, such as `IssueKind.SIGN_IN_FAILED`. Sends in the background and keeps it if offline. See [issues.md](issues.md). |
-| `track(name, props)` | Queue an event. |
+| `track(name, props, revenue)` | Queue an event, with `Revenue(250000, "NGN")` when it earned money. |
 | `screen(name)`, `content(content)`, `tap(x, y, label, dead)` | Report screens, what is on them and taps yourself, for Jetpack Compose. |
 | `error(error, fatal, source)` | Report an error. |
 | `flush(force)` | Send now. |

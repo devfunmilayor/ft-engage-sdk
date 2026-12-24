@@ -448,11 +448,12 @@ class FtEngage(
         track(name, if (tapped != null) mapOf("send" to send, "button" to tapped) else mapOf("send" to send))
     }
 
-    private fun enqueue(name: String, props: Map<String, Any?>, at: Long = now()) {
+    private fun enqueue(name: String, props: Map<String, Any?>, at: Long = now(), revenue: Revenue? = null) {
         if (!canCollect) return
         val event = JSONObject().put("eventId", Ids.event()).put("name", name).put("installId", installId).put("at", isoNow(Date(at))).put("props", JSONObject(props.mapValues { it.value ?: JSONObject.NULL }))
         userId?.let { event.put("userId", it) }
         screenName?.let { event.put("screen", it.take(128)) }
+        revenue?.let { event.put("revenue", JSONObject().put("amount", it.amountMinor).put("currency", it.currency)) }
         queue += event
         inApp?.onEvent(name, screenName)
         while (queue.size > config.maxQueue) queue.removeAt(0)
@@ -565,11 +566,17 @@ class FtEngage(
     /** True once this session has reported `app.opened`, which every session does by itself from 0.27. */
     private var appOpenedInSession = false
 
-    @Synchronized fun track(name: String, props: Map<String, Any?> = emptyMap()) {
+    /**
+     * Records an event. Pass [revenue] when the event earned money, such as `Revenue(250000, "NGN")` for ₦2,500:
+     * the amount is in the smallest unit of the currency, and is kept apart from the properties. A `sku` property
+     * on the same event says what was bought.
+     */
+    @JvmOverloads
+    @Synchronized fun track(name: String, props: Map<String, Any?> = emptyMap(), revenue: Revenue? = null) {
         if (!NAME.matches(name)) return
         active()
         if (name == "app.opened" && appOpenedInSession) return
-        enqueue(name, cleanProps(props))
+        enqueue(name, cleanProps(props), revenue = revenue)
     }
 
     private var screensSent: String? = null

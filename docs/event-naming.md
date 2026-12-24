@@ -23,7 +23,13 @@ The event that earned money can say what was bought in a `sku` property. FT.Enga
 engage.track('purchase.completed', { sku: 'data-5gb' }, { revenue: { amount: 250000, currency: 'NGN' } });
 ```
 
-The iOS and Android SDKs do not send `revenue` yet. For those apps, send the paid event with its `sku` from your server.
+```swift
+await engage.track("purchase.completed", ["sku": "data-5gb"], revenue: try Revenue(250000, "NGN"))
+```
+
+```kotlin
+engage.track("purchase.completed", mapOf("sku" to "data-5gb"), Revenue(250000, "NGN"))
+```
 
 ## KYC steps
 

@@ -72,6 +72,32 @@ class FtEngageTest {
         assertTrue(t.named("Bad Name").isEmpty())
     }
 
+    @Test fun sendsRevenueBesideThePropsInTheSmallestUnit() {
+        val t = FakeTransport()
+        val s = MemoryStorage()
+        t.status = 503
+        make(t, s).also {
+            it.track("purchase.completed", mapOf("sku" to "data-5gb"), Revenue(250_000, "NGN"))
+            it.track("purchase.viewed", mapOf("sku" to "data-5gb"))
+            it.flushNow()
+        }
+        t.status = 200
+        t.sent.clear()
+        make(t, s).flushNow()
+        val sent = t.named("purchase.completed").single()
+        assertEquals(250_000L, sent.getJSONObject("revenue").getLong("amount"))
+        assertEquals("NGN", sent.getJSONObject("revenue").getString("currency"))
+        assertEquals("{\"sku\":\"data-5gb\"}", sent.getJSONObject("props").toString())
+        assertFalse(t.named("purchase.viewed").single().has("revenue"))
+    }
+
+    @Test fun refusesMoneyThatIsOutOfRangeOrACurrencyThatIsNotACode() {
+        Revenue(0, "NGN")
+        Revenue(1_000_000_000_000L, "USD")
+        for (amount in listOf(-1L, 1_000_000_000_001L)) assertThrows(IllegalArgumentException::class.java) { Revenue(amount, "NGN") }
+        for (code in listOf("ngn", "NG", "NGNN", "NGN\n", "naira", "ÄGN")) assertThrows(IllegalArgumentException::class.java) { Revenue(1, code) }
+    }
+
     @Test fun keepsEventsOnFailureAndSurvivesRestart() {
         val t = FakeTransport()
         val s = MemoryStorage()

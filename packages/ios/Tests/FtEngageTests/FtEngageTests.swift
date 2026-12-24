@@ -54,6 +54,34 @@ final class FtEngageTests: XCTestCase {
         XCTAssertTrue(t.named("Bad Name").isEmpty)
     }
 
+    func testRevenueIsSentBesideThePropsInTheSmallestUnit() async throws {
+        let t = FakeTransport()
+        let s = MemoryStorage()
+        t.status = 503
+        let first = try make(t, s)
+        await first.track("purchase.completed", ["sku": "data-5gb"], revenue: try Revenue(250_000, "NGN"))
+        await first.track("purchase.viewed", ["sku": "data-5gb"])
+        await first.flush()
+        t.status = 200
+        t.sent.removeAll()
+        let engage = try make(t, s)
+        await engage.flush()
+        let sent = try XCTUnwrap(t.named("purchase.completed").first)
+        let revenue = try XCTUnwrap(sent["revenue"] as? [String: Any])
+        XCTAssertEqual(revenue["amount"] as? Int, 250_000)
+        XCTAssertEqual(revenue["currency"] as? String, "NGN")
+        XCTAssertEqual(sent["props"] as? [String: String], ["sku": "data-5gb"])
+        XCTAssertNil(try XCTUnwrap(t.named("purchase.viewed").first)["revenue"])
+    }
+
+    func testRefusesMoneyThatIsNotWholeOrACurrencyThatIsNotACode() throws {
+        XCTAssertNoThrow(try Revenue(0, "NGN"))
+        XCTAssertNoThrow(try Revenue(1_000_000_000_000, "USD"))
+        XCTAssertThrowsError(try Revenue(-1, "NGN"))
+        XCTAssertThrowsError(try Revenue(1_000_000_000_001, "NGN"))
+        for bad in ["ngn", "NG", "NGNN", "NGN\n", "naira", "ÄGN"] { XCTAssertThrowsError(try Revenue(1, bad), bad) }
+    }
+
     func testRegistersTheBundleIdWhenNoAppIdIsSet() async throws {
         let t = FakeTransport()
         let engage = try FtEngage(config: EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com/")!), storage: MemoryStorage(), transport: t, now: { Date(timeIntervalSince1970: 1_796_000_000) })
