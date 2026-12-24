@@ -25,6 +25,10 @@ const identity = signIdentity(process.env.ENGAGE_IDENTITY_SECRET!, 'user_1001', 
 - A public key is refused with `EngageConfigError`.
 - `get(path, query)` reads any route your key may read, for example `get('/v1/people', { q: 'user_1', limit: 20 })`.
 
+## Requiring sealed calls
+
+Off by default. With `requireSealed: true` nothing is sent or accepted unsealed. It applies to `encrypt: false` and a custom `fetch` too. A reply that is not sealed is refused whatever its status, including errors from a proxy or load balancer and the server's own plain errors: the call is retried like a failed request and then throws `Error('unsealed_reply')` (or `envelope_required` when the server has no key). The one exception is a `stale_request` or `invalid_envelope` answer, which makes the library fetch the key again and retry once, and that retry must be sealed.
+
 ## Revenue
 
 ```ts

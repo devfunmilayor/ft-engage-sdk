@@ -90,12 +90,18 @@ type Client struct {
 	sleep    func(time.Duration)
 	plain    bool
 	custom   bool
+
+	requireSealed bool
 }
 
 type Option func(*Client)
 
 func WithHTTPClient(c *http.Client) Option { return func(x *Client) { x.http = c; x.custom = true } }
 func WithRetries(n int) Option             { return func(x *Client) { x.retries = n } }
+
+// WithRequireSealed never sends or accepts anything unsealed. A server without a key fails the call, and so does any
+// reply that is not sealed, whatever its status. It overrides WithoutEncryption and seals through a custom HTTP client.
+func WithRequireSealed() Option { return func(x *Client) { x.requireSealed = true } }
 
 // WithoutEncryption sends plain calls instead of sealed ones.
 func WithoutEncryption() Option              { return func(x *Client) { x.plain = true } }
@@ -115,7 +121,14 @@ func New(secretKey, endpoint string, options ...Option) (*Client, error) {
 	for _, o := range options {
 		o(c)
 	}
-	if !c.plain && !c.custom {
+	if c.requireSealed {
+		// A copy, so the caller's own client is left as it was.
+		sealed := *c.http
+		transport := newSealingTransport(c.http.Transport, c.endpoint)
+		transport.required = true
+		sealed.Transport = transport
+		c.http = &sealed
+	} else if !c.plain && !c.custom {
 		c.http = &http.Client{Timeout: c.http.Timeout, Transport: newSealingTransport(c.http.Transport, c.endpoint)}
 	}
 	return c, nil

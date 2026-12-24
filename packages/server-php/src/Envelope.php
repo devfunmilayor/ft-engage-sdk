@@ -83,19 +83,26 @@ final class Envelope
 
     /**
      * Wraps a transport so calls to the API are sealed. Plain only when the server has no key (404); a key that
-     * cannot be fetched fails the call, so nothing is sent plain by accident.
+     * cannot be fetched fails the call, so nothing is sent plain by accident. With $requireSealed there is no
+     * fallback, and any reply that is not sealed is refused, whatever its status.
      *
      * @param callable(string, string, array<string, string>, ?string, float): array{0: int, 1: string} $base
      */
-    public static function sealedTransport(string $endpoint, callable $base, ?callable $clock = null): callable
+    public static function sealedTransport(string $endpoint, callable $base, ?callable $clock = null, bool $requireSealed = false): callable
     {
         $root = rtrim($endpoint, '/');
         $now = $clock ?? static fn (): int => (int) round(microtime(true) * 1000);
         $state = ['key' => null, 'off' => false, 'skew' => 0];
-        $load = static function (float $timeout) use (&$state, $base, $root, $now): void {
+        $unavailable = static function () use (&$state, $requireSealed): void {
+            if ($requireSealed) {
+                throw new \RuntimeException('envelope_required');
+            }
+            $state['off'] = true;
+        };
+        $load = static function (float $timeout) use (&$state, $unavailable, $base, $root, $now): void {
             [$status, $body] = $base('GET', $root . '/v1/envelope/key', [], null, $timeout);
             if ($status === 404) {
-                $state['off'] = true;
+                $unavailable();
                 return;
             }
             if ($status !== 200) {
@@ -103,14 +110,14 @@ final class Envelope
             }
             $j = json_decode($body, true);
             if (!is_array($j) || !is_string($j['kid'] ?? null) || !is_string($j['publicKey'] ?? null)) {
-                $state['off'] = true;
+                $unavailable();
                 return;
             }
             $state['key'] = [$j['kid'], base64_decode($j['publicKey'], true)];
             $state['skew'] = isset($j['now']) ? (int) $j['now'] - $now() : 0;
         };
         $run = null;
-        $run = static function (string $method, string $url, array $headers, ?string $body, float $timeout, bool $retried) use (&$run, &$state, &$load, $base, $root, $now): array {
+        $run = static function (string $method, string $url, array $headers, ?string $body, float $timeout, bool $retried) use (&$run, &$state, &$load, $base, $root, $now, $requireSealed): array {
             if ($state['off']) {
                 return $base($method, $url, $headers, $body, $timeout);
             }
@@ -133,10 +140,13 @@ final class Envelope
             [$envelope, $open] = self::seal($state['key'], $call, $now() + $state['skew']);
             [$status, $raw] = $base('POST', $root . '/v1/x', ['content-type' => 'application/json'], json_encode($envelope), $timeout);
             $wire = json_decode($raw, true);
-            if ($status !== 200 || !is_array($wire) || !isset($wire['ct'])) {
+            if ($status !== 200 || !is_array($wire) || !isset($wire['ct']) || ($requireSealed && !isset($wire['iv']))) {
                 $code = is_array($wire) ? ($wire['error'] ?? null) : null;
                 if (!$retried && ($code === 'stale_request' || $code === 'invalid_envelope')) {
                     return $run($method, $url, $headers, $body, $timeout, true);
+                }
+                if ($requireSealed) {
+                    throw new \RuntimeException('unsealed_reply');
                 }
                 return [$status, $raw];
             }

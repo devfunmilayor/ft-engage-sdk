@@ -131,6 +131,7 @@ func sealEnvelope(key envelopeKey, call callBody, nowMs int64, ephemeral *ecdh.P
 
 // sealingTransport sends every call to the API sealed through one endpoint. It falls back to plain calls only when
 // the server has no key (404); a key that cannot be fetched fails the call, so nothing is sent plain by accident.
+// When required, there is no fallback and any reply that is not sealed is refused, whatever its status.
 type sealingTransport struct {
 	base http.RoundTripper
 	host string
@@ -139,6 +140,8 @@ type sealingTransport struct {
 	mu   sync.Mutex
 	key  *envelopeKey
 	off  bool
+
+	required bool
 }
 
 func newSealingTransport(base http.RoundTripper, endpoint string) *sealingTransport {
@@ -147,6 +150,15 @@ func newSealingTransport(base http.RoundTripper, endpoint string) *sealingTransp
 	}
 	host := strings.TrimPrefix(strings.TrimPrefix(endpoint, "https://"), "http://")
 	return &sealingTransport{base: base, host: strings.SplitN(host, "/", 2)[0], root: endpoint, now: time.Now}
+}
+
+// unavailable handles a server with no usable key. The caller holds the lock.
+func (t *sealingTransport) unavailable() error {
+	if t.required {
+		return ErrEnvelopeRequired
+	}
+	t.off = true
+	return nil
 }
 
 func (t *sealingTransport) load(req *http.Request, fresh bool) (*envelopeKey, error) {
@@ -166,8 +178,7 @@ func (t *sealingTransport) load(req *http.Request, fresh bool) (*envelopeKey, er
 	defer res.Body.Close()
 	body, _ := io.ReadAll(res.Body)
 	if res.StatusCode == http.StatusNotFound {
-		t.off = true
-		return nil, nil
+		return nil, t.unavailable()
 	}
 	if res.StatusCode != http.StatusOK {
 		return nil, errors.New("envelope_key_unavailable")
@@ -178,8 +189,7 @@ func (t *sealingTransport) load(req *http.Request, fresh bool) (*envelopeKey, er
 		Now       int64  `json:"now"`
 	}
 	if json.Unmarshal(body, &j) != nil || j.Kid == "" || j.PublicKey == "" {
-		t.off = true
-		return nil, nil
+		return nil, t.unavailable()
 	}
 	pub, err := base64.StdEncoding.DecodeString(j.PublicKey)
 	if err != nil {
@@ -190,6 +200,9 @@ func (t *sealingTransport) load(req *http.Request, fresh bool) (*envelopeKey, er
 }
 
 func (t *sealingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if t.required && req.URL.Host != t.host {
+		return nil, ErrUnsealedReply
+	}
 	if req.URL.Host != t.host || req.URL.Path == "/v1/envelope/key" {
 		return t.base.RoundTrip(req)
 	}
@@ -240,9 +253,12 @@ func (t *sealingTransport) sealed(req *http.Request, retried bool) (*http.Respon
 		Iv    *string `json:"iv"`
 		Ct    *string `json:"ct"`
 	}{&wire.Error, &wire.Iv, &wire.Ct})
-	if res.StatusCode != http.StatusOK || wire.Ct == "" {
+	if res.StatusCode != http.StatusOK || wire.Ct == "" || (t.required && wire.Iv == "") {
 		if !retried && (wire.Error == "stale_request" || wire.Error == "invalid_envelope") {
 			return t.sealed(req, true)
+		}
+		if t.required {
+			return nil, ErrUnsealedReply
 		}
 		res.Body = io.NopCloser(bytes.NewReader(raw))
 		return res, nil

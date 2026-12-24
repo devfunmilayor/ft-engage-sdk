@@ -22,6 +22,7 @@ final class Client
         private int $retries = 2,
         ?callable $transport = null,
         ?callable $sleep = null,
+        bool $requireSealed = false,
     ) {
         if (!preg_match('/^sk_(test|live)_/', $secretKey)) {
             throw new ConfigError('FT.Engage server libraries need a secret key (sk_test_ or sk_live_). Public keys belong in apps.');
@@ -30,7 +31,10 @@ final class Client
             throw new ConfigError('endpoint must be an http or https URL');
         }
         $this->endpoint = rtrim($endpoint, '/');
-        $this->transport = $transport ?? Envelope::sealedTransport($this->endpoint, [self::class, 'streamTransport']);
+        // requireSealed seals through a custom transport too, and refuses every reply that is not sealed.
+        $this->transport = $requireSealed || $transport === null
+            ? Envelope::sealedTransport($this->endpoint, $transport ?? [self::class, 'streamTransport'], requireSealed: $requireSealed)
+            : $transport;
         $this->sleep = $sleep ?? static function (int $ms): void {
             usleep($ms * 1000);
         };

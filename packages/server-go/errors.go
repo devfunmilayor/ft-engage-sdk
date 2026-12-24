@@ -1,6 +1,15 @@
 package ftengage
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
+
+// With WithRequireSealed, calls fail with one of these. Test with errors.Is.
+var (
+	ErrEnvelopeRequired = errors.New("envelope_required")
+	ErrUnsealedReply    = errors.New("unsealed_reply")
+)
 
 type ConfigError struct{ Message string }
 
