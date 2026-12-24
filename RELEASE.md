@@ -16,7 +16,7 @@ How versions and tags work is in [docs/versioning.md](docs/versioning.md). Run e
 | Go `server-go` | 0.30.0 | 0.31.0 | tag `packages/server-go/v0.31.0` |
 | Unity `io.ftengage.sdk` | none | 0.1.0 | tag `v0.38.0` |
 
-`@ft-engage/contracts` has no changes and is not published.
+`@ft-engage/contracts` is not published to npm; its schema changes are listed in its changelog under 0.38.0.
 
 ## Before you publish
 
