@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'ft_engage_flutter'
-  s.version          = '0.37.1'
+  s.version          = File.read(File.join(__dir__, '..', 'pubspec.yaml'))[/^version:\s*(\S+)/, 1]
   s.summary          = 'FT.Engage for Flutter: reads the Apple Search Ads install token.'
   s.homepage         = 'https://github.com/devfunmilayor/ft-engage-sdk'
   s.license          = { :file => '../LICENSE' }

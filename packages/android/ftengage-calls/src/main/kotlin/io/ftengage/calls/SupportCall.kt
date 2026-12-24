@@ -48,7 +48,7 @@ class SupportCall private constructor(private val engage: FtEngage, private val 
             }
         }
 
-        private fun link(engage: FtEngage): LiveLink? = engage.config.liveEndpoint?.let { LiveLink(it, engage.config.publicKey, engage.installId) }
+        private fun link(engage: FtEngage): LiveLink? = engage.config.liveEndpoint?.let { LiveLink(it, engage.config.publicKey, engage.installId, engage.config.seal) }
 
         /** Calls the team. Null without liveEndpoint or when the chat has no agent yet. */
         fun call(context: Context, engage: FtEngage): SupportCall? {

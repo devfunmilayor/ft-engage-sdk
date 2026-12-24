@@ -76,6 +76,8 @@ class FtEngage with WidgetsBindingObserver {
     bool installSource = true,
     bool probableMatching = true,
     bool encrypt = true,
+    bool requireSealed = false,
+    List<String> pinnedServerKeys = const [],
   }) async {
     WidgetsFlutterBinding.ensureInitialized();
     final store = storage ?? await HiveStorage.open();
@@ -89,6 +91,10 @@ class FtEngage with WidgetsBindingObserver {
         appVersion: appVersion,
         appId: appId,
         probableMatching: probableMatching,
+        seal: SealPolicy(
+          requireSealed: requireSealed,
+          pinnedServerKeys: pinnedServerKeys,
+        ),
       ),
       transport:
           transport ??
@@ -418,6 +424,7 @@ class FtEngage with WidgetsBindingObserver {
     userHashExpiresAt: userHashExpiresAt,
     name: name,
     email: email,
+    seal: client.config.seal,
   );
 
   void dispose() {

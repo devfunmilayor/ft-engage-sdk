@@ -21,6 +21,7 @@ export type { ChatOptions } from './chat/engine.ts';
 export type { ChatAttachment, ChatConversation, ChatMessage, ChatMeta, ChatSnapshot, ChatTheme, ChatUser } from './chat/types.ts';
 export { mergeMessages } from './chat/merge.ts';
 export { LiveLink } from './live_link.ts';
+export type { SealPolicy } from './seal_policy.ts';
 export type { Inbox, InboxMessage } from './inbox.ts';
 export { createInboxStore } from './inbox_store.ts';
 export type { InboxState, InboxStore } from './inbox_store.ts';

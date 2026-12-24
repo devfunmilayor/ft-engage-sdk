@@ -1,5 +1,8 @@
 import '../http_transport.dart';
+import '../exceptions.dart';
+import '../seal_policy.dart';
 import '../sealed_transport.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -55,11 +58,12 @@ class _Outgoing {
 /// The customer's chat with the app's team: offline-first (history cached on the device, messages queued and sent
 /// once when back), live while the screen is open, and light on data (media goes straight to storage).
 class FtEngageChat {
-  FtEngageChat._(this._api, this._store, this._live);
+  FtEngageChat._(this._api, this._store, this._live, this._seal);
 
   final ChatApi _api;
   final KeyValueStore _store;
   final Uri? _live;
+  final SealPolicy _seal;
   final _changes = StreamController<ChatSnapshot>.broadcast();
   ChatSnapshot _snap = const ChatSnapshot();
   final _outbox = <_Outgoing>[];
@@ -89,7 +93,13 @@ class FtEngageChat {
     String? name,
     String? email,
     ChatHttp? http,
+    SealPolicy seal = const SealPolicy(),
   }) async {
+    if (seal.required && http != null) {
+      throw const EngageConfigException(
+        'A custom ChatHttp cannot be sealed: leave http out when sealing is required.',
+      );
+    }
     final s = store ?? MemoryStore();
     var id = installId ?? await s.read('chat.install');
     if (id == null) {
@@ -104,7 +114,11 @@ class FtEngageChat {
           http ??
           SealedChatHttp(
             DefaultChatHttp(),
-            SealedTransport(HttpTransport(), endpoint: Uri.parse(endpoint)),
+            SealedTransport(
+              HttpTransport(),
+              endpoint: Uri.parse(endpoint),
+              policy: seal,
+            ),
           ),
       userId: userId,
       userHash: userHash,
@@ -113,7 +127,7 @@ class FtEngageChat {
       email: email,
     );
     api.notify = await s.read('chat.notify') != '0';
-    final chat = FtEngageChat._(api, s, liveEndpoint);
+    final chat = FtEngageChat._(api, s, liveEndpoint, seal);
     chat._snap = chat._snap.copyWith(notify: api.notify);
     await chat._loadCache();
     unawaited(chat.refresh());
@@ -291,7 +305,7 @@ class FtEngageChat {
     final c = _snap.conversation;
     final url = _live;
     if (url == null || c == null || c.ended || _stopLive != null) return;
-    _socket ??= ChatSocket(url, () => _api.token)
+    _socket ??= ChatSocket(url, () => _api.token, seal: _seal)
       ..onClosed = () {
         _stopLive = null;
         if (_wantLive) {

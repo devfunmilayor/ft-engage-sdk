@@ -8,7 +8,7 @@ import okhttp3.WebSocketListener
 import org.json.JSONObject
 
 /** A minimal graphql-ws client for one device: subscriptions and mutations on one OkHttp socket. */
-class LiveLink(private val url: String, private val publicKey: String, private val installId: String) {
+class LiveLink @JvmOverloads constructor(private val url: String, private val publicKey: String, private val installId: String, private val seal: io.ftengage.SealPolicy = io.ftengage.SealPolicy()) {
     private var socket: WebSocket? = null
     private var ready = false
     private val queued = mutableListOf<String>()
@@ -27,7 +27,7 @@ class LiveLink(private val url: String, private val publicKey: String, private v
                 webSocket.send(JSONObject().put("type", "connection_init").put("payload", JSONObject().put("authorization", "Bearer $publicKey").put("installId", installId)).toString())
             }
             override fun onMessage(webSocket: WebSocket, text: String) { onText(text) }
-        })
+        }, seal)
     }
 
     private fun onText(text: String) {

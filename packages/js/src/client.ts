@@ -1,4 +1,6 @@
 import { sealedFetch } from './sealed_fetch.ts';
+import { sealRequired } from './seal_policy.ts';
+import type { SealPolicy } from './seal_policy.ts';
 import { FtEngageChat } from './chat/engine.ts';
 import type { ChatUser, Fetch as ChatFetch } from './chat/types.ts';
 import { SYNC_OPERATION, readSync, type SyncOutcome } from './sync.ts';
@@ -35,12 +37,13 @@ type Value = string | number | boolean | null;
 type Props = Record<string, Value>;
 const sealedSend = (config: EngageConfig): Fetch => {
   const plain: Fetch = config.fetch ?? ((url, init) => globalThis.fetch(url, init));
-  return config.encrypt === true || (config.encrypt !== false && !config.fetch) ? sealedFetch(config.endpoint, plain, config.now ? () => config.now!().getTime() : undefined) : plain;
+  const seal = sealRequired(config) || config.encrypt === true || (config.encrypt !== false && !config.fetch);
+  return seal ? sealedFetch(config.endpoint, plain, config.now ? () => config.now!().getTime() : undefined, config) : plain;
 };
 
 type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; text?: () => Promise<string> }>;
 
-export interface EngageConfig {
+export interface EngageConfig extends SealPolicy {
   publicKey: string;
   endpoint: string;
   /** The live socket (wss://.../v1/graphql/ws) for support chat replies the moment they are sent. */
@@ -282,6 +285,8 @@ export class FtEngage {
       installId: this.installId,
       ...(options.user ? { user: options.user } : {}),
       fetch: this.send as unknown as ChatFetch,
+      ...(this.config.requireSealed ? { requireSealed: true } : {}),
+      ...(this.config.pinnedServerKeys ? { pinnedServerKeys: this.config.pinnedServerKeys } : {}),
     });
   }
 
@@ -899,7 +904,7 @@ export class FtEngage {
 
   private link(): LiveLink | null {
     if (!this.config.liveEndpoint) return null;
-    return (this.liveLink ??= new LiveLink(this.config.liveEndpoint, this.config.publicKey, this.installId));
+    return (this.liveLink ??= new LiveLink(this.config.liveEndpoint, this.config.publicKey, this.installId, undefined, this.config));
   }
 
   private callFrom(json: unknown, link: LiveLink): SupportCall {

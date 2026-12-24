@@ -41,7 +41,13 @@ Build and test: `./gradlew :ftengage:testDebugUnitTest`.
 
 ## What was bought
 
-This SDK does not send `revenue` yet, so send paid events from your server, with a `sku` property that matches the product's code in your catalogue. See [the `sku` convention](../../docs/event-naming.md#what-was-bought-sku).
+Pass `revenue` when an event earned money, with a `sku` property that matches the product's code in your catalogue. The amount is in the smallest unit of the currency, so 250000 kobo is ₦2,500, and the currency is its three letter ISO code. An amount or code outside those rules is refused when you make the `Revenue`.
+
+```kotlin
+engage.track("purchase.completed", mapOf("sku" to "data-5gb"), Revenue(250000, "NGN"))
+```
+
+See [the `sku` convention](../../docs/event-naming.md#what-was-bought-sku).
 
 ## Where installs came from
 

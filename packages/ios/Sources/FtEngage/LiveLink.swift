@@ -12,13 +12,17 @@ public final class LiveLink: @unchecked Sendable {
     private var handlers: [String: (data: ([String: Any]) -> Void, once: Bool, end: (() -> Void)?)] = [:]
     private let lock = NSLock()
 
-    public init(url: URL, publicKey: String, installId: String) {
+    private let seal: SealPolicy
+
+    public init(url: URL, publicKey: String, installId: String, seal: SealPolicy = SealPolicy()) {
+        self.seal = seal
         self.url = url
         self.payload = { ["authorization": "Bearer \(publicKey)", "installId": installId] }
     }
 
     /// Signs in with whatever `payload` returns at connect time, such as a chat session token.
-    public init(url: URL, payload: @escaping () -> [String: Any]) {
+    public init(url: URL, seal: SealPolicy = SealPolicy(), payload: @escaping () -> [String: Any]) {
+        self.seal = seal
         self.url = url
         self.payload = payload
     }
@@ -39,7 +43,7 @@ public final class LiveLink: @unchecked Sendable {
         guard task == nil else { return }
         var request = URLRequest(url: url)
         request.setValue("graphql-transport-ws", forHTTPHeaderField: "Sec-WebSocket-Protocol")
-        let t = liveSocketTask(request)
+        let t = liveSocketTask(request, seal: seal)
         task = t
         t.resume()
         raw(["type": "connection_init", "payload": payload()])

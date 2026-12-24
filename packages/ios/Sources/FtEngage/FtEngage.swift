@@ -100,6 +100,11 @@ public struct EngageConfig: Sendable {
     public var probableMatching = true
     /// Seal every call to the API. On by default; falls back to plain calls only when the server has no key.
     public var encrypt = true
+    /// Never send plain: a server without a key fails the call. Off by default. Seals even when `encrypt` is false.
+    public var requireSealed = false
+    /// Server public keys (base64) the app accepts; setting any also requires sealing. See docs/PROTOCOL.md.
+    public var pinnedServerKeys: [String] = []
+    public var seal: SealPolicy { SealPolicy(requireSealed: requireSealed, pinnedServerKeys: pinnedServerKeys) }
     public init(publicKey: String, endpoint: URL, appVersion: String? = nil, appId: String? = nil, requireConsent: Bool = false) {
         self.publicKey = publicKey
         self.endpoint = endpoint
@@ -156,11 +161,21 @@ public actor FtEngage {
     private var struggle = StruggleTracker()
     private var lastCode: String?
 
+    /// An app that requires sealing gets it whatever transport it passed in, or init throws.
+    private static func sealedTransport(_ given: EngageTransport, _ config: EngageConfig) throws -> EngageTransport {
+        if config.seal.isRequired {
+            let base: EngageTransport = (given as? SealedTransport)?.inner ?? given
+            guard let inner = base as? SealedTransport.Inner else { throw EnvelopeError.unsupportedTransport }
+            return SealedTransport(inner: inner, endpoint: config.endpoint, policy: config.seal)
+        }
+        return given is URLSessionTransport && config.encrypt ? SealedTransport(endpoint: config.endpoint) : given
+    }
+
     public init(config: EngageConfig, storage: EngageStorage = DefaultsStorage(), transport: EngageTransport = URLSessionTransport(), now: @escaping @Sendable () -> Date = { Date() }, unmetered: (@Sendable () -> Bool)? = nil) throws {
         guard config.publicKey.hasPrefix("pk_test_") || config.publicKey.hasPrefix("pk_live_") else { throw EngageError.secretKey }
         self.config = config
         self.storage = storage
-        self.transport = (transport is URLSessionTransport && config.encrypt) ? SealedTransport(endpoint: config.endpoint) : transport
+        self.transport = try Self.sealedTransport(transport, config)
         self.now = now
         inApp = config.inAppMessages ? InAppEngine(storage: storage, now: now) : nil
         let network = self.network
@@ -462,11 +477,12 @@ public actor FtEngage {
         }
     }
 
-    private func enqueue(_ name: String, _ props: [String: Any], at: Date? = nil) {
+    private func enqueue(_ name: String, _ props: [String: Any], at: Date? = nil, revenue: Revenue? = nil) {
         guard canCollect else { return }
         var event: [String: Any] = ["eventId": Ids.event(), "name": name, "installId": installId, "at": ISO8601DateFormatter.engage.string(from: at ?? now()), "props": props]
         event["userId"] = userId
         event["screen"] = screenName.map { String($0.prefix(128)) }
+        event["revenue"] = revenue?.json
         inApp?.onEvent(name, screen: screenName)
         queue.append(event)
         if queue.count > config.maxQueue { queue.removeFirst(queue.count - config.maxQueue) }
@@ -566,10 +582,13 @@ public actor FtEngage {
         return delivered
     }
 
-    public func track(_ name: String, _ props: [String: Any] = [:]) {
+    /// Records an event. Pass `revenue` when the event earned money, such as `try Revenue(250000, "NGN")` for
+    /// ₦2,500: the amount is in the smallest unit of the currency, and is kept apart from the properties. A `sku`
+    /// property on the same event says what was bought.
+    public func track(_ name: String, _ props: [String: Any] = [:], revenue: Revenue? = nil) {
         guard name.range(of: "^[a-z][a-z0-9_.]{0,63}$", options: .regularExpression) != nil else { return }
         _ = active()
-        enqueue(name, props)
+        enqueue(name, props, revenue: revenue)
     }
 
     public func screen(_ name: String) {

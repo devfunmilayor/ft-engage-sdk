@@ -129,7 +129,13 @@ data class EngageConfig(
     val liveEndpoint: String? = null,
     /** Send each flush as one GraphQL Sync request (default). False keeps the older one-request-per-kind REST calls. */
     val sync: Boolean = true,
-)
+    /** Never send plain: a server without a key fails the call. Off by default. Seals even if `encrypt` is false. */
+    val requireSealed: Boolean = false,
+    /** Server public keys (base64) the app accepts; setting any also requires sealing. See docs/PROTOCOL.md. */
+    val pinnedServerKeys: List<String> = emptyList(),
+) {
+    val seal: SealPolicy get() = SealPolicy(requireSealed, pinnedServerKeys)
+}
 
 private val HASH = Regex("^[a-f0-9]{64}$")
 private val NAME = Regex("^[a-z][a-z0-9_.]{0,63}$")
@@ -159,7 +165,11 @@ class FtEngage(
     private val executor: Executor = Executors.newSingleThreadExecutor(),
     unmetered: (() -> Boolean)? = null,
 ) {
-    internal val transport: EngageTransport = if (transport is HttpTransport && config.encrypt) SealedTransport(transport, config.endpoint) else transport
+    internal val transport: EngageTransport = when {
+        config.seal.required -> SealedTransport((transport as? SealedTransport)?.inner ?: transport, config.endpoint, policy = config.seal)
+        transport is HttpTransport && config.encrypt -> SealedTransport(transport, config.endpoint)
+        else -> transport
+    }
     val trail = Trail()
     internal val deepLinks = DeepLinks(storage, now)
 
@@ -448,11 +458,12 @@ class FtEngage(
         track(name, if (tapped != null) mapOf("send" to send, "button" to tapped) else mapOf("send" to send))
     }
 
-    private fun enqueue(name: String, props: Map<String, Any?>, at: Long = now()) {
+    private fun enqueue(name: String, props: Map<String, Any?>, at: Long = now(), revenue: Revenue? = null) {
         if (!canCollect) return
         val event = JSONObject().put("eventId", Ids.event()).put("name", name).put("installId", installId).put("at", isoNow(Date(at))).put("props", JSONObject(props.mapValues { it.value ?: JSONObject.NULL }))
         userId?.let { event.put("userId", it) }
         screenName?.let { event.put("screen", it.take(128)) }
+        revenue?.let { event.put("revenue", JSONObject().put("amount", it.amountMinor).put("currency", it.currency)) }
         queue += event
         inApp?.onEvent(name, screenName)
         while (queue.size > config.maxQueue) queue.removeAt(0)
@@ -565,11 +576,17 @@ class FtEngage(
     /** True once this session has reported `app.opened`, which every session does by itself from 0.27. */
     private var appOpenedInSession = false
 
-    @Synchronized fun track(name: String, props: Map<String, Any?> = emptyMap()) {
+    /**
+     * Records an event. Pass [revenue] when the event earned money, such as `Revenue(250000, "NGN")` for ₦2,500:
+     * the amount is in the smallest unit of the currency, and is kept apart from the properties. A `sku` property
+     * on the same event says what was bought.
+     */
+    @JvmOverloads
+    @Synchronized fun track(name: String, props: Map<String, Any?> = emptyMap(), revenue: Revenue? = null) {
         if (!NAME.matches(name)) return
         active()
         if (name == "app.opened" && appOpenedInSession) return
-        enqueue(name, cleanProps(props))
+        enqueue(name, cleanProps(props), revenue = revenue)
     }
 
     private var screensSent: String? = null

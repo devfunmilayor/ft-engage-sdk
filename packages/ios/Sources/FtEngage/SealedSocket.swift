@@ -27,7 +27,18 @@ enum LiveKeys {
         cache[key] = value
     }
 
-    static func load(for socket: URL) async throws -> EnvelopeKey? {
+    /// With a `policy` that requires sealing, no key or an unpinned key is a failure too.
+    static func load(for socket: URL, policy: SealPolicy) async throws -> EnvelopeKey? {
+        let key = try await fetch(for: socket)
+        try accept(key, policy: policy)
+        return key
+    }
+
+    static func accept(_ key: EnvelopeKey?, policy: SealPolicy) throws {
+        if let key { try policy.check(key.publicKey) } else if policy.isRequired { throw EnvelopeError.required }
+    }
+
+    private static func fetch(for socket: URL) async throws -> EnvelopeKey? {
         var parts = URLComponents(url: socket, resolvingAgainstBaseURL: false)!
         parts.scheme = parts.scheme == "wss" ? "https" : "http"
         parts.path = "/v1/envelope/key"
@@ -108,8 +119,11 @@ final class SealedWebSocketTask: SocketTask, @unchecked Sendable {
 
     private func deliver(_ result: Result<URLSessionWebSocketTask.Message, Error>) {
         var out = result
-        if let s = stream, case .success(.string(let frame)) = result {
-            do { out = .success(.string(try s.open(frame))) } catch {
+        if let s = stream, case .success(let message) = result {
+            do {
+                guard case .string(let frame) = message else { throw EnvelopeError.badReply }
+                out = .success(.string(try s.open(frame)))
+            } catch {
                 inner.cancel(with: .protocolError, reason: nil)
                 out = .failure(error)
             }
@@ -143,10 +157,13 @@ final class SealedWebSocketTask: SocketTask, @unchecked Sendable {
             return
         }
         lock.unlock()
-        if let s = stream, case .string(let text) = message, let frame = try? s.seal(text) {
-            inner.send(.string(frame), completionHandler: completionHandler)
-        } else {
-            inner.send(message, completionHandler: completionHandler)
+        guard let s = stream else { return inner.send(message, completionHandler: completionHandler) }
+        // A sealed socket never falls back to sending a frame as it is.
+        do {
+            guard case .string(let text) = message else { throw EnvelopeError.badReply }
+            inner.send(.string(try s.seal(text)), completionHandler: completionHandler)
+        } catch {
+            completionHandler(error)
         }
     }
 
@@ -167,8 +184,8 @@ final class SealedWebSocketTask: SocketTask, @unchecked Sendable {
     }
 }
 
-func liveSocketTask(_ request: URLRequest) -> SocketTask {
+func liveSocketTask(_ request: URLRequest, seal: SealPolicy = SealPolicy()) -> SocketTask {
     let task = URLSession.shared.webSocketTask(with: request)
     guard let url = request.url else { return task }
-    return SealedWebSocketTask(task) { try await LiveKeys.load(for: url) }
+    return SealedWebSocketTask(task) { try await LiveKeys.load(for: url, policy: seal) }
 }

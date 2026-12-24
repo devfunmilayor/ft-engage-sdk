@@ -8,7 +8,7 @@ import okhttp3.WebSocketListener
 import org.json.JSONObject
 
 /** graphql-ws for one chat session: signs in with the session token (never a key), reports a dropped socket. */
-internal class ChatLink(private val url: String, private val token: () -> String) {
+internal class ChatLink(private val url: String, private val seal: io.ftengage.SealPolicy = io.ftengage.SealPolicy(), private val token: () -> String) {
     private var socket: WebSocket? = null
     private var ready = false
     private val queued = mutableListOf<String>()
@@ -29,7 +29,7 @@ internal class ChatLink(private val url: String, private val token: () -> String
             override fun onMessage(webSocket: WebSocket, text: String) = onText(text)
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = dropped()
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = dropped()
-        })
+        }, seal)
     }
 
     private fun dropped() {

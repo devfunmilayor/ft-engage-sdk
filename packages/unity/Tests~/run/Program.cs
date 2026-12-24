@@ -224,7 +224,7 @@ internal static class Program
 
         await Test("P-256 and AES-GCM agree with the .NET implementations", () =>
         {
-            for (var round = 0; round < 40; round++)
+            for (var round = 0; round < 200; round++)
             {
                 using var other = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
                 using var mine = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
@@ -256,6 +256,40 @@ internal static class Program
             return Task.CompletedTask;
         });
 
+        await Test("P256 handles the edges of the private key and refuses bad points", () =>
+        {
+            byte[] Key(string hex) => Convert.FromHexString(hex);
+            var one = Key("0000000000000000000000000000000000000000000000000000000000000001");
+            var order = Key("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
+            var below = Key("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550");
+            var above = Key("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632552");
+            var g = P256.PublicKey(one);
+            Check(Convert.ToHexString(g).ToLowerInvariant() == "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", "generator");
+            Check(P256.PublicKey(above).SequenceEqual(g), "above the order");
+            Check(P256.PublicKey(below).Take(33).SequenceEqual(g.Take(33)) && !P256.PublicKey(below).SequenceEqual(g), "order less one");
+            Check(P256.Agree(below, g).SequenceEqual(g.Skip(1).Take(32)), "agreement at order less one");
+
+            void Refused(Action action, string what)
+            {
+                try { action(); }
+                catch (CryptographicException) { return; }
+                Check(false, what);
+            }
+            Refused(() => P256.PublicKey(order), "order");
+            Refused(() => P256.PublicKey(new byte[32]), "zero");
+            Refused(() => P256.PublicKey(new byte[31]), "short key");
+            var off = (byte[])g.Clone();
+            off[64] ^= 1;
+            Refused(() => P256.Agree(one, off), "off the curve");
+            var large = (byte[])g.Clone();
+            for (var i = 1; i <= 32; i++) large[i] = 0xff;
+            Refused(() => P256.Agree(one, large), "coordinate not below p");
+            var zeros = new byte[65];
+            zeros[0] = 4;
+            Refused(() => P256.Agree(one, zeros), "zero point");
+            return Task.CompletedTask;
+        });
+
         await Test("sealed by default, retries a stale key, and never falls back to plain on an error", async () =>
         {
             var server = new SealedServer { Stale = 1 };
@@ -273,6 +307,44 @@ internal static class Program
             var open = Client(new MemoryStore(), older, Config(true));
             open.Track("a");
             Check(await open.FlushAsync(true) && older.Plain == 2, "plain on 404");
+        });
+
+        await Test("a success that is not sealed is refused, an unsealed error keeps its status", async () =>
+        {
+            var url = new Uri("https://api.example.com");
+            var events = new Uri("https://api.example.com/v1/events");
+            foreach (var reply in new[] { new EngageResponse(200, "{\"ok\":true}"), new EngageResponse(202, "{}"), new EngageResponse(200, "<html>") })
+            {
+                var t = new SealedTransport(new SealedServer { Unsealed = reply }, url);
+                var refused = "";
+                try { await t.SendAsync("POST", events, new Dictionary<string, string>(), "{}"); }
+                catch (InvalidOperationException e) { refused = e.Message; }
+                Check(refused == "unsealed_reply", "accepted " + reply.Status);
+            }
+            var limited = new SealedTransport(new SealedServer { Unsealed = new EngageResponse(429, "slow") }, url);
+            Check((await limited.SendAsync("POST", events, new Dictionary<string, string>(), "{}")).Status == 429, "status");
+        });
+
+        await Test("required sealing never sends plain, and only a pinned key is used", async () =>
+        {
+            var gone = new SealedServer { KeyStatus = 404 };
+            var config = Config();
+            config.RequireSealed = true;
+            var client = Client(new MemoryStore(), gone, config);
+            client.Track("a");
+            Check(!await client.FlushAsync(true) && gone.Plain == 0 && client.Pending == 1, "held");
+
+            var server = new SealedServer();
+            var pinned = Config();
+            pinned.PinnedServerKeys = new[] { new SealedServer().PublicKey };
+            var held = Client(new MemoryStore(), server, pinned);
+            held.Track("a");
+            Check(!await held.FlushAsync(true) && server.Opened.Count == 0 && server.Plain == 0, "not pinned");
+
+            pinned.PinnedServerKeys = new[] { server.PublicKey };
+            var ok = Client(new MemoryStore(), server, pinned);
+            ok.Track("a");
+            Check(await ok.FlushAsync(true) && server.Opened.Count > 0 && server.Plain == 0, "pinned");
         });
 
         Console.WriteLine(failed == 0 ? "all passed" : failed + " failed");

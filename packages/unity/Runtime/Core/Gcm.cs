@@ -3,7 +3,10 @@ using System.Security.Cryptography;
 
 namespace FtEngage
 {
-    /// <summary>AES-256-GCM built on the AES block cipher, because Unity's runtime has no AesGcm.</summary>
+    /// <summary>
+    /// AES-256-GCM built on the AES block cipher, because Unity's runtime has no AesGcm. The hash does not branch on
+    /// secret bits; the AES block is the runtime's own.
+    /// </summary>
     internal static class Gcm
     {
         public static byte[] Seal(byte[] key, byte[] iv, byte[] aad, byte[] plain)
@@ -92,11 +95,12 @@ namespace FtEngage
                 for (var i = 0; i < 128; i++)
                 {
                     var bit = i < 64 ? (high >> (63 - i)) & 1 : (low >> (127 - i)) & 1;
-                    if (bit == 1) { zHigh ^= vHigh; zLow ^= vLow; }
-                    var carry = vLow & 1;
+                    var take = 0UL - bit;
+                    zHigh ^= vHigh & take;
+                    zLow ^= vLow & take;
+                    var carry = 0UL - (vLow & 1);
                     vLow = (vLow >> 1) | (vHigh << 63);
-                    vHigh >>= 1;
-                    if (carry == 1) vHigh ^= 0xe100000000000000UL;
+                    vHigh = (vHigh >> 1) ^ (0xe100000000000000UL & carry);
                 }
                 high = zHigh;
                 low = zLow;
