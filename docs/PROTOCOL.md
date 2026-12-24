@@ -65,6 +65,41 @@ The shared test vector (`packages/*/test/fixtures/envelope_vector.json` and its 
 
 Set `encrypt: false` (`encrypt = false` on Kotlin and Swift configs) to turn sealing off.
 
+### Unsealed replies
+
+A server that opens a call always answers 200 with a sealed body; the real status is inside it. So an SDK refuses any 2xx answer to a sealed call that is not sealed, and treats it like a failed request (queued data is kept and tried again). A sign-in page from a public Wi-Fi network or a proxy is one example. Answers that are not 2xx can be unsealed and are passed on with their status, because they are normal: the server itself answers `invalid_envelope`, `stale_request`, `replayed_request`, `body_too_large` and `try_again` in plain, a server with its keys removed answers 404 on `/v1/x`, and load balancers answer 429, 502 and 503 with their own pages. On live sockets the only unsealed frame is `{"t":"ready"}`; every later frame must open.
+
+### Requiring sealing and pinning the server key
+
+Both are off by default.
+
+- `requireSealed` turns off the plain fallback. A 404 from the key endpoint (or, in JavaScript, no secure random source) fails the call, and the socket closes. It also overrides `encrypt: false` and seals through a custom fetch or transport.
+- `pinnedServerKeys` is a list of the `publicKey` values the app accepts. Any other key fails the call. Setting it also requires sealing, since otherwise a 404 would get round the pin.
+
+| SDK | Settings |
+| --- | --- |
+| JavaScript and React Native | `requireSealed`, `pinnedServerKeys` on the config and on `FtEngageChat.start` |
+| Flutter | `requireSealed`, `pinnedServerKeys` on `FtEngage.init` |
+| Dart | `seal: SealPolicy(...)` on `EngageConfig` and on `FtEngageChat.start` |
+| Android | `requireSealed`, `pinnedServerKeys` on `EngageConfig`; `seal = SealPolicy(...)` on `FtEngageChat.start` |
+| iOS | `requireSealed`, `pinnedServerKeys` on `EngageConfig`; `seal: SealPolicy(...)` on `FtEngageChat.start` |
+| Unity | `RequireSealed`, `PinnedServerKeys` on `EngageConfig` |
+
+A chat started on its own, not from the main SDK object, does not see the main settings: pass them to it as well. A custom chat transport cannot be sealed: Dart and Android refuse it when sealing is required, and iOS then uses it for media uploads only. An iOS custom transport must also conform to `EngageReader` and `EngageExchanger`, and a Dart one to `ReadTransport`, or the SDK refuses to start.
+
+Take the key to pin from whoever runs the server, over a channel you trust: `GET /v1/envelope/key`, field `publicKey`. The server hands out the first key in `ENGAGE_ENVELOPE_KEYS` and accepts all of them. To change keys, first release an app that pins the old and the new key, then put the new key first. App versions that do not have the new pin stop sending when the server changes, and keep their data queued until updated, within the queue's limit.
+
+### What this protects, and what it does not
+
+Sealing alone keeps the path, token and body of API calls out of logs and proxies that see inside TLS, and lets the SDK know a successful answer came from whoever holds the key it was given. It takes that key on trust from the same connection, so someone who can break TLS can hand out their own key or answer 404. `requireSealed` stops the 404 route only. Pinning stops both: such a person can then neither read a call nor forge a successful answer.
+
+None of these settings protect against:
+
+- Unsealed error answers. Someone on the path can fake a 4xx or 5xx, block or delay calls, and an SDK may drop data it believes the server rejected.
+- Traffic that does not go through a sealed call: media uploads and downloads at storage links, in-app and push images, voice and screen streams, and the server libraries (Node, Go, Python, PHP), which do not have these settings.
+- Learning that the app talks to the server, how often, and roughly how much (bodies are padded to size steps).
+- A device, app or server that is itself compromised. On the web, anyone who can change the page's script can also remove the settings.
+
 ## Masking
 
 Before any screen text, error message or label leaves the device:
