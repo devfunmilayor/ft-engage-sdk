@@ -192,6 +192,10 @@ res.json(signIdentity(process.env.ENGAGE_IDENTITY_SECRET, user.id, 24 * 3600));
 
 The same calls exist in [Python](packages/server-python/README.md), [Go](packages/server-go/README.md) and [PHP](packages/server-php/README.md).
 
+## What was bought
+
+On the event that carries `revenue`, add a `sku` property with the product's code from your catalogue, one event for each product. FT.Engage then shows what sells and what is bought together. See [the `sku` convention](docs/event-naming.md#what-was-bought-sku).
+
 ## Docs
 
 | Guide | What it covers |

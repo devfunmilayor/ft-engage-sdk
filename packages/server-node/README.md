@@ -33,6 +33,14 @@ await engage.track([{ eventId: eventIdFrom(`order:${order.id}:paid`), name: 'pur
 
 An event that earned money carries `revenue`, separate from `props` (which refuse money keys such as `amount`). The amount is a whole number in the smallest unit of the currency (kobo, cents), from 0 to 1,000,000,000,000, and the currency is a three letter ISO code in capitals. A bad value throws `EngageConfigError` before anything is sent. Send the same `eventId` for the same payment, so a retry is counted once.
 
+## What was bought
+
+Add a `sku` property to the event that carries the revenue, with the same code the product has in your catalogue. FT.Engage then shows which products sell, which are bought together and how demand is moving. See [the `sku` convention](../../docs/event-naming.md#what-was-bought-sku).
+
+```js
+await engage.track([{ eventId: eventIdFrom(`order:${order.id}:data-5gb`), name: 'purchase.completed', installId, props: { sku: 'data-5gb' }, revenue: { amount: 250000, currency: 'NGN' } }]);
+```
+
 ## Report why a request failed
 
 ```ts
