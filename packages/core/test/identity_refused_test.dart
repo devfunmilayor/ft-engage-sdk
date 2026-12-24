@@ -24,7 +24,8 @@ class Refusing implements Transport {
     if (url.path == '/v1/events') delivered.add('events');
     if (url.path != '/v1/graphql') return const TransportResponse(200, '{}');
     if (!sync) return const TransportResponse(404, '');
-    final input = ((jsonDecode(body) as Map)['variables'] as Map)['input'] as Map;
+    final input =
+        ((jsonDecode(body) as Map)['variables'] as Map)['input'] as Map;
     final identify = input['identify'] != null;
     final stopped = old && identify;
     if (!stopped && input['events'] != null) delivered.add('events');
@@ -57,26 +58,29 @@ void main() {
     ('Sync on an older server', Refusing(sync: true, old: true)),
     ('REST', Refusing(sync: false)),
   ]) {
-    test('a refused identity proof does not hold back events ($name)', () async {
-      final client = await EngageClient.create(
-        config: EngageConfig(
-          publicKey: testKey,
-          endpoint: Uri.parse('https://api.example.com'),
-        ),
-        transport: server,
-        storage: MemoryStore(),
-        clock: FakeClock(epoch),
-        ids: CountingIds(),
-      );
-      final refused = <String>[];
-      client.onIdentityRefused = refused.add;
-      await client.identify('ada', userHash: 'a' * 64);
-      await client.track('transfer.sent');
-      await client.flush(force: true);
-      expect(refused, hasLength(1));
-      expect(client.userId, isNull);
-      expect(server.delivered, isNotEmpty);
-      expect(client.pendingCount, 0);
-    });
+    test(
+      'a refused identity proof does not hold back events ($name)',
+      () async {
+        final client = await EngageClient.create(
+          config: EngageConfig(
+            publicKey: testKey,
+            endpoint: Uri.parse('https://api.example.com'),
+          ),
+          transport: server,
+          storage: MemoryStore(),
+          clock: FakeClock(epoch),
+          ids: CountingIds(),
+        );
+        final refused = <String>[];
+        client.onIdentityRefused = refused.add;
+        await client.identify('ada', userHash: 'a' * 64);
+        await client.track('transfer.sent');
+        await client.flush(force: true);
+        expect(refused, hasLength(1));
+        expect(client.userId, isNull);
+        expect(server.delivered, isNotEmpty);
+        expect(client.pendingCount, 0);
+      },
+    );
   }
 }

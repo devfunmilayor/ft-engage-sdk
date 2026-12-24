@@ -6,6 +6,9 @@
 - Replay shows taps and swipes. Frames are taken more often and on any network, up to 30 MB a day.
 - Support chat: a chat screen left open in the background no longer stops reply notifications, and `EngageChatScreen.openFromPush` opens the right chat from a tapped notification, even one that launched the app.
 - In-app events are sent at once.
+- A refused identity hash no longer holds back the events queued behind it: the device carries on anonymously and `onIdentityRefused` says why.
+- New `EngageConfig.seal` (`SealPolicy`), also on `FtEngageChat.start`, to require sealed calls or pin the server key. Off by default.
+- A successful reply that is not sealed is now refused and the call is tried again.
 
 ## 0.37.1
 
