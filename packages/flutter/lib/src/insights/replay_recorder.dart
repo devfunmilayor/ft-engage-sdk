@@ -81,9 +81,9 @@ class ReplayRecorder extends InsightsListener {
     unawaited(frame(FrameReason.error, error: message));
   }
 
-  void _scheduleFrame(FrameReason why) {
+  void _scheduleFrame(FrameReason why, [Duration? after]) {
     if (frames == null || (_frameTimer?.isActive ?? false)) return;
-    _frameTimer = Timer(settle, () => unawaited(frame(why)));
+    _frameTimer = Timer(after ?? settle, () => unawaited(frame(why)));
   }
 
   /// A drag that ended, shown in replay as the finger moving.
@@ -111,13 +111,17 @@ class ReplayRecorder extends InsightsListener {
     if (uploader == null || take == null || config == null || sid == null) {
       return;
     }
-    if (!buffer.recording || _framing) return;
+    if (!buffer.recording) return;
+    if (_framing) return _scheduleFrame(why);
     final urgent = why == FrameReason.error;
     final now = DateTime.now();
     final last = _lastFrameAt;
     if (!urgent) {
       if (_framesThisVisit >= config.maxPerVisit) return;
-      if (last != null && now.difference(last) < config.minGap) return;
+      final since = last == null ? null : now.difference(last);
+      if (since != null && since < config.minGap) {
+        return _scheduleFrame(why, config.minGap - since);
+      }
     }
     _framing = true;
     try {
