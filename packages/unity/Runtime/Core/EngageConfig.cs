@@ -16,6 +16,10 @@ namespace FtEngage
         public bool RequireConsent;
         /// <summary>Seal calls on top of TLS, as the other SDKs do.</summary>
         public bool Encrypt = true;
+        /// <summary>Never send plain: a server without a key fails the call. Off by default. Seals even if Encrypt is false.</summary>
+        public bool RequireSealed;
+        /// <summary>Server public keys (base64) the app accepts. Setting any also requires sealing. See docs/PROTOCOL.md.</summary>
+        public string[] PinnedServerKeys;
         public int MaxQueue = 1000;
         public int FlushAt = 20;
         public TimeSpan SessionTimeout = TimeSpan.FromMinutes(30);

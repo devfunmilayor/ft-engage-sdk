@@ -309,6 +309,44 @@ internal static class Program
             Check(await open.FlushAsync(true) && older.Plain == 2, "plain on 404");
         });
 
+        await Test("a success that is not sealed is refused, an unsealed error keeps its status", async () =>
+        {
+            var url = new Uri("https://api.example.com");
+            var events = new Uri("https://api.example.com/v1/events");
+            foreach (var reply in new[] { new EngageResponse(200, "{\"ok\":true}"), new EngageResponse(202, "{}"), new EngageResponse(200, "<html>") })
+            {
+                var t = new SealedTransport(new SealedServer { Unsealed = reply }, url);
+                var refused = "";
+                try { await t.SendAsync("POST", events, new Dictionary<string, string>(), "{}"); }
+                catch (InvalidOperationException e) { refused = e.Message; }
+                Check(refused == "unsealed_reply", "accepted " + reply.Status);
+            }
+            var limited = new SealedTransport(new SealedServer { Unsealed = new EngageResponse(429, "slow") }, url);
+            Check((await limited.SendAsync("POST", events, new Dictionary<string, string>(), "{}")).Status == 429, "status");
+        });
+
+        await Test("required sealing never sends plain, and only a pinned key is used", async () =>
+        {
+            var gone = new SealedServer { KeyStatus = 404 };
+            var config = Config();
+            config.RequireSealed = true;
+            var client = Client(new MemoryStore(), gone, config);
+            client.Track("a");
+            Check(!await client.FlushAsync(true) && gone.Plain == 0 && client.Pending == 1, "held");
+
+            var server = new SealedServer();
+            var pinned = Config();
+            pinned.PinnedServerKeys = new[] { new SealedServer().PublicKey };
+            var held = Client(new MemoryStore(), server, pinned);
+            held.Track("a");
+            Check(!await held.FlushAsync(true) && server.Opened.Count == 0 && server.Plain == 0, "not pinned");
+
+            pinned.PinnedServerKeys = new[] { server.PublicKey };
+            var ok = Client(new MemoryStore(), server, pinned);
+            ok.Track("a");
+            Check(await ok.FlushAsync(true) && server.Opened.Count > 0 && server.Plain == 0, "pinned");
+        });
+
         Console.WriteLine(failed == 0 ? "all passed" : failed + " failed");
         return failed == 0 ? 0 : 1;
     }

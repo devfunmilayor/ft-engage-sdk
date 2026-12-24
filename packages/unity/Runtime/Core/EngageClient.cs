@@ -43,7 +43,8 @@ namespace FtEngage
             var url = config.Check();
             this.config = config;
             this.store = store;
-            this.transport = config.Encrypt ? new SealedTransport(transport, url, config.Clock) : transport;
+            var seal = config.Encrypt || config.RequireSealed || config.PinnedServerKeys?.Length > 0;
+            this.transport = seal ? new SealedTransport(transport, url, config.Clock, config.RequireSealed, config.PinnedServerKeys) : transport;
             endpoint = url.ToString().TrimEnd('/');
             queue = (store.Get(QueueKey) ?? "").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Where(line => Json.ReadObject(line) != null).ToList();
             InstallId = store.Get(InstallKey);

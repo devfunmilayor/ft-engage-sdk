@@ -43,6 +43,16 @@ internal sealed class SealedServer : ITransport
     public int Stale;
     public int KeyStatus = 200;
     public int Plain;
+    public EngageResponse? Unsealed;
+
+    public string PublicKey
+    {
+        get
+        {
+            var q = key.ExportParameters(false).Q;
+            return Convert.ToBase64String(new byte[] { 4 }.Concat(q.X).Concat(q.Y).ToArray());
+        }
+    }
 
     public Task<EngageResponse> SendAsync(string method, Uri url, IDictionary<string, string> headers, string body)
     {
@@ -57,7 +67,7 @@ internal sealed class SealedServer : ITransport
             Stale--;
             return Task.FromResult(new EngageResponse(400, "{\"error\":\"stale_request\"}"));
         }
-        return Task.FromResult(Open(Json.ReadObject(body)));
+        return Task.FromResult(Unsealed ?? Open(Json.ReadObject(body)));
     }
 
     private EngageResponse Key()
