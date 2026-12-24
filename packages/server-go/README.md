@@ -25,6 +25,14 @@ identity := ftengage.SignIdentity(os.Getenv("ENGAGE_IDENTITY_SECRET"), "user_100
 - A public key is refused with `*ftengage.ConfigError`.
 - `Get(ctx, path, query)` reads any route your key may read. Options: `WithTimeout`, `WithRetries`, `WithHTTPClient`.
 
+## Revenue
+
+```go
+_, err = engage.Track(ctx, []ftengage.Event{{EventID: ftengage.EventIDFrom("order:" + order.ID + ":paid"), Name: "purchase.completed", InstallID: installID, UserID: "user_1001", Revenue: &ftengage.Revenue{Amount: 250000, Currency: "NGN"}}}) // ₦2,500
+```
+
+An event that earned money carries `revenue`, separate from `props` (which refuse money keys such as `amount`). The amount is a whole number in the smallest unit of the currency (kobo, cents), from 0 to 1,000,000,000,000, and the currency is a three letter ISO code in capitals. A bad value returns `*ftengage.ConfigError` before anything is sent. Send the same `eventId` for the same payment, so a retry is counted once.
+
 ## Report why a request failed
 
 ```go

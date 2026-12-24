@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -15,6 +16,25 @@ import (
 const SDKVersion = "0.30.0"
 
 const batchSize = 50
+
+// Revenue is money an event earned. Amount is in the smallest unit of the currency (kobo, cents),
+// from 0 to 1,000,000,000,000. Currency is a three letter ISO code in capitals.
+type Revenue struct {
+	Amount   int64  `json:"amount"`
+	Currency string `json:"currency"`
+}
+
+var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
+
+func (r Revenue) check() error {
+	if r.Amount < 0 || r.Amount > 1_000_000_000_000 {
+		return &ConfigError{"revenue amount must be a whole number of the currency's smallest unit, from 0 to 1,000,000,000,000"}
+	}
+	if !currencyCode.MatchString(r.Currency) {
+		return &ConfigError{"revenue currency must be a three letter ISO code in capitals, such as NGN"}
+	}
+	return nil
+}
 
 type Event struct {
 	EventID   string         `json:"eventId"`
@@ -24,6 +44,7 @@ type Event struct {
 	At        time.Time      `json:"-"`
 	Screen    string         `json:"screen,omitempty"`
 	Props     map[string]any `json:"props"`
+	Revenue   *Revenue       `json:"revenue,omitempty"`
 }
 
 type Rejection struct {
@@ -102,6 +123,14 @@ func New(secretKey, endpoint string, options ...Option) (*Client, error) {
 
 func (c *Client) Track(ctx context.Context, events []Event) (TrackResult, error) {
 	total := TrackResult{Rejected: []Rejection{}}
+	// Checked before the first batch goes, so a bad amount never leaves a list half sent.
+	for _, e := range events {
+		if e.Revenue != nil {
+			if err := e.Revenue.check(); err != nil {
+				return total, err
+			}
+		}
+	}
 	for start := 0; start < len(events); start += batchSize {
 		end := min(start+batchSize, len(events))
 		batch := make([]map[string]any, 0, end-start)
@@ -120,6 +149,9 @@ func (c *Client) Track(ctx context.Context, events []Event) (TrackResult, error)
 			}
 			if e.Screen != "" {
 				item["screen"] = e.Screen
+			}
+			if e.Revenue != nil {
+				item["revenue"] = e.Revenue
 			}
 			batch = append(batch, item)
 		}

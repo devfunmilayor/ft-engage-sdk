@@ -37,12 +37,21 @@ final class Client
     }
 
     /**
+     * An event that earned money carries `revenue`: ['amount' => 250000, 'currency' => 'NGN'], the amount a
+     * whole number in the smallest unit of the currency (kobo, cents).
+     *
      * @param list<array<string, mixed>> $events
      * @return array{accepted: int, duplicates: int, rejected: list<array<string, mixed>>}
      */
     public function track(array $events): array
     {
         $total = ['accepted' => 0, 'duplicates' => 0, 'rejected' => []];
+        // Checked before the first batch goes, so a bad amount never leaves a list half sent.
+        foreach ($events as $e) {
+            if (isset($e['revenue'])) {
+                self::checkRevenue($e['revenue']);
+            }
+        }
         foreach (array_chunk($events, self::BATCH) as $n => $chunk) {
             $start = $n * self::BATCH;
             $batch = [];
@@ -59,6 +68,9 @@ final class Client
                 }
                 if (!empty($e['screen'])) {
                     $event['screen'] = $e['screen'];
+                }
+                if (isset($e['revenue'])) {
+                    $event['revenue'] = ['amount' => $e['revenue']['amount'], 'currency' => $e['revenue']['currency']];
                 }
                 $batch[] = $event;
             }
@@ -206,6 +218,18 @@ final class Client
         }
         preg_match('#^HTTP/\S+\s+(\d{3})#', (string) $responseHeaders[0], $m);
         return [(int) ($m[1] ?? 0), $raw];
+    }
+
+    private static function checkRevenue(mixed $revenue): void
+    {
+        $amount = is_array($revenue) ? ($revenue['amount'] ?? null) : null;
+        $currency = is_array($revenue) ? ($revenue['currency'] ?? null) : null;
+        if (!is_int($amount) || $amount < 0 || $amount > 1_000_000_000_000) {
+            throw new ConfigError('revenue amount must be a whole number of the currency\'s smallest unit, from 0 to 1,000,000,000,000');
+        }
+        if (!is_string($currency) || !preg_match('/^[A-Z]{3}$/D', $currency)) {
+            throw new ConfigError('revenue currency must be a three letter ISO code in capitals, such as NGN');
+        }
     }
 
     private static function iso(mixed $at): string

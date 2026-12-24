@@ -130,3 +130,18 @@ test('a server reports the real reason for a request, with a stable id so retrie
   assert.match(issueIdFrom('x'), /^iss_[0-9a-f]{40}$/);
   assert.throws(() => client.reportIssue({ kind: 'app_error' }), EngageConfigError);
 });
+
+test('revenue is sent beside the props in the smallest unit, and is checked before anything is sent', async () => {
+  const { client, calls } = fake([[200, { accepted: 2, duplicates: 0, rejected: [] }]]);
+  const event = { eventId: 'evt_00000001', name: 'purchase.completed', installId: 'inst_00000001' };
+  await client.track([{ ...event, revenue: { amount: 250000, currency: 'NGN' } }, { ...event, eventId: 'evt_00000002' }]);
+  const sent = (calls[0]!.body as { events: Array<Record<string, unknown>> }).events;
+  assert.deepEqual(sent[0]!.revenue, { amount: 250000, currency: 'NGN' });
+  assert.deepEqual(sent[0]!.props, {});
+  assert.equal('revenue' in sent[1]!, false);
+  const many = Array.from({ length: 51 }, () => ({ ...event }));
+  for (const revenue of [{ amount: -1, currency: 'NGN' }, { amount: 12.5, currency: 'NGN' }, { amount: 1e12 + 1, currency: 'NGN' }, { amount: 100, currency: 'naira' }, { amount: 100, currency: 'ngn' }]) {
+    await assert.rejects(client.track([...many, { ...event, revenue }]), EngageConfigError);
+  }
+  assert.equal(calls.length, 1);
+});

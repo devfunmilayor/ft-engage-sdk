@@ -151,5 +151,22 @@ try {
     check(true, 'issue needs someone');
 }
 
+$calls = [];
+$waits = [];
+$client = fake([[200, ['accepted' => 2, 'duplicates' => 0, 'rejected' => []]]], $calls, $waits);
+$event = ['eventId' => 'evt_00000001', 'name' => 'purchase.completed', 'installId' => 'inst_00000001'];
+$client->track([$event + ['revenue' => ['amount' => 250000, 'currency' => 'NGN']], $event]);
+check($calls[0]['body']['events'][0]['revenue'] === ['amount' => 250000, 'currency' => 'NGN'], 'revenue sent');
+check(!isset($calls[0]['body']['events'][1]['revenue']), 'no revenue unless given');
+foreach ([[-1, 'NGN'], [12.5, 'NGN'], ['100', 'NGN'], [1_000_000_000_001, 'NGN'], [100, 'naira'], [100, 'ngn'], [100, "NGN\n"], [100, null]] as [$amount, $currency]) {
+    try {
+        $client->track(array_merge(array_fill(0, 51, $event), [$event + ['revenue' => ['amount' => $amount, 'currency' => $currency]]]));
+        check(false, 'refuses revenue ' . var_export([$amount, $currency], true));
+    } catch (ConfigError) {
+        check(true, 'revenue refused');
+    }
+}
+check(count($calls) === 1, 'nothing sent for bad revenue');
+
 echo "{$tests} checks, {$failures} failed\n";
 exit($failures === 0 ? 0 : 1);

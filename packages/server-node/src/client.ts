@@ -22,6 +22,12 @@ export interface ServerConfig {
 
 export type Props = Record<string, string | number | boolean | null>;
 
+/** Money an event earned. `amount` is in the smallest unit of the currency (kobo, cents). */
+export interface Revenue {
+  amount: number;
+  currency: string;
+}
+
 export interface ServerEvent {
   eventId: string;
   name: string;
@@ -30,6 +36,7 @@ export interface ServerEvent {
   at?: Date | string;
   screen?: string;
   props?: Props;
+  revenue?: Revenue;
 }
 
 export interface Rejection {
@@ -102,6 +109,12 @@ export interface PortalSession {
   role: 'viewer' | 'admin';
 }
 
+const checkRevenue = (r: Revenue): Revenue => {
+  if (!Number.isInteger(r.amount) || r.amount < 0 || r.amount > 1e12) throw new EngageConfigError("revenue.amount must be a whole number of the currency's smallest unit, from 0 to 1,000,000,000,000");
+  if (typeof r.currency !== 'string' || !/^[A-Z]{3}$/.test(r.currency)) throw new EngageConfigError('revenue.currency must be a three letter ISO code in capitals, such as NGN');
+  return { amount: r.amount, currency: r.currency };
+};
+
 const BATCH = 50;
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -126,8 +139,10 @@ export class FtEngageServer {
 
   async track(events: ServerEvent[]): Promise<TrackResult> {
     const total: TrackResult = { accepted: 0, duplicates: 0, rejected: [] };
+    // Checked before the first batch goes, so a bad amount never leaves a list half sent.
+    const revenues = events.map((e) => (e.revenue === undefined ? undefined : checkRevenue(e.revenue)));
     for (let start = 0; start < events.length; start += BATCH) {
-      const batch = events.slice(start, start + BATCH).map((e) => ({
+      const batch = events.slice(start, start + BATCH).map((e, i) => ({
         eventId: e.eventId,
         name: e.name,
         installId: e.installId,
@@ -135,6 +150,7 @@ export class FtEngageServer {
         ...(e.userId ? { userId: e.userId } : {}),
         ...(e.screen ? { screen: e.screen } : {}),
         props: e.props ?? {},
+        ...(revenues[start + i] ? { revenue: revenues[start + i] } : {}),
       }));
       let body: TrackResult;
       try {

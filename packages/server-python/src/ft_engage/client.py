@@ -36,6 +36,16 @@ def _iso(at: Any) -> str:
     return str(at)
 
 
+def _revenue(value: Any) -> Dict[str, Any]:
+    amount = value.get("amount") if isinstance(value, dict) else None
+    currency = value.get("currency") if isinstance(value, dict) else None
+    if type(amount) is not int or not 0 <= amount <= 10**12:
+        raise EngageConfigError("revenue amount must be a whole number of the currency's smallest unit, from 0 to 1,000,000,000,000")
+    if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
+        raise EngageConfigError("revenue currency must be a three letter ISO code in capitals, such as NGN")
+    return {"amount": amount, "currency": currency}
+
+
 class FtEngage:
     def __init__(
         self,
@@ -59,15 +69,19 @@ class FtEngage:
 
     def track(self, events: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
         items = list(events)
+        # Checked before the first batch goes, so a bad amount never leaves a list half sent.
+        revenues = [None if e.get("revenue") is None else _revenue(e["revenue"]) for e in items]
         total: Dict[str, Any] = {"accepted": 0, "duplicates": 0, "rejected": []}
         for start in range(0, len(items), BATCH):
             batch = []
-            for e in items[start : start + BATCH]:
+            for i, e in enumerate(items[start : start + BATCH], start):
                 event = {"eventId": e["eventId"], "name": e["name"], "installId": e["installId"], "at": _iso(e.get("at")), "props": e.get("props") or {}}
                 if e.get("userId"):
                     event["userId"] = e["userId"]
                 if e.get("screen"):
                     event["screen"] = e["screen"]
+                if revenues[i] is not None:
+                    event["revenue"] = revenues[i]
                 batch.append(event)
             try:
                 body = self.request("POST", "/v1/events", {"events": batch})
