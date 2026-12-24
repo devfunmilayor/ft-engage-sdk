@@ -2,7 +2,7 @@ import { sealedFetch } from './sealed_fetch.ts';
 import { EngageApiError, EngageConfigError } from './errors.ts';
 import { issueIdFrom } from './identity.ts';
 
-export const SDK_VERSION = '0.30.0';
+export const SDK_VERSION = '0.31.0';
 
 type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{
   status: number;

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:ft_engage_core/ft_engage_core.dart';
 import 'package:pointycastle/export.dart' as pc;

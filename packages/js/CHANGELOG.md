@@ -5,6 +5,10 @@
 - Replay shows the page as it was: only sensitive values are painted over. Use `frames: { level: 'inputs' }` for the old behaviour.
 - Replay records clicks. Frames are sent on any network, up to 30 MB a day.
 - A chat open in a hidden tab or a backgrounded app no longer stops reply notifications.
+- In-app events are sent at once.
+- A refused identity hash no longer holds back the events queued behind it: the device carries on anonymously and `onIdentityRefused` says why.
+- New `requireSealed` and `pinnedServerKeys` settings, both off by default.
+- A successful reply that is not sealed is now refused and the call is tried again.
 
 ## 0.35.0
 
