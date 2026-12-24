@@ -21,4 +21,6 @@ packages/android/.gradle/
 packages/android/local.properties
 packages/android/**/build/
 __pycache__/
+packages/unity/Tests~/*/bin/
+packages/unity/Tests~/*/obj/
 *.egg-info/

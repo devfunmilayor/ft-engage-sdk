@@ -76,6 +76,15 @@ jobs:
           restore-keys: robolectric-
       - run: cd packages/android && ./gradlew --no-daemon :ftengage:testDebugUnitTest :ftengage:assembleRelease :ftengage-chat:testDebugUnitTest :ftengage-chat:assembleRelease
 
+  unity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0'
+      - run: sh packages/unity/Tests~/run.sh
+
   server:
     runs-on: ubuntu-latest
     steps:

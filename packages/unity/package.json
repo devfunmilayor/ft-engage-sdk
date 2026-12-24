@@ -1,0 +1,11 @@
+{
+  "name": "io.ftengage.sdk",
+  "version": "0.1.0",
+  "displayName": "FT.Engage",
+  "description": "Identify, events, revenue, consent and an offline queue for FT.Engage.",
+  "unity": "2021.3",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "com.unity.modules.unitywebrequest": "1.0.0"
+  }
+}
