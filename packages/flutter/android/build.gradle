@@ -1,5 +1,5 @@
 group = "io.ftengage.flutter"
-version = "1.0"
+version = new File(projectDir, "../pubspec.yaml").readLines().find { it.startsWith("version:") }.substring("version:".length()).trim()
 
 rootProject.allprojects {
     repositories {
