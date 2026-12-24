@@ -106,12 +106,12 @@ test('React Native takes masked frames through the native module: on a new scree
   let shots = 0;
   const capture = async (level: string) => {
     shots += 1;
-    assert.equal(level, 'inputs');
+    assert.equal(level, 'sensitive');
     return { data: 'AAAA', mime: 'image/jpeg' as const, width: 360, height: 780, hash: shots === 1 ? '00000000ffffffff' : 'ffffffff00000000', kind: 'image' as const };
   };
   const alert = { alert: (..._: unknown[]) => undefined };
   const { engage, stop } = await bind(
-    { publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', flushIntervalMs: null, inApp: false, fetch: f.fetch, frames: { minGapMs: 0 }, unmetered: () => false },
+    { publicKey: 'pk_test_rn', endpoint: 'https://api.example.com', flushIntervalMs: null, inApp: false, fetch: f.fetch, frames: { minGapMs: 0, everythingOnMobileData: false }, unmetered: () => false },
     { ...f.deps, alert, capture },
   );
   trackNavigation(engage, { routes: [{ name: 'SignIn' }] });
