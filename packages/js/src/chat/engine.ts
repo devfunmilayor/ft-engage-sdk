@@ -1,4 +1,6 @@
-import { sealedFetch } from '../sealed_fetch.ts';
+import { isSealed, sealedFetch } from '../sealed_fetch.ts';
+import { sealRequired } from '../seal_policy.ts';
+import type { SealPolicy } from '../seal_policy.ts';
 import type { KeyValueStorage } from '../storage.ts';
 import { MemoryStorage } from '../storage.ts';
 import type { Socket } from '../live_link.ts';
@@ -10,7 +12,7 @@ import { ChatLink } from './link.ts';
 import { mergeMessages, newClientId } from './merge.ts';
 import type { ChatAttachment, ChatConversation, ChatMessage, ChatSnapshot, ChatUser, Fetch } from './types.ts';
 
-export interface ChatOptions {
+export interface ChatOptions extends SealPolicy {
   chatKey: string;
   endpoint: string;
   /** wss://…/v1/graphql/ws; without it the chat still works, refreshing when the screen opens. */
@@ -66,7 +68,7 @@ export class FtEngageChat {
       await store.set('chat.install', installId);
     }
     const globalFetch = ((url, init) => (globalThis as unknown as { fetch: Fetch }).fetch(url, init)) as Fetch;
-    const doFetch: Fetch = opts.fetch ?? (sealedFetch(opts.endpoint, globalFetch as never) as unknown as Fetch);
+    const doFetch: Fetch = opts.fetch && (!sealRequired(opts) || isSealed(opts.fetch)) ? opts.fetch : (sealedFetch(opts.endpoint, (opts.fetch ?? globalFetch) as never, undefined, opts) as unknown as Fetch);
     const api = new ChatApi(opts.endpoint, opts.chatKey, installId, opts.user, doFetch);
     api.notify = (await store.get('chat.notify')) !== '0';
     const chat = new FtEngageChat(api, store, opts);
@@ -157,7 +159,7 @@ export class FtEngageChat {
   private goLive() {
     const c = this.snap.conversation;
     if (!this.opts.liveEndpoint || !c || c.state === 'ended' || this.stopLive) return;
-    this.link ??= new ChatLink(this.opts.liveEndpoint, () => this.api.token, this.opts.openSocket);
+    this.link ??= new ChatLink(this.opts.liveEndpoint, () => this.api.token, this.opts.openSocket, this.opts);
     this.stopLive = this.link.subscribe(EVENTS, { c: c.id, s: c.lastSeq }, (d) => this.onEvent(d.chatEvents as Record<string, unknown>), () => {
       this.stopLive = null;
       if (this.wantLive && !this.disposed) setTimeout(() => this.wantLive && this.goLive(), 3000);
