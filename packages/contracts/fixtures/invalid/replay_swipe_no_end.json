@@ -1,0 +1,17 @@
+{
+  "installId": "inst_00000001",
+  "sid": "s0a1b2c3d",
+  "seq": 0,
+  "startedAt": "2026-12-24T10:00:00.000Z",
+  "platform": "android",
+  "events": [
+    {
+      "t": 10,
+      "k": "swipe",
+      "x": 100,
+      "y": 600,
+      "y2": 200,
+      "d": 240
+    }
+  ]
+}

@@ -27,6 +27,11 @@ export interface RegisterPayload {
   deviceModel?: string;
   pushStatus?: 'granted' | 'denied' | 'unknown';
   pushToken?: string;
+  pushButtons?: boolean;
+  /** When the phone says the app was first installed (UTC). */
+  installedAt?: string;
+  /** When the phone says the app was last updated (UTC). */
+  appUpdatedAt?: string;
 }
 
 export interface BatchPayload {
@@ -134,6 +139,20 @@ export type ReplayEvent =
   | { t: number; k: 'snap'; w: number; h: number; so?: number; n: ReplayNode[] }
   | { t: number; k: 'tap'; x: number; y: number; dead?: true; rage?: true }
   | { t: number; k: 'scroll'; so: number; ch?: number }
+  | { t: number; k: 'swipe'; x: number; y: number; x2: number; y2: number; d: number }
+  | {
+      t: number;
+      k: 'frame';
+      id: string;
+      w: number;
+      h: number;
+      why: 'screen' | 'error' | 'before_error' | 'change';
+      mv: number;
+      pl?: 'sensitive' | 'inputs' | 'text' | 'structure';
+      ph?: string;
+      kind?: 'image' | 'dom';
+      err?: string;
+    }
   | { t: number; k: 'screen'; name: string }
   | { t: number; k: 'bg' | 'fg' | 'focus' };
 

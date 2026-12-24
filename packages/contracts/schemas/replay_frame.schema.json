@@ -39,7 +39,7 @@
     "data": {
       "type": "string",
       "minLength": 4,
-      "maxLength": 400000,
+      "maxLength": 900000,
       "contentEncoding": "base64"
     },
     "w": {

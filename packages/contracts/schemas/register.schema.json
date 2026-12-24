@@ -60,6 +60,18 @@
     "pushButtons": {
       "type": "boolean",
       "description": "The app shows notification buttons itself, so the platform may send Android pushes as data for the SDK to draw."
+    },
+    "installedAt": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "When the phone says the app was first installed (UTC)."
+    },
+    "appUpdatedAt": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "When the phone says the app was last updated (UTC). Equal to installedAt for an app that was never updated."
     }
   },
   "if": {

@@ -144,8 +144,17 @@ Future<void> emitChat() async {
   chat.dispose();
 }
 
-class Capture implements Transport {
+class Capture implements Transport, ReadTransport {
   final List<(String, String)> posts = [];
+
+  @override
+  Future<TransportResponse> get(Uri url, Map<String, String> headers) async =>
+      url.path == '/v1/integrity/challenge'
+      ? const TransportResponse(
+          200,
+          '{"nonce":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}',
+        )
+      : const TransportResponse(404, '{}');
 
   @override
   Future<TransportResponse> post(
@@ -184,6 +193,28 @@ Future<void> main() async {
       pushStatus: 'granted',
       pushToken: 'fcm_token_0000000000000000',
     ),
+  );
+  await client.register(
+    RegisterInfo(
+      platform: 'android',
+      appId: 'ng.example.wallet',
+      deviceModel: 'Pixel 9',
+      pushButtons: true,
+      installedAt: DateTime.utc(2026, 12, 1, 9, 30),
+      appUpdatedAt: DateTime.utc(2026, 12, 20, 18, 0, 0, 0, 5),
+    ),
+  );
+  await client.handleLink(Uri.parse('https://acme.links.example/offer'));
+  await client.markInboxRead(['5b1c2d3e-0000-4000-8000-000000000001']);
+  await client.removeFromInbox(['5b1c2d3e-0000-4000-8000-000000000001']);
+  await client.recordConsent({
+    'analytics': true,
+    'marketing_email': false,
+  }, language: 'en');
+  await client.checkIntegrity(
+    platform: 'android',
+    checks: () => ['root', 'debugger'],
+    force: true,
   );
   await client.register(
     const RegisterInfo(platform: 'ios', pushStatus: 'denied'),
@@ -266,6 +297,7 @@ Future<void> main() async {
   replay.tap(195, 320);
   replay.tap(195, 320, dead: true, rage: true);
   replay.scroll(640, contentHeight: 3200);
+  replay.swipe(100, 600, 100, 200, millis: 240);
   replay.mark('focus');
   replay.mark('bg');
   replay.mark('fg');
@@ -277,7 +309,29 @@ Future<void> main() async {
     level: PrivacyLevel.inputs,
     hash: '00ff00ff00ff00ff',
   );
+  replay.frame(
+    id: 'f0123456789abcde0',
+    width: 480,
+    height: 1040,
+    why: FrameReason.change,
+    level: const FrameConfig().level,
+  );
   await replay.flush(end: true);
+  // As large as a sharp picture gets, so the size limit is checked too.
+  await client.postFrame(
+    framePayload(
+      installId: client.installId,
+      sid: 's0a1b2c3d',
+      id: 'f0123456789abcde0',
+      frame: CapturedFrame(
+        bytes: Uint8List(640 * 1024),
+        mime: 'image/webp',
+        width: 480,
+        height: 1040,
+        hash: '00ff00ff00ff00ff',
+      ),
+    ),
+  );
   for (final (path, body) in capture.posts) {
     if (path == '/v1/graphql') {
       final input =
@@ -305,6 +359,11 @@ Future<void> main() async {
       '/v1/logout' => 'unlink',
       '/v1/attribution/install' => 'attribution',
       '/v1/issues' => 'issue',
+      '/v1/replay/frames' => 'replayframe',
+      '/v1/attribution/open' => 'attribution_open',
+      '/v1/inbox/read' || '/v1/inbox/delete' => 'inboxaction',
+      '/v1/consent' => 'consentrecord',
+      '/v1/integrity' => 'integrity',
       _ => 'batch',
     };
     print(jsonEncode({'kind': kind, 'payload': jsonDecode(body)}));

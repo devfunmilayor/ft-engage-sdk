@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.38.0
+
+Brings the public schemas in line with what the SDKs already send.
+
+- `register.installedAt` and `register.appUpdatedAt`: when the phone says the app was installed and last updated (UTC).
+- `replay`: the `swipe` event (from `x`, `y` to `x2`, `y2` over `d` milliseconds) and the `sensitive` privacy level on frames.
+- `replay_frame.data` may be up to 900,000 characters, for the sharper pictures.
+- All additions are optional, so older devices keep working.
+- The wire check now also covers replay pictures, link opens, inbox actions, consent receipts and integrity reports, and the web client's own requests.
+
 ## 0.29.0
 
 - `register.appId`: the app's package name on Android, bundle id on iOS and site hostname on web (letters, digits, dots, dashes and underscores, up to 150). Optional, so older devices and servers keep working. It lets a company see which app each install belongs to.
