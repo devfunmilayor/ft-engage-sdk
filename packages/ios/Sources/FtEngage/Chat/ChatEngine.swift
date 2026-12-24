@@ -59,26 +59,35 @@ public final class FtEngageChat: ObservableObject {
         }
     }
 
-    init(api: ChatApi, store: EngageStorage, liveEndpoint: URL?) {
+    private let seal: SealPolicy
+
+    init(api: ChatApi, store: EngageStorage, liveEndpoint: URL?, seal: SealPolicy = SealPolicy()) {
+        self.seal = seal
         self.api = api
         self.store = store
         self.liveEndpoint = liveEndpoint
     }
 
     /// Starts chat with its own key from the console (Support → Settings → Chat). It shows cached history at once.
-    public static func start(chatKey: String, endpoint: URL, liveEndpoint: URL? = nil, storage: EngageStorage = DefaultsStorage(), installId: String? = nil, userId: String? = nil, userHash: String? = nil, userHashExpiresAt: Int? = nil, http: ChatHttp? = nil) async -> FtEngageChat {
+    public static func start(chatKey: String, endpoint: URL, liveEndpoint: URL? = nil, storage: EngageStorage = DefaultsStorage(), installId: String? = nil, userId: String? = nil, userHash: String? = nil, userHashExpiresAt: Int? = nil, http: ChatHttp? = nil, seal: SealPolicy = SealPolicy()) async -> FtEngageChat {
         var install = installId ?? storage.get("chat.install")
         if install == nil {
             install = "inst_" + newClientId()
             storage.set("chat.install", install)
         }
-        let api = ChatApi(endpoint: endpoint, chatKey: chatKey, installId: install!, user: userId.map { ($0, userHash, userHashExpiresAt) }, http: http ?? SealedChatHttp(endpoint: endpoint))
+        let api = ChatApi(endpoint: endpoint, chatKey: chatKey, installId: install!, user: userId.map { ($0, userHash, userHashExpiresAt) }, http: chatHttp(endpoint, http, seal))
         api.notify = storage.get("chat.notify") != "0"
-        let chat = FtEngageChat(api: api, store: storage, liveEndpoint: liveEndpoint)
+        let chat = FtEngageChat(api: api, store: storage, liveEndpoint: liveEndpoint, seal: seal)
         chat.snapshot.notify = api.notify
         chat.loadCache()
         await chat.refresh()
         return chat
+    }
+
+    /// When sealing is required a custom `http` is only used for media uploads; every API call is sealed.
+    nonisolated static func chatHttp(_ endpoint: URL, _ custom: ChatHttp?, _ seal: SealPolicy) -> ChatHttp {
+        if seal.isRequired { return SealedChatHttp(endpoint: endpoint, plain: custom ?? URLSessionChatHttp(), policy: seal) }
+        return custom ?? SealedChatHttp(endpoint: endpoint)
     }
 
     static func newClientId() -> String { UUID().uuidString.lowercased() }
@@ -185,7 +194,7 @@ public final class FtEngageChat: ObservableObject {
         guard let liveEndpoint, let c = snapshot.conversation, !c.ended, stopLive == nil else { return }
         token.value = api.token
         let box = token
-        link = link ?? LiveLink(url: liveEndpoint, payload: { ["chatToken": box.value] })
+        link = link ?? LiveLink(url: liveEndpoint, seal: seal, payload: { ["chatToken": box.value] })
         stopLive = link?.subscribe(Self.events, ["c": c.id, "s": c.lastSeq], onEnd: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }

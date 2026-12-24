@@ -11,7 +11,7 @@ struct SealedCall {
     let open: (_ iv: String, _ ct: String) throws -> [String: Any]
 }
 
-enum EnvelopeError: Error { case badKey, badReply }
+enum EnvelopeError: Error { case badKey, badReply, unsealedReply, required, keyNotPinned, unsupportedTransport }
 
 private let label = "ft-engage-envelope-v1"
 
