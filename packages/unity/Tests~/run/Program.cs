@@ -224,7 +224,7 @@ internal static class Program
 
         await Test("P-256 and AES-GCM agree with the .NET implementations", () =>
         {
-            for (var round = 0; round < 40; round++)
+            for (var round = 0; round < 200; round++)
             {
                 using var other = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
                 using var mine = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
@@ -253,6 +253,40 @@ internal static class Program
                 catch (CryptographicException) { refused = true; }
                 Check(refused, "tamper");
             }
+            return Task.CompletedTask;
+        });
+
+        await Test("P256 handles the edges of the private key and refuses bad points", () =>
+        {
+            byte[] Key(string hex) => Convert.FromHexString(hex);
+            var one = Key("0000000000000000000000000000000000000000000000000000000000000001");
+            var order = Key("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
+            var below = Key("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550");
+            var above = Key("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632552");
+            var g = P256.PublicKey(one);
+            Check(Convert.ToHexString(g).ToLowerInvariant() == "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", "generator");
+            Check(P256.PublicKey(above).SequenceEqual(g), "above the order");
+            Check(P256.PublicKey(below).Take(33).SequenceEqual(g.Take(33)) && !P256.PublicKey(below).SequenceEqual(g), "order less one");
+            Check(P256.Agree(below, g).SequenceEqual(g.Skip(1).Take(32)), "agreement at order less one");
+
+            void Refused(Action action, string what)
+            {
+                try { action(); }
+                catch (CryptographicException) { return; }
+                Check(false, what);
+            }
+            Refused(() => P256.PublicKey(order), "order");
+            Refused(() => P256.PublicKey(new byte[32]), "zero");
+            Refused(() => P256.PublicKey(new byte[31]), "short key");
+            var off = (byte[])g.Clone();
+            off[64] ^= 1;
+            Refused(() => P256.Agree(one, off), "off the curve");
+            var large = (byte[])g.Clone();
+            for (var i = 1; i <= 32; i++) large[i] = 0xff;
+            Refused(() => P256.Agree(one, large), "coordinate not below p");
+            var zeros = new byte[65];
+            zeros[0] = 4;
+            Refused(() => P256.Agree(one, zeros), "zero point");
             return Task.CompletedTask;
         });
 

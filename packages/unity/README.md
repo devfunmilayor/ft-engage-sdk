@@ -33,7 +33,7 @@ Call it from the main thread. Use a public key only; a secret key is refused. In
 - **Offline** events are saved under `Application.persistentDataPath`, at most 1000, oldest dropped, and sent in batches of 50. A batch the server rejects (400 or 422) is dropped; anything else is tried again with a growing wait.
 - **Consent** `RequireConsent` sends nothing until `SetConsent(true)`. `SetConsent(false)` throws away what is waiting. `Forget()` starts again as a new install.
 - **Signed identity** pass `userHash` and `userHashExpiresAt` made by your server. `OnIdentityRefused` tells you when to ask for a new one.
-- **Sealed calls** are on by default. Set `Encrypt = false` to turn them off. Unity has no built in P-256 or AES-GCM, so both are written in C# here and checked against .NET and the shared test vector.
+- **Sealed calls** are on by default. Set `Encrypt = false` to turn them off. Unity has no built in P-256 or AES-GCM, so both are written in C# here and checked against .NET and the shared test vector. The P-256 multiplication and the GCM hash are written to take the same steps whatever the key; this has not been measured on a device or reviewed by an outside cryptographer. The AES block cipher is Unity's own managed one, which is not hardened against another program on the same device watching the cache, and keys are not wiped from memory. Sealing sits on top of TLS and does not replace it.
 
 Not included: push delivery, in-app messages, screen replay, chat and attribution. Get the push token with your own plugin and pass it to `SetPush`. On WebGL the files are kept in the browser's storage, which the browser may write late, and the server must allow the page's origin.
 
