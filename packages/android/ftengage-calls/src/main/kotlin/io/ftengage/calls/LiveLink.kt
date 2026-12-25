@@ -8,7 +8,7 @@ import okhttp3.WebSocketListener
 import org.json.JSONObject
 
 /** A minimal graphql-ws client for one device: subscriptions and mutations on one OkHttp socket. */
-class LiveLink @JvmOverloads constructor(private val url: String, private val publicKey: String, private val installId: String, private val seal: io.ftengage.SealPolicy = io.ftengage.SealPolicy()) {
+class LiveLink @JvmOverloads constructor(private val url: String, private val publicKey: String, private val installId: String, private val seal: io.ftengage.SealPolicy = io.ftengage.SealPolicy(), private val deviceSecret: String? = null) {
     private var socket: WebSocket? = null
     private var ready = false
     private val queued = mutableListOf<String>()
@@ -24,7 +24,7 @@ class LiveLink @JvmOverloads constructor(private val url: String, private val pu
         val request = Request.Builder().url(url).header("Sec-WebSocket-Protocol", "graphql-transport-ws").build()
         socket = io.ftengage.sealedWebSocket(OkHttpClient(), request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                webSocket.send(JSONObject().put("type", "connection_init").put("payload", JSONObject().put("authorization", "Bearer $publicKey").put("installId", installId)).toString())
+                webSocket.send(JSONObject().put("type", "connection_init").put("payload", JSONObject().put("authorization", "Bearer $publicKey").put("installId", installId).apply { deviceSecret?.let { put("deviceSecret", it) } }).toString())
             }
             override fun onMessage(webSocket: WebSocket, text: String) { onText(text) }
         }, seal)

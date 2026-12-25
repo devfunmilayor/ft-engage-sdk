@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../device_secret.dart';
 import 'chat_models.dart';
 
 /// The trial ended unpaid ([state] paused) or chat is not turned on ([state] off).
@@ -86,6 +87,7 @@ class ChatApi {
     required this.chatKey,
     required this.installId,
     required this.http,
+    this.deviceSecret,
     this.userId,
     this.userHash,
     this.userHashExpiresAt,
@@ -98,6 +100,7 @@ class ChatApi {
   final String base;
   final String chatKey;
   final String installId;
+  final String? deviceSecret;
   final ChatHttp http;
   final String? userId;
   final String? userHash;
@@ -137,6 +140,7 @@ class ChatApi {
           {
             'authorization': 'Bearer $chatKey',
             'content-type': 'application/json',
+            deviceSecretHeader: ?deviceSecret,
           },
           jsonEncode({
             'installId': installId,

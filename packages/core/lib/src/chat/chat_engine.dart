@@ -12,6 +12,7 @@ import '../storage.dart';
 import 'chat_api.dart';
 import 'chat_models.dart';
 import 'chat_socket.dart';
+import '../device_secret.dart';
 
 final _rand = Random.secure();
 String _clientId() =>
@@ -87,6 +88,7 @@ class FtEngageChat {
     Uri? liveEndpoint,
     KeyValueStore? store,
     String? installId,
+    String? deviceSecret,
     String? userId,
     String? userHash,
     int? userHashExpiresAt,
@@ -110,6 +112,11 @@ class FtEngageChat {
       endpoint: endpoint,
       chatKey: chatKey,
       installId: id,
+      deviceSecret:
+          deviceSecret ??
+          (installId == null
+              ? await keptDeviceSecret(s)
+              : await s.read(deviceSecretKey)),
       http:
           http ??
           SealedChatHttp(

@@ -14,6 +14,7 @@ export { BUTTON_PARAM, pushButtons, pushLink, pushSend, pushTarget } from './pus
 export type { PushButton } from './push.ts';
 export { parseInbox } from './inbox.ts';
 export { parseSupportChat, watchSupportChat } from './support_chat.ts';
+export { deviceSecret } from './device_secret.ts';
 export type { Handoff, SupportCallInfo, SupportChat, SupportChatMessage } from './support_chat.ts';
 export { SupportCall } from './support_call.ts';
 export { FtEngageChat } from './chat/engine.ts';

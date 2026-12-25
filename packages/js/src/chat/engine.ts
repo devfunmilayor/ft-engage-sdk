@@ -3,6 +3,7 @@ import { sealRequired } from '../seal_policy.ts';
 import type { SealPolicy } from '../seal_policy.ts';
 import type { KeyValueStorage } from '../storage.ts';
 import { MemoryStorage } from '../storage.ts';
+import { deviceSecret, storedDeviceSecret } from '../device_secret.ts';
 import type { Socket } from '../live_link.ts';
 import { ChatApi, ChatPaused, ChatProblem } from './api.ts';
 
@@ -19,6 +20,8 @@ export interface ChatOptions extends SealPolicy {
   liveEndpoint?: string;
   storage?: KeyValueStorage;
   installId?: string;
+  /** The secret kept with `installId`. Needed when you pass your own `installId`; `FtEngage.chat` passes it for you. */
+  deviceSecret?: string;
   user?: ChatUser;
   fetch?: Fetch;
   openSocket?: (url: string) => Socket;
@@ -70,6 +73,7 @@ export class FtEngageChat {
     const globalFetch = ((url, init) => (globalThis as unknown as { fetch: Fetch }).fetch(url, init)) as Fetch;
     const doFetch: Fetch = opts.fetch && (!sealRequired(opts) || isSealed(opts.fetch)) ? opts.fetch : (sealedFetch(opts.endpoint, (opts.fetch ?? globalFetch) as never, undefined, opts) as unknown as Fetch);
     const api = new ChatApi(opts.endpoint, opts.chatKey, installId, opts.user, doFetch);
+    api.deviceSecret = opts.deviceSecret ?? (opts.installId ? await storedDeviceSecret(store) : await deviceSecret(store));
     api.notify = (await store.get('chat.notify')) !== '0';
     const chat = new FtEngageChat(api, store, opts);
     chat.snap = { ...chat.snap, notify: api.notify };

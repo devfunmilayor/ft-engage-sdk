@@ -35,7 +35,7 @@ public final class SupportCall: NSObject, RTCPeerConnectionDelegate, @unchecked 
     private static func link(_ engage: FtEngage) async -> LiveLink? {
         let config = await engage.config
         guard let live = config.liveEndpoint else { return nil }
-        return LiveLink(url: live, publicKey: config.publicKey, installId: await engage.installId)
+        return LiveLink(url: live, publicKey: config.publicKey, installId: await engage.installId, deviceSecret: await engage.deviceSecret)
     }
 
     /// Calls the team. Nil without liveEndpoint or when the chat has no agent yet.

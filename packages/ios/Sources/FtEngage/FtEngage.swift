@@ -125,6 +125,8 @@ public actor FtEngage {
     let transport: EngageTransport
     let now: @Sendable () -> Date
     public private(set) var installId: String
+    /// Proves requests come from this install. Keep it out of logs and never send it anywhere but your FT.Engage endpoint.
+    public private(set) var deviceSecret: String
     private var queue: [[String: Any]] = []
     private var pendingRegister: [String: Any]?
     private var pendingIdentify: [String: Any]?
@@ -188,6 +190,7 @@ public actor FtEngage {
         let id = storage.get("install") ?? Ids.install()
         storage.set("install", id)
         installId = id
+        deviceSecret = keptDeviceSecret(storage)
         userId = storage.get("user")
         consent = storage.get("consent")
         pendingInstallSource = storage.get("install_source").flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
@@ -243,7 +246,7 @@ public actor FtEngage {
         let checks = integrityChecks().filter { seen.insert($0).inserted }
         var base = config.endpoint.absoluteString
         while base.hasSuffix("/") { base.removeLast() }
-        var headers = ["authorization": "Bearer \(config.publicKey)", "content-type": "application/json"]
+        var headers = ["authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret, "content-type": "application/json"]
         headers["x-engage-app"] = config.appId
         guard let (status, data) = try? await reader.get(URL(string: base + "/v1/integrity/challenge?installId=" + installId)!, headers: headers), status == 200,
               let nonce = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["nonce"] as? String else { return nil }
@@ -275,7 +278,7 @@ public actor FtEngage {
         guard let reader = transport as? EngageReader else { return nil }
         var base = config.endpoint.absoluteString
         while base.hasSuffix("/") { base.removeLast() }
-        var headers = ["authorization": "Bearer \(config.publicKey)"]
+        var headers = ["authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret]
         headers["x-engage-app"] = config.appId
         let get: (String) async throws -> (Int, String?) = { path in
             let (status, data) = try await reader.get(URL(string: base + path)!, headers: headers)
@@ -313,7 +316,7 @@ public actor FtEngage {
         var base = config.endpoint.absoluteString
         while base.hasSuffix("/") { base.removeLast() }
         guard let url = URL(string: base + "/v1/in-app?installId=" + installId) else { return nil }
-        var headers = ["authorization": "Bearer \(config.publicKey)"]
+        var headers = ["authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret]
         headers["x-engage-app"] = config.appId
         guard let (status, data) = try? await reader.get(url, headers: headers), status == 200 else { return nil }
         return String(data: data, encoding: .utf8)
@@ -326,7 +329,7 @@ public actor FtEngage {
         var base = config.endpoint.absoluteString
         while base.hasSuffix("/") { base.removeLast() }
         guard let url = URL(string: base + "/v1/inbox?installId=" + installId) else { return nil }
-        var headers = ["authorization": "Bearer \(config.publicKey)"]
+        var headers = ["authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret]
         headers["x-engage-app"] = config.appId
         guard let (status, data) = try? await reader.get(url, headers: headers), status == 200 else { return nil }
         return Inbox.parse(data)
@@ -429,6 +432,8 @@ public actor FtEngage {
         struggle.forget()
         installId = Ids.install()
         storage.set("install", installId)
+        forgetDeviceSecret(storage)
+        deviceSecret = keptDeviceSecret(storage)
         pendingRegister = Self.registration(installId, config, storage)
     }
 
@@ -549,7 +554,7 @@ public actor FtEngage {
         await flush(force: true)
         var base = config.endpoint.absoluteString
         while base.hasSuffix("/") { base.removeLast() }
-        var headers = ["authorization": "Bearer \(config.publicKey)", "content-type": "application/json"]
+        var headers = ["authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret, "content-type": "application/json"]
         headers["x-engage-app"] = config.appId
         if let exchanger = transport as? EngageExchanger,
            let (status, data) = try? await exchanger.exchange(URL(string: base + "/v1/consent")!, headers: headers, body: JSONSerialization.data(withJSONObject: body)) {
@@ -823,7 +828,7 @@ public actor FtEngage {
     func post(_ path: String, _ body: Any) async throws -> Int {
         var base = config.endpoint.absoluteString
         while base.hasSuffix("/") { base.removeLast() }
-        var headers = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)"]
+        var headers = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret]
         headers["x-engage-app"] = config.appId
         return try await transport.post(URL(string: base + path)!, headers: headers, body: try JSONSerialization.data(withJSONObject: body))
     }
@@ -840,7 +845,7 @@ public actor FtEngage {
     private func sendIdentify(_ identify: [String: Any]) async -> Bool {
         var base = config.endpoint.absoluteString
         while base.hasSuffix("/") { base.removeLast() }
-        var headers = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)"]
+        var headers = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret]
         headers["x-engage-app"] = config.appId
         var status: Int?
         if let exchanger = transport as? EngageExchanger, let data = try? JSONSerialization.data(withJSONObject: identify),
@@ -884,7 +889,7 @@ public actor FtEngage {
         guard let exchanger = transport as? EngageExchanger else { return nil }
         var base = config.endpoint.absoluteString
         while base.hasSuffix("/") { base.removeLast() }
-        var headers = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)"]
+        var headers = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret]
         headers["x-engage-app"] = config.appId
         for _ in 0..<20 {
             let register = pendingRegister

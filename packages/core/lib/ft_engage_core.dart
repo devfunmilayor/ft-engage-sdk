@@ -8,6 +8,7 @@ export 'src/consent.dart';
 export 'src/sealed_channel.dart' show SealedChannel, liveKey;
 export 'src/sealed_transport.dart';
 export 'src/deep_link.dart';
+export 'src/device_secret.dart';
 export 'src/exceptions.dart';
 export 'src/edge_ai.dart';
 export 'src/error_report.dart';

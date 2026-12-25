@@ -54,7 +54,13 @@ class SupportCall {
     final live = id.live;
     return live == null
         ? null
-        : LiveLink(live, id.publicKey, id.installId, seal: client.config.seal);
+        : LiveLink(
+            live,
+            id.publicKey,
+            id.installId,
+            deviceSecret: id.deviceSecret,
+            seal: client.config.seal,
+          );
   }
 
   /// Calls the team. Null without a live endpoint or when the chat has no agent yet. Use [place] to learn why.

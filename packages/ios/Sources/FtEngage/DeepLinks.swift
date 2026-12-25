@@ -170,7 +170,7 @@ extension FtEngage {
     }
 
     private func apiHeaders() -> [String: String] {
-        var headers = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)"]
+        var headers = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret]
         headers["x-engage-app"] = config.appId
         return headers
     }

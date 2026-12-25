@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Chat, calls and inbox are tied to this device: the SDK makes a secret, keeps it with the install id and sends it with its requests, so a key and an install id are no longer enough to read them. `FtEngageChat.start` takes `deviceSecret`: needed when you pass `installId` with a different `storage`. `engage.chat` passes it for you.
+
 ## 0.36.1
 
 - `setPush` without a token no longer discards the stored one, unless the status is `denied`.

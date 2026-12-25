@@ -65,6 +65,7 @@ export const watchSupportChat = (
   onChange: (chat: SupportChat | null) => void,
   open: (url: string) => Socket = (u) => new (globalThis as unknown as { WebSocket: new (u: string, p: string) => Socket }).WebSocket(u, 'graphql-transport-ws'),
   retryBaseMs = 1000,
+  deviceSecret?: string,
 ): (() => void) => {
   let stopped = false;
   let failures = 0;
@@ -73,7 +74,7 @@ export const watchSupportChat = (
   const connect = () => {
     if (stopped) return;
     const ws = (current = open(url));
-    ws.onopen = () => ws.send(JSON.stringify({ type: 'connection_init', payload: { authorization: `Bearer ${publicKey}`, installId } }));
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'connection_init', payload: { authorization: `Bearer ${publicKey}`, installId, ...(deviceSecret ? { deviceSecret } : {}) } }));
     ws.onclose = () => {
       if (stopped || current !== ws) return;
       failures += 1;

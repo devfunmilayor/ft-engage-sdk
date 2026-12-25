@@ -48,7 +48,7 @@ data class SupportChat(val id: String?, val status: String, val messages: List<S
 enum class Handoff { CONNECTING, TEAM_UNAVAILABLE, FAILED }
 
 private fun FtEngage.supportHeaders(): Map<String, String> {
-    val h = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}")
+    val h = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
     config.appId?.let { h["x-engage-app"] = it }
     return h
 }
@@ -88,7 +88,7 @@ fun FtEngage.talkToPerson(): Handoff {
  */
 fun FtEngage.watchSupportChat(onChange: (SupportChat?) -> Unit): () -> Unit {
     val live = config.liveEndpoint ?: return {}
-    return runCatching { LiveChatSocket.open(live, config.publicKey, installId, onChange, seal = config.seal) }.getOrElse { {} }
+    return runCatching { LiveChatSocket.open(live, config.publicKey, installId, onChange, seal = config.seal, deviceSecret = deviceSecret) }.getOrElse { {} }
 }
 
 /** A call placed to the team: its id, the ICE servers as JSON, and whether the team was already ringing this chat. */

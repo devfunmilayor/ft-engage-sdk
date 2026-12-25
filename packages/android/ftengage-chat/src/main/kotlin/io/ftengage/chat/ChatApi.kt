@@ -61,6 +61,7 @@ internal class ChatApi(
     private val user: Triple<String, String?, Long?>?,
     private val http: ChatHttp,
     private val now: () -> Long = System::currentTimeMillis,
+    private val deviceSecret: String? = null,
 ) {
     private val base = endpoint.trimEnd('/')
     private val lock = Mutex()
@@ -77,7 +78,7 @@ internal class ChatApi(
         session?.takeIf { !force && it.expiresAt - now() > 5 * 60_000 }?.let { return it }
         val payload = JSONObject().put("installId", installId).put("notify", notify)
         user?.let { (id, hash, exp) -> payload.put("userId", id); hash?.let { payload.put("userHash", it) }; exp?.let { payload.put("userHashExpiresAt", it) } }
-        val (status, text) = http.send("POST", "$base/v1/chat/session", mapOf("authorization" to "Bearer $chatKey", "content-type" to "application/json"), payload.toString())
+        val (status, text) = http.send("POST", "$base/v1/chat/session", buildMap { put("authorization", "Bearer $chatKey"); put("content-type", "application/json"); deviceSecret?.let { put("x-engage-device-secret", it) } }, payload.toString())
         val b = body(text)
         if (status == 402) throw ChatPaused(b.optString("state", "paused"))
         if (status == 403 && b.optString("error") == "chat_not_enabled") throw ChatPaused("off")

@@ -177,6 +177,9 @@ class FtEngage(
     val inApp: InAppEngine? = if (config.inAppMessages) InAppEngine(storage, now) else null
     var installId: String = storage.get("install") ?: Ids.install()
         private set
+    /** Proves requests come from this install. Keep it out of logs and never send it anywhere but your FT.Engage endpoint. */
+    var deviceSecret: String = keptDeviceSecret(storage)
+        private set
     private val queue = ArrayList<JSONObject>()
     private var pendingRegister: JSONObject? = null
     private var pendingIdentify: JSONObject? = null
@@ -262,7 +265,7 @@ class FtEngage(
         if (!force && t - last < 86_400_000L) return null
         flushNow(force = true)
         val checks = runCatching { integrityChecks() }.getOrDefault(emptyList()).distinct()
-        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}", "content-type" to "application/json")
+        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret, "content-type" to "application/json")
         config.appId?.let { headers["x-engage-app"] = it }
         val base = config.endpoint.trimEnd('/')
         val (status, body) = runCatching { transport.get("$base/v1/integrity/challenge?installId=$installId", headers) }.getOrNull() ?: return null
@@ -294,7 +297,7 @@ class FtEngage(
         userId?.let { body.put("userId", it) }
         language?.let { body.put("language", it) }
         flushNow(force = true)
-        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}", "content-type" to "application/json")
+        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret, "content-type" to "application/json")
         config.appId?.let { headers["x-engage-app"] = it }
         val sent = runCatching { transport.exchange(config.endpoint.trimEnd('/') + "/v1/consent", headers, body.toString()) }.getOrNull()
         if (sent?.first == 200) {
@@ -312,7 +315,7 @@ class FtEngage(
 
     /** Downloads the Edge AI models the project allows, checks them and keeps them for offline use. Blocks; call off the main thread. */
     fun loadAi(): EdgeModels? {
-        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}")
+        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
         config.appId?.let { headers["x-engage-app"] = it }
         val base = config.endpoint.trimEnd('/')
         ai = loadModels(
@@ -408,6 +411,8 @@ class FtEngage(
         struggle.forget()
         installId = Ids.install()
         storage.set("install", installId)
+        forgetDeviceSecret(storage)
+        deviceSecret = keptDeviceSecret(storage)
         pendingRegister = registration()
     }
 
@@ -549,7 +554,7 @@ class FtEngage(
     fun fetchInApp(): String? {
         if (!canCollect) return null
         flushNow(force = true)
-        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}")
+        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
         config.appId?.let { headers["x-engage-app"] = it }
         val (status, body) = runCatching { transport.get(config.endpoint.trimEnd('/') + "/v1/in-app?installId=" + installId, headers) }.getOrNull() ?: return null
         return if (status == 200) body else null
@@ -559,7 +564,7 @@ class FtEngage(
     fun inbox(): Inbox? {
         if (!canCollect) return null
         flushNow(force = true)
-        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}")
+        val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
         config.appId?.let { headers["x-engage-app"] = it }
         val (status, body) = runCatching { transport.get(config.endpoint.trimEnd('/') + "/v1/inbox?installId=" + installId, headers) }.getOrNull() ?: return null
         return if (status == 200) Inbox.parse(body) else null
@@ -820,7 +825,7 @@ class FtEngage(
     }
 
     internal fun exchangeApi(path: String, body: String): Pair<Int, String> {
-        val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}")
+        val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
         config.appId?.let { headers["x-engage-app"] = it }
         return transport.exchange(config.endpoint.trimEnd('/') + path, headers, body)
     }
@@ -880,7 +885,7 @@ class FtEngage(
     }
 
     private fun post(path: String, body: String): Int {
-        val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}")
+        val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
         config.appId?.let { headers["x-engage-app"] = it }
         return transport.post(config.endpoint.trimEnd('/') + path, headers, body)
     }
@@ -897,7 +902,7 @@ class FtEngage(
     }
 
     private fun sendIdentify(identify: JSONObject): Boolean {
-        val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}")
+        val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
         config.appId?.let { headers["x-engage-app"] = it }
         val (status, body) = runCatching { transport.exchange(config.endpoint.trimEnd('/') + "/v1/identify", headers, identify.toString()) }.getOrNull()
             ?: run { backOff(); return false }
@@ -958,7 +963,7 @@ class FtEngage(
             if (issues.isNotEmpty()) input.put("issues", JSONArray(issues))
             if (batch.isNotEmpty()) input.put("events", JSONObject().put("sentAt", isoNow(Date(now()))).put("events", JSONArray(batch)))
             val request = JSONObject().put("id", "Sync.v1").put("variables", JSONObject().put("input", input)).toString()
-            val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}")
+            val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
             config.appId?.let { headers["x-engage-app"] = it }
             val (status, body) = runCatching { transport.exchange(config.endpoint.trimEnd('/') + "/v1/graphql", headers, request) }.getOrNull()
                 ?: run { backOff(); return false }

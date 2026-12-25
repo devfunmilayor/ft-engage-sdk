@@ -14,10 +14,14 @@ public final class LiveLink: @unchecked Sendable {
 
     private let seal: SealPolicy
 
-    public init(url: URL, publicKey: String, installId: String, seal: SealPolicy = SealPolicy()) {
+    public init(url: URL, publicKey: String, installId: String, seal: SealPolicy = SealPolicy(), deviceSecret: String? = nil) {
         self.seal = seal
         self.url = url
-        self.payload = { ["authorization": "Bearer \(publicKey)", "installId": installId] }
+        self.payload = {
+            var signIn: [String: Any] = ["authorization": "Bearer \(publicKey)", "installId": installId]
+            signIn["deviceSecret"] = deviceSecret
+            return signIn
+        }
     }
 
     /// Signs in with whatever `payload` returns at connect time, such as a chat session token.
