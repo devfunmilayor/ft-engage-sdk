@@ -126,3 +126,7 @@ try await engage.reportIssue(.signInFailed, code: "wrong_credentials", httpStatu
 ```
 
 Records a problem the person just hit with the current screen, and when they are known in your project reaches them within a minute. Never pass a password. Errors shown on sign in, payment and verification screens become issues on their own. See [issues](../../docs/issues.md).
+
+## Device secret
+
+The SDK makes a secret, keeps it with the install id and sends it with its requests, so a key and an install id are not enough to read this device's chat or inbox. `FtEngageChat.start` finds it in the same storage as the SDK. If you pass `installId` with a different storage, pass `deviceSecret` from `FtEngage` as well.

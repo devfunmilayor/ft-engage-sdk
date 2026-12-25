@@ -1,3 +1,4 @@
+import { DEVICE_SECRET_HEADER, deviceSecret } from './device_secret.ts';
 import { sealedFetch } from './sealed_fetch.ts';
 import { sealRequired } from './seal_policy.ts';
 import type { SealPolicy } from './seal_policy.ts';
@@ -141,6 +142,7 @@ export const cleanProps = (props: Record<string, unknown> = {}): Props => {
 
 export class FtEngage {
   private installId = '';
+  private deviceSecret = '';
   private queue: Record<string, unknown>[] = [];
   private pendingRegister: Record<string, unknown> | null = null;
   private pendingIdentify: Record<string, unknown> | null = null;
@@ -241,6 +243,7 @@ export class FtEngage {
     const s = this.storage;
     this.installId = (await s.get('install')) ?? newInstallId();
     await s.set('install', this.installId);
+    this.deviceSecret = await deviceSecret(s);
     this.queue = JSON.parse((await s.get('queue')) ?? '[]');
     this.userId = await s.get('user');
     this.pendingIssues = JSON.parse((await s.get('issues')) ?? '[]');
@@ -283,6 +286,7 @@ export class FtEngage {
       ...(this.config.liveEndpoint ? { liveEndpoint: this.config.liveEndpoint } : {}),
       storage: this.storage,
       installId: this.installId,
+      deviceSecret: this.deviceSecret,
       ...(options.user ? { user: options.user } : {}),
       fetch: this.send as unknown as ChatFetch,
       ...(this.config.requireSealed ? { requireSealed: true } : {}),
@@ -399,6 +403,8 @@ export class FtEngage {
     this.userId = null;
     this.installId = newInstallId();
     await this.storage.set('install', this.installId);
+    await this.storage.remove('device.secret');
+    this.deviceSecret = await deviceSecret(this.storage);
     this.pendingRegister = await this.registration();
     this.trail.clear();
     this.struggle.forget();
@@ -738,7 +744,7 @@ export class FtEngage {
     const body = { installId: this.installId, ...(this.userId ? { userId: this.userId } : {}), purposes, ...(options.language ? { language: options.language } : {}) };
     await this.flush(true);
     const base = this.config.endpoint.replace(/\/+$/, '');
-    const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}` };
+    const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
     if (this.config.appId) headers['x-engage-app'] = this.config.appId;
     const res = await this.send(`${base}/v1/consent`, { method: 'POST', headers, body: JSON.stringify(body) }).catch(() => null);
     if (res?.status === 200 && res.text) return (JSON.parse(await res.text()) as { receipts?: ConsentReceipt[] }).receipts ?? [];
@@ -762,7 +768,7 @@ export class FtEngage {
     const checks = [...new Set(await (option.checks ? option.checks() : browserChecks()))];
     const risk = riskOf(checks);
     const base = this.config.endpoint.replace(/\/+$/, '');
-    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}`, 'content-type': 'application/json' };
+    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret, 'content-type': 'application/json' };
     if (this.config.appId) headers['x-engage-app'] = this.config.appId;
     let verified = false;
     let serverRisk = risk;
@@ -794,7 +800,7 @@ export class FtEngage {
   /** Downloads the Edge AI models the project allows, checks them and keeps them for offline use. */
   async loadAi(): Promise<EdgeModels | null> {
     const base = this.config.endpoint.replace(/\/+$/, '');
-    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}` };
+    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
     if (this.config.appId) headers['x-engage-app'] = this.config.appId;
     const get = async (path: string) => {
       const res = await this.send(`${base}${path}`, { method: 'GET', headers });
@@ -841,7 +847,7 @@ export class FtEngage {
     if (!this.consent) return null;
     await this.flush(true);
     const url = `${this.config.endpoint.replace(/\/+$/, '')}/v1/in-app?installId=${encodeURIComponent(this.installId)}`;
-    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}` };
+    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
     if (this.config.appId) headers['x-engage-app'] = this.config.appId;
     try {
       const res = await this.send(url, { method: 'GET', headers });
@@ -856,7 +862,7 @@ export class FtEngage {
     if (!this.consent) return null;
     await this.flush(true);
     const url = `${this.config.endpoint.replace(/\/+$/, '')}/v1/inbox?installId=${encodeURIComponent(this.installId)}`;
-    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}` };
+    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
     if (this.config.appId) headers['x-engage-app'] = this.config.appId;
     try {
       const res = await this.send(url, { method: 'GET', headers });
@@ -868,7 +874,7 @@ export class FtEngage {
 
   private async supportCall(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
     const url = `${this.config.endpoint.replace(/\/+$/, '')}${path}`;
-    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}` };
+    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (this.config.appId) headers['x-engage-app'] = this.config.appId;
     const res = await this.send(url, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
@@ -912,7 +918,7 @@ export class FtEngage {
 
   private link(): LiveLink | null {
     if (!this.config.liveEndpoint) return null;
-    return (this.liveLink ??= new LiveLink(this.config.liveEndpoint, this.config.publicKey, this.installId, undefined, this.config));
+    return (this.liveLink ??= new LiveLink(this.config.liveEndpoint, this.config.publicKey, this.installId, undefined, this.config, this.deviceSecret));
   }
 
   private callFrom(json: unknown, link: LiveLink): SupportCall {
@@ -953,7 +959,7 @@ export class FtEngage {
   /** Pushes the chat to `onChange` while the chat screen is open; call the returned function to close it. */
   watchSupportChat(onChange: (chat: SupportChat | null) => void): () => void {
     if (!this.config.liveEndpoint) return () => undefined;
-    return watchSupportChat(this.config.liveEndpoint, this.config.publicKey, this.installId, onChange);
+    return watchSupportChat(this.config.liveEndpoint, this.config.publicKey, this.installId, onChange, undefined, undefined, this.deviceSecret);
   }
 
   /** Marks inbox messages read; the campaign counts them as read. */
@@ -995,7 +1001,7 @@ export class FtEngage {
 
   private async postJson(path: string, body: unknown): Promise<{ status: number; body: unknown }> {
     const url = `${this.config.endpoint.replace(/\/+$/, '')}${path}`;
-    const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}` };
+    const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
     if (this.config.appId) headers['x-engage-app'] = this.config.appId;
     const res = await this.send(url, { method: 'POST', headers, body: JSON.stringify(body) });
     let parsed: unknown = null;
@@ -1011,7 +1017,7 @@ export class FtEngage {
 
   private async post(path: string, body: unknown) {
     const url = `${this.config.endpoint.replace(/\/+$/, '')}${path}`;
-    const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}` };
+    const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
     if (this.config.appId) headers['x-engage-app'] = this.config.appId;
     return (await this.send(url, { method: 'POST', headers, body: JSON.stringify(body) })).status;
   }
@@ -1032,7 +1038,7 @@ export class FtEngage {
   private async sendIdentify(identify: Record<string, unknown>): Promise<boolean> {
     try {
       const url = `${this.config.endpoint.replace(/\/+$/, '')}/v1/identify`;
-      const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}` };
+      const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
       if (this.config.appId) headers['x-engage-app'] = this.config.appId;
       const res = await this.send(url, { method: 'POST', headers, body: JSON.stringify(identify) });
       if (res.status === 401 && res.text) {
@@ -1097,7 +1103,7 @@ export class FtEngage {
       if (issues.length) input.issues = issues;
       if (batch.length) input.events = { sentAt: this.now().toISOString(), events: batch };
       const url = `${this.config.endpoint.replace(/\/+$/, '')}/v1/graphql`;
-      const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}` };
+      const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
       if (this.config.appId) headers['x-engage-app'] = this.config.appId;
       let outcome: SyncOutcome;
       try {

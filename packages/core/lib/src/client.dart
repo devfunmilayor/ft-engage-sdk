@@ -11,6 +11,7 @@ import 'deep_link.dart';
 import 'clock.dart';
 import 'config.dart';
 import 'consent.dart';
+import 'device_secret.dart';
 import 'revenue.dart';
 import 'engage_action.dart';
 import 'identity.dart';
@@ -120,6 +121,7 @@ class EngageClient {
   final IdGenerator _ids;
   final EventQueue _queue;
   String _installId;
+  String _deviceSecret = '';
   String? _userId;
   ConsentState _consent;
   Map<String, Object?>? _pendingRegister;
@@ -193,7 +195,7 @@ class EngageClient {
           : Map<String, Object?>.from(jsonDecode(rawIdentify) as Map),
       await kv.read(_logoutKey) != null,
       _readIssues(rawIssues),
-    );
+    ).._deviceSecret = await keptDeviceSecret(kv);
     final interval = config.flushInterval;
     if (interval != null) {
       client._timer = Timer.periodic(
@@ -206,6 +208,8 @@ class EngageClient {
   }
 
   String get installId => _installId;
+
+  String get deviceSecret => _deviceSecret;
   String? get userId => _userId;
   ConsentState get consent => _consent;
   int get pendingCount => _queue.length;
@@ -830,9 +834,11 @@ class EngageClient {
   }
 
   /// The public key and install id the live socket needs, for packages such as ft_engage_calls.
-  ({String publicKey, String installId, Uri? live}) get liveIdentity => (
+  ({String publicKey, String installId, String deviceSecret, Uri? live})
+  get liveIdentity => (
     publicKey: config.publicKey,
     installId: _installId,
+    deviceSecret: _deviceSecret,
     live: config.liveEndpoint,
   );
 
@@ -845,6 +851,7 @@ class EngageClient {
       seal: config.seal,
       publicKey: config.publicKey,
       installId: _installId,
+      deviceSecret: _deviceSecret,
     );
   }
 
@@ -1104,6 +1111,8 @@ class EngageClient {
     _consent = ConsentState.unknown;
     _installId = _ids.install();
     await _store.write(_installKey, _installId);
+    await _store.delete(deviceSecretKey);
+    _deviceSecret = await keptDeviceSecret(_store);
   }
 
   void close() => _timer?.cancel();
@@ -1112,6 +1121,7 @@ class EngageClient {
     'content-type': 'application/json',
     'authorization': 'Bearer ${config.publicKey}',
     'x-engage-app': ?config.appId,
+    deviceSecretHeader: _deviceSecret,
   };
 
   Uri _url(String path) => config.endpoint.replace(

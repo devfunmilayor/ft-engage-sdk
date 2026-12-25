@@ -69,13 +69,13 @@ public final class FtEngageChat: ObservableObject {
     }
 
     /// Starts chat with its own key from the console (Support → Settings → Chat). It shows cached history at once.
-    public static func start(chatKey: String, endpoint: URL, liveEndpoint: URL? = nil, storage: EngageStorage = DefaultsStorage(), installId: String? = nil, userId: String? = nil, userHash: String? = nil, userHashExpiresAt: Int? = nil, http: ChatHttp? = nil, seal: SealPolicy = SealPolicy()) async -> FtEngageChat {
+    public static func start(chatKey: String, endpoint: URL, liveEndpoint: URL? = nil, storage: EngageStorage = DefaultsStorage(), installId: String? = nil, userId: String? = nil, userHash: String? = nil, userHashExpiresAt: Int? = nil, http: ChatHttp? = nil, seal: SealPolicy = SealPolicy(), deviceSecret: String? = nil) async -> FtEngageChat {
         var install = installId ?? storage.get("chat.install")
         if install == nil {
             install = "inst_" + newClientId()
             storage.set("chat.install", install)
         }
-        let api = ChatApi(endpoint: endpoint, chatKey: chatKey, installId: install!, user: userId.map { ($0, userHash, userHashExpiresAt) }, http: chatHttp(endpoint, http, seal))
+        let api = ChatApi(endpoint: endpoint, chatKey: chatKey, installId: install!, user: userId.map { ($0, userHash, userHashExpiresAt) }, http: chatHttp(endpoint, http, seal), deviceSecret: deviceSecret ?? (installId == nil ? keptDeviceSecret(storage) : storedDeviceSecret(storage)))
         api.notify = storage.get("chat.notify") != "0"
         let chat = FtEngageChat(api: api, store: storage, liveEndpoint: liveEndpoint, seal: seal)
         chat.snapshot.notify = api.notify

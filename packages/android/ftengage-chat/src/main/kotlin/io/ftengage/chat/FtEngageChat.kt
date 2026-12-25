@@ -75,10 +75,11 @@ class FtEngageChat internal constructor(
             http: ChatHttp? = null,
             scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
             seal: io.ftengage.SealPolicy = io.ftengage.SealPolicy(),
+            deviceSecret: String? = null,
         ): FtEngageChat {
             require(http == null || !seal.required) { "A custom ChatHttp cannot be sealed: leave http out when sealing is required." }
             val install = installId ?: storage.get("chat.install") ?: "inst_${newClientId()}".also { storage.set("chat.install", it) }
-            val api = ChatApi(endpoint, chatKey, install, userId?.let { Triple(it, userHash, userHashExpiresAt) }, http ?: SealedChatHttp(OkHttpChatHttp(), endpoint, seal))
+            val api = ChatApi(endpoint, chatKey, install, userId?.let { Triple(it, userHash, userHashExpiresAt) }, http ?: SealedChatHttp(OkHttpChatHttp(), endpoint, seal), deviceSecret = deviceSecret ?: if (installId == null) io.ftengage.keptDeviceSecret(storage) else io.ftengage.storedDeviceSecret(storage))
             api.notify = storage.get("chat.notify") != "0"
             return FtEngageChat(api, storage, liveEndpoint, scope, seal).apply {
                 state.value = state.value.copy(notify = api.notify)

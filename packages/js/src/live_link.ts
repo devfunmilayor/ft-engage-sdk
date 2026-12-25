@@ -16,18 +16,20 @@ export class LiveLink {
   private url: string;
   private publicKey: string;
   private installId: string;
+  private deviceSecret: string | undefined;
   private open: (url: string) => Socket;
 
-  constructor(url: string, publicKey: string, installId: string, open?: (url: string) => Socket, policy: SealPolicy = {}) {
+  constructor(url: string, publicKey: string, installId: string, open?: (url: string) => Socket, policy: SealPolicy = {}, deviceSecret?: string) {
     this.url = url;
     this.publicKey = publicKey;
     this.installId = installId;
+    this.deviceSecret = deviceSecret;
     this.open = open ?? ((u) => sealedSocket(new (globalThis as unknown as { WebSocket: new (u: string, p: string) => Socket }).WebSocket(u, 'graphql-transport-ws'), () => liveKey(u, undefined, policy), undefined, sealRequired(policy)));
   }
 
   /** What the socket signs in with; chat sessions send their own token instead of the public key. */
   protected initPayload(): Record<string, unknown> {
-    return { authorization: `Bearer ${this.publicKey}`, installId: this.installId };
+    return { authorization: `Bearer ${this.publicKey}`, installId: this.installId, ...(this.deviceSecret ? { deviceSecret: this.deviceSecret } : {}) };
   }
 
   private connect(): Promise<void> {

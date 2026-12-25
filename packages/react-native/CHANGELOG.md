@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Chat, calls and inbox are tied to this device: the SDK makes a secret, keeps it with the install id and sends it with its requests, so a key and an install id are no longer enough to read them. Comes with `@ft-engage/sdk`; nothing to change in your app.
+
 ## 0.36.1
 
 - `trackPush` reads permission and token again when the app returns to the front and after an in-app permission prompt, so a permission granted later no longer waits for a restart.

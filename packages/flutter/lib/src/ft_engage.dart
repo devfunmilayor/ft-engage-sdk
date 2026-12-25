@@ -419,6 +419,7 @@ class FtEngage with WidgetsBindingObserver {
     liveEndpoint: client.config.liveEndpoint,
     store: _store,
     installId: client.installId,
+    deviceSecret: client.deviceSecret,
     userId: userId,
     userHash: userHash,
     userHashExpiresAt: userHashExpiresAt,

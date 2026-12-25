@@ -141,3 +141,7 @@ engage.registerScreens(listOf(EngageScreen("/cards", "Cards"), EngageScreen("/tr
 ```
 
 From 0.27 every session also reports `app.opened`, so messages that start on "App opened" show on Android.
+
+## Device secret
+
+The SDK makes a secret, keeps it with the install id and sends it with its requests, so a key and an install id are not enough to read this device's chat or inbox. `FtEngageChat.start` finds it in the same storage as the SDK. If you pass `installId` with a different storage, pass `deviceSecret` from `FtEngage` as well.

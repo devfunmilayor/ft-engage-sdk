@@ -156,6 +156,7 @@ Stream<SupportChat?> liveSupportChat({
   required Uri url,
   required String publicKey,
   required String installId,
+  String? deviceSecret,
   WebSocketChannel Function(Uri url)? connect,
   Duration retryBase = const Duration(seconds: 1),
   SealPolicy seal = const SealPolicy(),
@@ -218,6 +219,7 @@ Stream<SupportChat?> liveSupportChat({
           'payload': {
             'authorization': 'Bearer $publicKey',
             'installId': installId,
+            'deviceSecret': ?deviceSecret,
           },
         }),
       );

@@ -12,6 +12,7 @@ class LiveLink {
     this.url,
     this.publicKey,
     this.installId, {
+    this.deviceSecret,
     WebSocketChannel Function(Uri url)? connect,
     SealPolicy seal = const SealPolicy(),
   }) : _connect =
@@ -25,6 +26,7 @@ class LiveLink {
   final Uri url;
   final String publicKey;
   final String installId;
+  final String? deviceSecret;
   final WebSocketChannel Function(Uri url) _connect;
   WebSocketChannel? _channel;
   Completer<void>? _ready;
@@ -83,6 +85,7 @@ class LiveLink {
         'payload': {
           'authorization': 'Bearer $publicKey',
           'installId': installId,
+          'deviceSecret': ?deviceSecret,
         },
       }),
     );

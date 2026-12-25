@@ -62,6 +62,7 @@ final class ChatApi {
     private let base: String
     private let chatKey: String
     private let installId: String
+    private let deviceSecret: String?
     private let user: (id: String, hash: String?, expiresAt: Int?)?
     private let http: ChatHttp
     private var session: ChatSession?
@@ -69,17 +70,24 @@ final class ChatApi {
     /// The customer's chat notification switch, sent with each session.
     var notify = true
 
-    init(endpoint: URL, chatKey: String, installId: String, user: (id: String, hash: String?, expiresAt: Int?)?, http: ChatHttp) {
+    init(endpoint: URL, chatKey: String, installId: String, user: (id: String, hash: String?, expiresAt: Int?)?, http: ChatHttp, deviceSecret: String? = nil) {
         var b = endpoint.absoluteString
         while b.hasSuffix("/") { b.removeLast() }
         base = b
         self.chatKey = chatKey
         self.installId = installId
+        self.deviceSecret = deviceSecret
         self.user = user
         self.http = http
     }
 
     var token: String { session?.token ?? "" }
+
+    private var sessionHeaders: [String: String] {
+        var headers = ["authorization": "Bearer \(chatKey)", "content-type": "application/json"]
+        headers[deviceSecretHeader] = deviceSecret
+        return headers
+    }
 
     private static func error(_ data: Data) -> [String: Any] {
         (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
@@ -95,7 +103,7 @@ final class ChatApi {
                 if let h = u.hash { body["userHash"] = h }
                 if let e = u.expiresAt { body["userHashExpiresAt"] = e }
             }
-            let (status, data) = try await http.send("POST", URL(string: base + "/v1/chat/session")!, headers: ["authorization": "Bearer \(chatKey)", "content-type": "application/json"], body: try JSONSerialization.data(withJSONObject: body))
+            let (status, data) = try await http.send("POST", URL(string: base + "/v1/chat/session")!, headers: sessionHeaders, body: try JSONSerialization.data(withJSONObject: body))
             let err = Self.error(data)
             if status == 402 { throw ChatError.paused(err["state"] as? String ?? "paused") }
             if status == 403, err["error"] as? String == "chat_not_enabled" { throw ChatError.paused("off") }

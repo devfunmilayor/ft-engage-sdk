@@ -1,3 +1,4 @@
+import { DEVICE_SECRET_HEADER } from '../device_secret.ts';
 import type { ChatConduct, ChatConversation, ChatMessage, ChatTheme, ChatUser, Fetch } from './types.ts';
 
 export class ChatPaused extends Error {
@@ -32,6 +33,7 @@ export class ChatApi {
   private readonly base: string;
   private readonly chatKey: string;
   private readonly installId: string;
+  deviceSecret: string | undefined;
   private readonly user: ChatUser | undefined;
   private readonly doFetch: Fetch;
   private readonly now: () => number;
@@ -68,7 +70,7 @@ export class ChatApi {
       try {
         const res = await this.doFetch(`${this.base}/v1/chat/session`, {
           method: 'POST',
-          headers: { authorization: `Bearer ${this.chatKey}`, 'content-type': 'application/json' },
+          headers: { authorization: `Bearer ${this.chatKey}`, 'content-type': 'application/json', ...(this.deviceSecret ? { [DEVICE_SECRET_HEADER]: this.deviceSecret } : {}) },
           body: JSON.stringify({ installId: this.installId, notify: this.notify, ...(this.user ? { userId: this.user.id, userHash: this.user.hash, userHashExpiresAt: this.user.expiresAt } : {}) }),
         });
         const body = await this.json(res);

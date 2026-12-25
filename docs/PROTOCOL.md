@@ -18,6 +18,17 @@ Every FT.Engage SDK (Flutter, JavaScript for web and React Native, Swift for iOS
 - `POST /v1/identify` with `{ installId, userId, email?, phone? (E.164), traits?, consent?, userHash?, userHashExpiresAt? }` when the app signs a person in.
 - `POST /v1/logout` with `{ installId }` when they sign out.
 
+## Device secret
+
+The public or chat key and the install id can both be read by someone else, so the SDK also keeps a device secret: 32 random bytes, made on first use, stored with the install id and replaced whenever the install id is.
+
+- Send it as the `x-engage-device-secret` header on every call made with the public key, and on `POST /v1/chat/session`.
+- Send it as `deviceSecret` in `connection_init` when the live socket signs in with the public key. A chat token socket does not need it.
+- Never log it, and never send it to any other host.
+- A chat client given an install id by the app sends the secret already in its storage and does not make one. An app that passes its own install id and uses a different storage must pass the secret too.
+
+The server keeps the first secret each install presents. After that the install's chat, calls and inbox answer `403 device_proof_required` to a request without it, and a project can ask for it from every install.
+
 ## Events
 
 `POST /v1/events` with `{ sentAt, events: [...] }`, at most 50 events per request. Each event:

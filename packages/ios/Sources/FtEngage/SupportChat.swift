@@ -66,7 +66,7 @@ extension FtEngage {
     }
 
     private var supportHeaders: [String: String] {
-        var h = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)"]
+        var h = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret]
         h["x-engage-app"] = config.appId
         return h
     }
@@ -142,7 +142,7 @@ extension FtEngage {
     /// The chat, pushed live while iterated (open it while the chat screen shows). Ends at once without liveEndpoint.
     public func watchSupportChat() -> AsyncStream<SupportChat?> {
         guard let live = config.liveEndpoint else { return AsyncStream { $0.finish() } }
-        return LiveChatSocket.stream(url: live, publicKey: config.publicKey, installId: installId, seal: config.seal)
+        return LiveChatSocket.stream(url: live, publicKey: config.publicKey, installId: installId, seal: config.seal, deviceSecret: deviceSecret)
     }
 }
 
@@ -151,7 +151,7 @@ extension FtEngage {
 enum LiveChatSocket {
     static let query = "subscription { myChat { id status messages { id author body at } call { id status startedBy } } }"
 
-    static func stream(url: URL, publicKey: String, installId: String, seal: SealPolicy = SealPolicy()) -> AsyncStream<SupportChat?> {
+    static func stream(url: URL, publicKey: String, installId: String, seal: SealPolicy = SealPolicy(), deviceSecret: String? = nil) -> AsyncStream<SupportChat?> {
         AsyncStream { continuation in
             let state = LiveState()
             func open() {
@@ -195,7 +195,9 @@ enum LiveChatSocket {
                     }
                 }
                 task.resume()
-                send(["type": "connection_init", "payload": ["authorization": "Bearer \(publicKey)", "installId": installId]])
+                var signIn: [String: Any] = ["authorization": "Bearer \(publicKey)", "installId": installId]
+                signIn["deviceSecret"] = deviceSecret
+                send(["type": "connection_init", "payload": signIn])
                 receive()
             }
             open()
