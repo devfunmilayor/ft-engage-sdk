@@ -10,11 +10,11 @@ Every SDK speaks one [protocol](docs/PROTOCOL.md), checked against the same [JSO
 
 | Platform | Package | Install | Guide |
 |---|---|---|---|
-| Flutter | `ft_engage_flutter` 0.38.0 | `flutter pub add ft_engage_flutter` | [Flutter](#flutter) |
-| Web and React | `@ft-engage/sdk` 0.36.1 | `npm install @ft-engage/sdk` | [packages/js](packages/js/README.md) |
-| React Native | `@ft-engage/react-native` 0.36.1 | `npm install @ft-engage/react-native @react-native-async-storage/async-storage` | [packages/react-native](packages/react-native/README.md) |
-| iOS (Swift) | `FtEngage` | Swift Package Manager, this repository, from 0.38.1 | [packages/ios](packages/ios/README.md) |
-| Android (Kotlin) | `ft-engage-sdk` | JitPack, `com.github.devfunmilayor:ft-engage-sdk:v0.38.1` | [packages/android](packages/android/README.md) |
+| Flutter | `ft_engage_flutter` 0.39.0 | `flutter pub add ft_engage_flutter` | [Flutter](#flutter) |
+| Web and React | `@ft-engage/sdk` 0.37.0 | `npm install @ft-engage/sdk` | [packages/js](packages/js/README.md) |
+| React Native | `@ft-engage/react-native` 0.37.0 | `npm install @ft-engage/react-native @react-native-async-storage/async-storage` | [packages/react-native](packages/react-native/README.md) |
+| iOS (Swift) | `FtEngage` | Swift Package Manager, this repository, from 0.39.0 | [packages/ios](packages/ios/README.md) |
+| Android (Kotlin) | `ft-engage-sdk` | JitPack, `com.github.devfunmilayor:ft-engage-sdk:v0.39.0` | [packages/android](packages/android/README.md) |
 | Unity (C#), not yet run in the Unity editor or on a device | `io.ftengage.sdk` | Unity Package Manager, this repository, `?path=packages/unity` | [packages/unity](packages/unity/README.md) |
 
 Apps use a **public key** (`pk_test_...` in sandbox, `pk_live_...` in production). Every app SDK refuses to start with a secret key.
@@ -139,7 +139,7 @@ const { engage } = await initEngage({ publicKey: 'pk_test_...', endpoint: 'https
 
 ### iOS
 
-Add `https://github.com/devfunmilayor/ft-engage-sdk.git` in Xcode (File, Add Package Dependencies), from version 0.38.1.
+Add `https://github.com/devfunmilayor/ft-engage-sdk.git` in Xcode (File, Add Package Dependencies), from version 0.39.0.
 
 ```swift
 import FtEngage
@@ -160,7 +160,7 @@ engage.track("signup.completed", ["plan": "free"])
 Add `maven("https://jitpack.io")` to your repositories in `settings.gradle.kts`, then the dependency:
 
 ```kotlin
-implementation("com.github.devfunmilayor:ft-engage-sdk:v0.38.1")
+implementation("com.github.devfunmilayor:ft-engage-sdk:v0.39.0")
 ```
 
 ```kotlin
