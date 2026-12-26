@@ -86,7 +86,8 @@ class FormWatcher {
         props: {
           'field': FieldPolicy.slug(label),
           'state': length == 0 ? 'empty' : 'filled',
-          'chars': FieldPolicy.lengthBucket(length),
+          if (!FieldPolicy.sensitive(facts))
+            'chars': FieldPolicy.lengthBucket(length),
           'ms': DateTime.now()
               .difference(since)
               .inMilliseconds

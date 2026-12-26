@@ -17,7 +17,11 @@ export 'src/in_app/in_app_card.dart' show InAppStyle;
 export 'src/in_app/engage_design.dart';
 export 'src/insights/engage_insights.dart' show EngageInsights;
 export 'src/insights/engage_marker.dart'
-    show EngageSensitive, EngageTarget, EngageVisible;
+    show
+        EngageSecureEntry,
+        EngageSensitive,
+        EngageTarget,
+        EngageVisible;
 export 'src/insights/engage_navigator_observer.dart';
 export 'src/insights/layout_snapshot.dart' show LayoutSnapshot, captureLayout;
 export 'src/push_source.dart';

@@ -451,6 +451,7 @@ class FtEngage with WidgetsBindingObserver {
     _observing = false;
     unawaited(_pushChanges?.cancel());
     _pushChanges = null;
+    insights?.dropZone();
     replay?.dispose();
     unawaited(inApp?.dispose() ?? Future<void>.value());
     client.close();

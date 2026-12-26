@@ -83,7 +83,12 @@ class _EngageScreenShareState extends State<EngageScreenShare> {
     if (_busy || chat == null || box is! RenderRepaintBoundary) return;
     _busy = true;
     try {
-      final frame = await captureFrame(box, widget.frames);
+      final context = _boundary.currentContext;
+      final frame = await captureFrame(
+        box,
+        widget.frames,
+        elements: context is Element ? context : null,
+      );
       if (frame == null) return;
       final stale =
           DateTime.now().difference(_lastSent) > const Duration(seconds: 20);

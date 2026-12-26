@@ -62,6 +62,16 @@ bool sensitiveLabel(String label) => _label.hasMatch(label);
 /// PIN boxes, and tap positions are not recorded, so a keypad gives nothing away.
 bool secretText(String text) => _secretScreen.hasMatch(text);
 
+final _secretEntry = RegExp(
+  r'pass\s?(?:word|code|phrase)|\bpin\b|\botp\b|one.?time|'
+  r'(?:verification|security|auth\w*|sms|reset|confirm\w*)\s?code|\bcvv\b|\bcvc\b',
+  caseSensitive: false,
+);
+
+/// Whether a field with these words takes a secret that is typed: a password,
+/// PIN or one-time code. Touches on it are kept as the whole field only.
+bool secretEntry(String label) => _secretEntry.hasMatch(label);
+
 /// Whether a text field's value must be covered. A field with no label that
 /// holds only digits is covered, because it cannot be told apart from a code.
 bool hideField({

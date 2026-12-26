@@ -1,7 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-enum MarkerKind { target, sensitive, visible }
+enum MarkerKind { target, sensitive, visible, secure }
 
 class EngageTarget extends SingleChildRenderObjectWidget {
   const EngageTarget({
@@ -35,6 +35,16 @@ class EngageSensitive extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) =>
       RenderEngageMarker(MarkerKind.sensitive, null, false);
+}
+
+/// Marks a custom PIN pad or other secret keyboard. Recordings cover it as a
+/// whole and keep touches on it as the area only, never a key or a position.
+class EngageSecureEntry extends SingleChildRenderObjectWidget {
+  const EngageSecureEntry({super.key, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      RenderEngageMarker(MarkerKind.secure, null, false);
 }
 
 /// Shows what is inside in recordings and screen pictures, for fields that

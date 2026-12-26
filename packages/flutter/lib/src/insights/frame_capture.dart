@@ -74,7 +74,6 @@ Future<CapturedFrame?> captureFrame(
   RenderRepaintBoundary boundary,
   FrameConfig config, {
   Element? elements,
-  void Function(bool secret)? onSecret,
 }) async {
   if (!boundary.attached || !boundary.hasSize || boundary.size.isEmpty) {
     return null;
@@ -87,7 +86,6 @@ Future<CapturedFrame?> captureFrame(
         boundary,
         hints: elements == null ? const {} : fieldHints(elements),
       );
-      onSecret?.call(found.secret);
       masks = found.rects;
     } else {
       masks = maskRects(boundary, config.level);
