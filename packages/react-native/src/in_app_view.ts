@@ -9,6 +9,7 @@ import type { EngageNavigationTheme, LookSources } from './in_app_theme.ts';
 import { Block } from './in_app_blocks.ts';
 import type { BlockContext, Look } from './in_app_blocks.ts';
 import { inAppController } from './in_app_controller.ts';
+import type { EngageFonts } from './in_app_font.ts';
 import type { CustomInApp, InAppControllerOptions } from './in_app_controller.ts';
 
 export interface InAppStyle {
@@ -25,6 +26,8 @@ export interface EngageInAppProps {
   theme?: EngageNavigationTheme;
   /** What those designs should use where `theme` does not say: colours, radius, fonts. */
   design?: EngageDesign;
+  /** Fonts your app ships that a message may name, mapped to the family React Native knows them by. */
+  fonts?: EngageFonts;
   /** The screen's safe areas, for example `useSafeAreaInsets()`. */
   insets?: EngageInsets;
   /** Opens links your app does not handle in `onAction`. Defaults to `Linking.openURL`. */
@@ -94,13 +97,13 @@ const Frame = (p: { banner: boolean; position: 'top' | 'center' | 'bottom'; over
   );
 };
 
-const DesignCard = ({ message, design, look, controller, inline }: { message: InAppMessage; design: InAppDesign; look: Look; controller: ReturnType<typeof inAppController>; inline?: boolean }) => {
+const DesignCard = ({ message, design, look, controller, inline, fonts }: { message: InAppMessage; design: InAppDesign; look: Look; controller: ReturnType<typeof inAppController>; inline?: boolean; fonts?: EngageFonts | undefined }) => {
   const [page, setPage] = useState(0);
   const last = design.pages.length - 1;
   const ui = useMemo(() => ({ page: (n: number) => setPage(Math.max(0, Math.min(last, n))) }), [last]);
   const swipe = useMemo(() => ({ x: 0 }), []);
   const ctx: BlockContext = {
-    look,
+    look: { ...look, fonts },
     press: (actions, label) => void (inline ? controller.pressInSlot(message, actions, label, ui) : controller.press(message, actions, label, ui)),
     rate: (event, value) => controller.rate(message, event, value),
     copy: (text) => controller.copy(message, text, ui),
@@ -249,17 +252,17 @@ export const useAnnounce = (engage: FtEngage, sources: LookSources) => {
 };
 
 /** A design in a slot: the same drawing as over the app, placed in your own layout. */
-export const SlotCard = ({ message, design, controller, style, sources }: { message: InAppMessage; design: InAppDesign; controller: ReturnType<typeof inAppController>; style: InAppStyle; sources: LookSources }) => {
+export const SlotCard = ({ message, design, controller, style, sources, fonts }: { message: InAppMessage; design: InAppDesign; controller: ReturnType<typeof inAppController>; style: InAppStyle; sources: LookSources; fonts?: EngageFonts | undefined }) => {
   const dark = useColorScheme() === 'dark';
   const adaptive = useAdaptiveLook(design, sources);
-  if (!adaptive) return h(DesignCard, { key: message.id, message, design, look: looks(dark, style, design), controller, inline: true });
+  if (!adaptive) return h(DesignCard, { key: message.id, message, design, look: looks(dark, style, design), controller, inline: true, fonts });
   const actions: CardActions = {
     press: (a, label, page) => void controller.pressInSlot(message, a, label, { page }),
     copy: (text, page) => controller.copy(message, text, { page }),
     rate: (event, value) => controller.rate(message, event, value),
     dismiss: () => controller.closeSlot(message),
   };
-  return h(AdaptiveCard, { key: message.id, message, design, look: adaptive, actions, inline: true });
+  return h(AdaptiveCard, { key: message.id, message, design, look: adaptive, actions, inline: true, fonts });
 };
 
 /**
@@ -267,7 +270,7 @@ export const SlotCard = ({ message, design, controller, style, sources }: { mess
  * buttons that open your screens. Put it once near the root of your app. A banner floats over your app without
  * blocking touches around it.
  */
-export const EngageInApp = ({ engage, style = {}, theme, design, insets, onOpenUrl, onAction, onCustom, onCopy, onRequestPush }: EngageInAppProps) => {
+export const EngageInApp = ({ engage, style = {}, theme, design, insets, onOpenUrl, onAction, onCustom, onCopy, onRequestPush, fonts }: EngageInAppProps) => {
   const [message, setMessage] = useState<InAppMessage | null>(null);
   const dark = useColorScheme() === 'dark';
   const options: InAppControllerOptions = useMemo(
@@ -301,10 +304,10 @@ export const EngageInApp = ({ engage, style = {}, theme, design, insets, onOpenU
       rate: (event, value) => controller.rate(shown, event, value),
       dismiss: () => controller.dismiss(shown),
     };
-    return h(AdaptiveCard, { key: message.id, message, design: message.design, look: adaptive, actions, insets });
+    return h(AdaptiveCard, { key: message.id, message, design: message.design, look: adaptive, actions, insets, fonts });
   }
   if (message.design && message.design.pages.length > 0) {
-    return h(DesignCard, { key: message.id, message, design: message.design, look, controller });
+    return h(DesignCard, { key: message.id, message, design: message.design, look, controller, fonts });
   }
   return h(PlainCard, { key: message.id, message, look, controller });
 };

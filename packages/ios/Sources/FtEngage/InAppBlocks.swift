@@ -63,12 +63,21 @@ extension UIColor {
 
 /// Builds the view for each kind of block.
 @MainActor enum InAppBlocks {
-    static func view(_ block: InAppBlock, _ look: InAppLook, _ runner: InAppRunner) -> UIView {
+    static func view(_ block: InAppBlock, _ look: InAppLook, _ runner: InAppRunner, font: InAppFont? = nil) -> UIView {
         switch block {
-        case .heading(let text): return label(text, .title3, look.text, bold: true, header: true)
-        case .text(let text): return label(text, .body, look.text.withAlphaComponent(0.85))
+        case .heading(let text):
+            let view = label(text, .title3, look.text, bold: true, header: true)
+            font?.apply(to: view)
+            return view
+        case .text(let text):
+            let view = label(text, .body, look.text.withAlphaComponent(0.85))
+            font?.apply(to: view)
+            return view
         case .image(let url, let alt, let aspect, let spots): return InAppImageBlock(url: url, alt: alt, aspect: aspect, spots: spots, look: look, runner: runner)
-        case .button(let title, let style, let actions): return button(title, style, look, runner) { runner.run(actions) }
+        case .button(let title, let style, let actions):
+            let view = button(title, style, look, runner) { runner.run(actions) }
+            font?.apply(to: view)
+            return view
         case .divider:
             let line = UIView()
             line.backgroundColor = look.text.withAlphaComponent(0.15)
@@ -80,9 +89,9 @@ extension UIColor {
             space.heightAnchor.constraint(equalToConstant: CGFloat(size)).isActive = true
             space.isAccessibilityElement = false
             return space
-        case .rating(let emoji, let event, let title): return InAppRatingBlock(emoji: emoji, event: event, title: title, look: look, runner: runner)
-        case .countdown(let until, let title): return InAppCountdownBlock(until: until, title: title, look: look)
-        case .code(let code, let title): return codeBlock(code, title, look, runner)
+        case .rating(let emoji, let event, let title): return InAppRatingBlock(emoji: emoji, event: event, title: title, look: look, runner: runner, font: font)
+        case .countdown(let until, let title): return InAppCountdownBlock(until: until, title: title, look: look, font: font)
+        case .code(let code, let title): return codeBlock(code, title, look, runner, font)
         }
     }
 
@@ -123,7 +132,7 @@ extension UIColor {
         return b
     }
 
-    private static func codeBlock(_ code: String, _ title: String?, _ look: InAppLook, _ runner: InAppRunner) -> UIView {
+    private static func codeBlock(_ code: String, _ title: String?, _ look: InAppLook, _ runner: InAppRunner, _ font: InAppFont?) -> UIView {
         let box = UIStackView()
         box.axis = .vertical
         box.spacing = 4
@@ -131,6 +140,7 @@ extension UIColor {
         let pill = UIButton(type: .system)
         pill.setTitle(code, for: .normal)
         pill.titleLabel?.font = UIFontMetrics(forTextStyle: .title3).scaledFont(for: .monospacedSystemFont(ofSize: 20, weight: .semibold))
+        if let font, let old = pill.titleLabel?.font { pill.titleLabel?.font = font.resolve(over: old) }
         pill.titleLabel?.adjustsFontForContentSizeCategory = true
         pill.setTitleColor(look.text, for: .normal)
         pill.backgroundColor = look.text.withAlphaComponent(0.08)
@@ -213,7 +223,7 @@ final class InAppRatingBlock: UIStackView {
     private let buttons: [UIButton]
     private let emoji: Bool
 
-    @MainActor init(emoji: Bool, event: String?, title: String?, look: InAppLook, runner: InAppRunner) {
+    @MainActor init(emoji: Bool, event: String?, title: String?, look: InAppLook, runner: InAppRunner, font: InAppFont? = nil) {
         self.emoji = emoji
         let faces = ["😠", "😕", "😐", "🙂", "😍"]
         buttons = (1...5).map { n in
@@ -229,7 +239,11 @@ final class InAppRatingBlock: UIStackView {
         super.init(frame: .zero)
         axis = .vertical
         spacing = 6
-        if let title { addArrangedSubview(InAppBlocks.label(title, .subheadline, look.text.withAlphaComponent(0.85))) }
+        if let title {
+            let label = InAppBlocks.label(title, .subheadline, look.text.withAlphaComponent(0.85))
+            font?.apply(to: label)
+            addArrangedSubview(label)
+        }
         let row = UIStackView(arrangedSubviews: buttons)
         row.distribution = .fillEqually
         addArrangedSubview(row)
@@ -262,13 +276,14 @@ final class InAppCountdownBlock: UIStackView {
     private let time = UILabel()
     private var timer: Timer?
 
-    @MainActor init(until: Date, title: String?, look: InAppLook) {
+    @MainActor init(until: Date, title: String?, look: InAppLook, font: InAppFont? = nil) {
         self.until = until
         super.init(frame: .zero)
         axis = .vertical
         spacing = 2
         if let title { addArrangedSubview(InAppBlocks.label(title, .footnote, look.text.withAlphaComponent(0.7))) }
         time.font = UIFontMetrics(forTextStyle: .title2).scaledFont(for: .monospacedDigitSystemFont(ofSize: 24, weight: .bold))
+        if let font { time.font = font.resolve(over: time.font) }
         time.adjustsFontForContentSizeCategory = true
         time.textColor = look.accent
         time.accessibilityTraits = .updatesFrequently

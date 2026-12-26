@@ -75,6 +75,9 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 12
+                    },
+                    "font": {
+                      "$ref": "#/$defs/font"
                     }
                   }
                 },
@@ -106,6 +109,9 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 12
+                    },
+                    "font": {
+                      "$ref": "#/$defs/font"
                     }
                   }
                 },
@@ -243,6 +249,9 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 12
+                    },
+                    "font": {
+                      "$ref": "#/$defs/font"
                     }
                   }
                 },
@@ -336,6 +345,9 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 12
+                    },
+                    "font": {
+                      "$ref": "#/$defs/font"
                     }
                   }
                 },
@@ -369,6 +381,9 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 12
+                    },
+                    "font": {
+                      "$ref": "#/$defs/font"
                     }
                   }
                 },
@@ -403,6 +418,9 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 12
+                    },
+                    "font": {
+                      "$ref": "#/$defs/font"
                     }
                   }
                 }
@@ -553,6 +571,51 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 4
+        }
+      }
+    },
+    "font": {
+      "description": "How one block of words is set. Anything left out keeps the app's own look. SDKs released before this draw without it.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "family": {
+          "description": "system, serif, mono, or the name of a font the app already ships. An unknown name draws in the app's font.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9 _-]{1,48}$"
+        },
+        "weight": {
+          "enum": [
+            100,
+            200,
+            300,
+            400,
+            500,
+            600,
+            700,
+            800,
+            900
+          ]
+        },
+        "size": {
+          "description": "Logical points at the normal text size; the device's text size setting still applies.",
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 48
+        },
+        "lineHeight": {
+          "type": "number",
+          "minimum": 0.9,
+          "maximum": 2.2
+        },
+        "letterSpacing": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 6
+        },
+        "italic": {
+          "type": "boolean"
         }
       }
     }

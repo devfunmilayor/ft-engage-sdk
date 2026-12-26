@@ -1,5 +1,9 @@
 import { parseAction } from './in_app_actions.ts';
 import type { EngageAction } from './in_app_actions.ts';
+import { parseFont } from './in_app_font.ts';
+import type { DesignFont } from './in_app_font.ts';
+
+export type { DesignFont } from './in_app_font.ts';
 
 export type DesignLayout = 'modal' | 'banner' | 'sheet' | 'fullscreen' | 'carousel' | 'image' | 'custom';
 export type DesignAnimation = 'fade' | 'slide' | 'pop' | 'none';
@@ -15,7 +19,7 @@ export interface Hotspot {
 
 export type DesignAlign = 'start' | 'center' | 'end' | 'justify';
 
-export type DesignBlock = { align?: DesignAlign; row?: number } & (
+export type DesignBlock = { align?: DesignAlign; row?: number; font?: DesignFont } & (
   | { type: 'heading'; text: string }
   | { type: 'text'; text: string }
   | { type: 'image'; url: string; alt: string; aspect: 'wide' | 'square' | 'tall' | 'fit'; hotspots: Hotspot[] }
@@ -78,10 +82,11 @@ const actions = (raw: unknown): EngageAction[] => (Array.isArray(raw) ? raw.slic
 const parseBlock = (raw: unknown): DesignBlock | null => {
   const block = parseContent(raw);
   if (!block) return null;
-  const { align, row } = raw as Record<string, unknown>;
+  const { align, row, font } = raw as Record<string, unknown>;
+  const set = ['image', 'divider', 'spacer'].includes(block.type) ? null : parseFont(font);
   const aligned = ALIGNS.includes(align as DesignAlign) && (align !== 'justify' || block.type === 'text') ? (align as DesignAlign) : null;
   const grouped = Number.isInteger(row) && (row as number) >= 1 && (row as number) <= 12 ? (row as number) : null;
-  return { ...block, ...(aligned ? { align: aligned } : {}), ...(grouped ? { row: grouped } : {}) };
+  return { ...block, ...(aligned ? { align: aligned } : {}), ...(grouped ? { row: grouped } : {}), ...(set ? { font: set } : {}) };
 };
 
 const parseContent = (raw: unknown): DesignBlock | null => {

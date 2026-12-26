@@ -9,6 +9,9 @@ public struct InboxMessage: Sendable, Equatable, Identifiable {
     public let deepLink: String?
     public let createdAt: Date?
     public var read: Bool
+    /// How the campaign asked for the title and text to be set, when it did. Use them in your inbox screen.
+    public var titleFont: InAppFont? = nil
+    public var bodyFont: InAppFont? = nil
 }
 
 /// The App Inbox: messages from inbox campaigns, newest first.
@@ -23,6 +26,7 @@ public struct Inbox: Sendable, Equatable {
         func text(_ v: Any?) -> String? { (v as? String).flatMap { $0.isEmpty ? nil : $0 } }
         return Inbox(messages: rows.compactMap { r in
             guard let id = text(r["id"]), let title = text(r["title"]) else { return nil }
+            let style = r["style"] as? [String: Any]
             return InboxMessage(
                 id: id,
                 title: title,
@@ -30,7 +34,9 @@ public struct Inbox: Sendable, Equatable {
                 imageUrl: text(r["imageUrl"]).flatMap(URL.init(string:)),
                 deepLink: text(r["deepLink"]),
                 createdAt: text(r["createdAt"]).flatMap { ISO8601DateFormatter.engage.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) },
-                read: r["read"] as? Bool ?? false
+                read: r["read"] as? Bool ?? false,
+                titleFont: InAppFont.parse(style?["title"]),
+                bodyFont: InAppFont.parse(style?["body"])
             )
         })
     }

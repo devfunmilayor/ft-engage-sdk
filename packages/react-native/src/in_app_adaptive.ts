@@ -5,6 +5,7 @@ import type { DesignBlock, EngageLook, InAppDesign, InAppMessage } from '@ft-eng
 import { Block } from './in_app_blocks.ts';
 import type { AdaptiveStyle, BlockContext, Look } from './in_app_blocks.ts';
 import type { inAppController } from './in_app_controller.ts';
+import type { EngageFonts } from './in_app_font.ts';
 
 /** The safe areas of the screen, for example from `useSafeAreaInsets()` of `react-native-safe-area-context`. */
 export interface EngageInsets {
@@ -63,6 +64,7 @@ export const AdaptiveCard = ({
   actions,
   insets,
   inline,
+  fonts,
 }: {
   message: InAppMessage;
   design: InAppDesign;
@@ -70,6 +72,7 @@ export const AdaptiveCard = ({
   actions: CardActions;
   insets?: EngageInsets | undefined;
   inline?: boolean | undefined;
+  fonts?: EngageFonts | undefined;
 }) => {
   const [page, setPage] = useState(0);
   const [touch] = useState(() => ({ x: 0 }));
@@ -86,7 +89,7 @@ export const AdaptiveCard = ({
   const blocks = design.pages[page]?.blocks ?? [];
 
   const context = (b: DesignBlock): BlockContext => ({
-    look: blockLook(design, look, b),
+    look: { ...blockLook(design, look, b), fonts },
     press: (a, label) => actions.press(a, label, goto),
     rate: (event, value) => actions.rate(event, value),
     copy: (text) => actions.copy(text, goto),

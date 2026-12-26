@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
+import 'font_style.dart';
+
 /// Colours and sizes every block draws with, from the message's design,
 /// falling back to your [InAppStyle] and the app's theme.
 class DesignTheme {
@@ -65,14 +67,20 @@ class DesignBlocks extends StatelessWidget {
         b.text,
         key: const Key('ft-in-app-heading'),
         textAlign: TextAlign.center,
-        style: theme.textTheme.titleLarge?.copyWith(color: theme.text),
+        style: withBlockFont(
+          theme.textTheme.titleLarge?.copyWith(color: theme.text),
+          b.font,
+        ),
       ),
     ),
     TextBlock() => Text(
       b.text,
       key: const Key('ft-in-app-text'),
       textAlign: TextAlign.center,
-      style: theme.textTheme.bodyMedium?.copyWith(color: theme.muted),
+      style: withBlockFont(
+        theme.textTheme.bodyMedium?.copyWith(color: theme.muted),
+        b.font,
+      ),
     ),
     ImageBlock() => DesignImage(block: b, run: run, radius: theme.radius),
     ButtonBlock() => _button(b, i),
@@ -98,7 +106,7 @@ class DesignBlocks extends StatelessWidget {
           shape: shape,
         ),
         onPressed: tap,
-        child: Text(b.label),
+        child: Text(b.label, style: withBlockFont(null, b.font)),
       ),
       InAppButtonStyle.secondary => OutlinedButton(
         key: key,
@@ -108,13 +116,13 @@ class DesignBlocks extends StatelessWidget {
           shape: shape,
         ),
         onPressed: tap,
-        child: Text(b.label),
+        child: Text(b.label, style: withBlockFont(null, b.font)),
       ),
       InAppButtonStyle.text => TextButton(
         key: key,
         style: TextButton.styleFrom(foregroundColor: theme.muted),
         onPressed: tap,
-        child: Text(b.label),
+        child: Text(b.label, style: withBlockFont(null, b.font)),
       ),
     };
   }
@@ -232,7 +240,10 @@ class _DesignRatingState extends State<DesignRating> {
             padding: const EdgeInsets.only(bottom: 6),
             child: Text(
               widget.block.label!,
-              style: t.textTheme.bodyMedium?.copyWith(color: t.muted),
+              style: withBlockFont(
+                t.textTheme.bodyMedium?.copyWith(color: t.muted),
+                widget.block.font,
+              ),
             ),
           ),
         _line(
@@ -335,9 +346,12 @@ class _DesignCountdownState extends State<DesignCountdown> {
         text,
         key: const Key('ft-in-app-countdown'),
         textAlign: widget.textAlign,
-        style: t.textTheme.titleMedium?.copyWith(
-          color: t.accent,
-          fontFeatures: const [FontFeature.tabularFigures()],
+        style: withBlockFont(
+          t.textTheme.titleMedium?.copyWith(
+            color: t.accent,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+          widget.block.font,
         ),
       ),
     );
@@ -421,10 +435,13 @@ class _DesignCodeState extends State<DesignCode> {
   Widget _code(DesignTheme t) => SelectableText(
     widget.block.code,
     key: const Key('ft-in-app-code'),
-    style: t.textTheme.titleMedium?.copyWith(
-      color: t.text,
-      letterSpacing: 1.5,
-      fontWeight: FontWeight.w700,
+    style: withBlockFont(
+      t.textTheme.titleMedium?.copyWith(
+        color: t.text,
+        letterSpacing: 1.5,
+        fontWeight: FontWeight.w700,
+      ),
+      widget.block.font,
     ),
   );
 }

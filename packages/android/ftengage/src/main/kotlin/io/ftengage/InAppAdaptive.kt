@@ -133,10 +133,10 @@ internal class AdaptiveCard(
         val views = layout.rows.map { row ->
             if (row.blocks.size == 1) {
                 val i = row.blocks[0]
-                blocks[i] to view(blocks[i], layout.aligns[i], inRow = false)
+                blocks[i] to view(blocks[i], layout.aligns[i], inRow = false, design.blockLayout(index, i).font)
             } else {
                 val line = Columns(row.stacked, row.blocks.map { blocks[it] })
-                for (i in row.blocks) line.addView(view(blocks[i], layout.aligns[i], inRow = true))
+                for (i in row.blocks) line.addView(view(blocks[i], layout.aligns[i], inRow = true, design.blockLayout(index, i).font))
                 null to line
             }
         }
@@ -178,16 +178,17 @@ internal class AdaptiveCard(
         }
     }
 
-    private fun view(block: DesignBlock, asked: String?, inRow: Boolean): View {
+    private fun view(block: DesignBlock, asked: String?, inRow: Boolean, font: InAppFont?): View {
         val align = asked ?: if (banner) "start" else "center"
         return when (block) {
             is DesignBlock.Heading -> text(block.text, 20.0, onSurface, align, headingFace, Typeface.BOLD).apply {
                 isFocusable = true
                 if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+                set(font)
             }
-            is DesignBlock.Body -> body(block.text, align)
+            is DesignBlock.Body -> body(block.text, align, font)
             is DesignBlock.Image -> AspectImage(activity, plain, block) { onButton(it, null) }
-            is DesignBlock.Button -> button(block, asked, align, inRow)
+            is DesignBlock.Button -> button(block, asked, align, inRow, font)
             DesignBlock.Divider -> View(activity).apply {
                 setBackgroundColor(outline)
                 layoutParams = match(maxOf(1, dp(1.0)))
@@ -197,14 +198,17 @@ internal class AdaptiveCard(
                 layoutParams = match(dp(block.size.toDouble()))
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            is DesignBlock.Rating -> rating(block, align)
-            is DesignBlock.Countdown -> countdown(block, align)
-            is DesignBlock.Code -> code(block, align)
+            is DesignBlock.Rating -> rating(block, align, font)
+            is DesignBlock.Countdown -> countdown(block, align, font)
+            is DesignBlock.Code -> code(block, align, font)
         }
     }
 
-    private fun body(value: String, align: String): View {
-        val view = text(value, 14.0, muted, align)
+    /** A size the design names is exact; only the person's text size setting grows it, up to the same limit. */
+    private fun TextView.set(font: InAppFont?) = setInAppFont(font, (look.textScale * density).toFloat())
+
+    private fun body(value: String, align: String, font: InAppFont?): View {
+        val view = text(value, 14.0, muted, align).apply { set(font) }
         val lines = look.frame.maxLines ?: return view
         view.maxLines = lines
         view.ellipsize = TextUtils.TruncateAt.END
@@ -234,13 +238,14 @@ internal class AdaptiveCard(
     }
 
     /** Full width, unless the design asks for a side or it is a banner: then the button is as wide as its label. */
-    private fun button(b: DesignBlock.Button, asked: String?, align: String, inRow: Boolean): View {
+    private fun button(b: DesignBlock.Button, asked: String?, align: String, inRow: Boolean, font: InAppFont?): View {
         val view = text(b.label, 14.0, when (b.style) { "secondary", "text" -> accentText; else -> argb(colors.onPrimary) }, "center", bodyFace, Typeface.BOLD).apply {
             gravity = Gravity.CENTER
             minHeight = dp(look.buttonHeight)
             setPadding(dp(16.0), dp(8.0), dp(16.0), dp(8.0))
             isClickable = true
             isFocusable = true
+            set(font)
             contentDescription = b.label
             background = when (b.style) {
                 "secondary" -> filled(Color.TRANSPARENT, buttonRadius, accentText, 1.5)
@@ -257,9 +262,9 @@ internal class AdaptiveCard(
 
     private fun label(value: String, align: String) = text(value, 13.0, muted, align).apply { setPadding(0, 0, 0, dp(4.0)) }
 
-    private fun rating(b: DesignBlock.Rating, align: String): View {
+    private fun rating(b: DesignBlock.Rating, align: String, font: InAppFont?): View {
         val box = LinearLayout(activity).apply { orientation = VERTICAL }
-        b.label?.let { box.addView(label(it, align), match()) }
+        b.label?.let { box.addView(label(it, align).apply { set(font) }, match()) }
         val row = LinearLayout(activity).apply { gravity = gravityOf(align) }
         val faces = listOf("😠", "🙁", "😐", "🙂", "😍")
         var chosen = 0
@@ -298,10 +303,10 @@ internal class AdaptiveCard(
         return box
     }
 
-    private fun countdown(b: DesignBlock.Countdown, align: String): View {
+    private fun countdown(b: DesignBlock.Countdown, align: String, font: InAppFont?): View {
         val box = LinearLayout(activity).apply { orientation = VERTICAL }
         b.label?.let { box.addView(label(it, align), match()) }
-        val view = text(countdownWords(null, b.until), 26.0, onSurface, align, bodyFace, Typeface.BOLD)
+        val view = text(countdownWords(null, b.until), 26.0, onSurface, align, bodyFace, Typeface.BOLD).apply { set(font) }
         val tick = object : Runnable {
             override fun run() {
                 view.text = countdownWords(null, b.until)
@@ -316,7 +321,7 @@ internal class AdaptiveCard(
         return box
     }
 
-    private fun code(b: DesignBlock.Code, align: String): View {
+    private fun code(b: DesignBlock.Code, align: String, font: InAppFont?): View {
         val box = LinearLayout(activity).apply { orientation = VERTICAL }
         b.label?.let { box.addView(label(it, align), match()) }
         val row = LinearLayout(activity).apply {
@@ -328,7 +333,7 @@ internal class AdaptiveCard(
             }
             setPadding(dp(10.0), dp(6.0), dp(10.0), dp(6.0))
         }
-        row.addView(text(b.code, 16.0, onSurface, "start", Typeface.MONOSPACE, Typeface.BOLD), LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(text(b.code, 16.0, onSurface, "start", Typeface.MONOSPACE, Typeface.BOLD).apply { set(font) }, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val copy = text("Copy", 13.0, argb(colors.onPrimary), "center", bodyFace, Typeface.BOLD).apply {
             gravity = Gravity.CENTER
             minWidth = dp(64.0)

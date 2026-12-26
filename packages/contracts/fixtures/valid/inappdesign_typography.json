@@ -1,0 +1,13 @@
+{
+  "layout": "modal",
+  "adapt": 1,
+  "pages": [
+    {
+      "blocks": [
+        { "type": "heading", "text": "Your card is here", "font": { "family": "Inter", "weight": 700, "size": 24, "lineHeight": 1.2, "letterSpacing": -0.5 } },
+        { "type": "text", "text": "Order it in a minute.", "font": { "family": "serif", "italic": true } },
+        { "type": "button", "label": "Order", "actions": [{ "type": "close" }], "font": { "weight": 600 } }
+      ]
+    }
+  ]
+}

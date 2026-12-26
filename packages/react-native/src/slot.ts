@@ -17,7 +17,7 @@ export interface EngageSlotProps extends Omit<EngageInAppProps, 'onCustom' | 'in
  * A place in your own screen that the console fills with a banner or a carousel, the highest priority one first:
  * `<EngageSlot engage={engage} id="home_top" />`. Empty takes no space. The slot is reported so the console can offer it.
  */
-export const EngageSlot = ({ engage, id, screen, style = {}, theme, design, onOpenUrl, onAction, onCopy, onRequestPush }: EngageSlotProps) => {
+export const EngageSlot = ({ engage, id, screen, style = {}, theme, design, onOpenUrl, onAction, onCopy, onRequestPush, fonts }: EngageSlotProps) => {
   const engine = engage.inApp;
   // Read while drawing the first time, so cached content is there at once and the screen does not jump.
   const [message, setMessage] = useState<InAppMessage | null>(() => engine?.slotMessage(id) ?? null);
@@ -55,6 +55,6 @@ export const EngageSlot = ({ engage, id, screen, style = {}, theme, design, onOp
         report();
       },
     },
-    message?.design ? h(SlotCard, { key: message.id, message, design: message.design, controller, style, sources }) : null,
+    message?.design ? h(SlotCard, { key: message.id, message, design: message.design, controller, style, sources, fonts }) : null,
   );
 };

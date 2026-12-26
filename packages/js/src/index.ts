@@ -30,6 +30,8 @@ export { InAppEngine, parseInApp } from './in_app.ts';
 export { countsAsTap, fillRoute, parseAction, runActions, safeUrl } from './in_app_actions.ts';
 export type { ActionEnv, ActionHandler, EngageAction, EngageActionType } from './in_app_actions.ts';
 export { countdownText, parseDesign } from './in_app_design.ts';
+export { parseFont } from './in_app_font.ts';
+export type { DesignFont } from './in_app_font.ts';
 export type { DesignAlign, DesignAnimation, DesignBlock, DesignDarkColors, DesignLayout, DesignStyle, Hotspot, InAppDesign } from './in_app_design.ts';
 export { contrastRatio, ensureContrast } from './adapt/color.ts';
 export { resolveLook } from './adapt/resolve.ts';

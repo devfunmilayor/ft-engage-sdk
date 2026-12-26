@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In-app messages, banners and slots draw the font, weight, size, spacing and italic set in the console (`InAppFont`), with the system text size. A named font is a `res/font` name. `InboxMessage` carries `titleFont` and `bodyFont`.
 - Replay privacy: a touch on a PIN pad, a secure field or a sensitive area is kept as that area only (`zonetap`), once when entry starts and once when it ends. No key, position, label or keypad digit leaves the device. Touches elsewhere on the same screen are now recorded.
 - New `engageSecureEntry` and `engageVisible` view properties.
 - Replay masking: hidden values are replaced by placeholders in the shape of what was there, in place of dark boxes, and amounts of money are hidden unless the project switches them on. Needs a server that accepts `masks` and `zonetap` (deploy the server before shipping this).

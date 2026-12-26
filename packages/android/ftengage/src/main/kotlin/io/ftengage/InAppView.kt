@@ -282,10 +282,10 @@ object FtEngageInApp {
             if (runActions(actions, host) == Outcome.CLOSE) leave()
         }
         val blocks = BlockViews(activity, look, onButton) { event, value -> c.track(event, mapOf("message" to m.id, "value" to value)) }
-        val pageViews = design.pages.map { page ->
+        val pageViews = design.pages.mapIndexed { p, page ->
             LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                for (b in page) blocks.view(b)?.let { addView(it) }
+                page.forEachIndexed { i, b -> blocks.view(b, design.blockLayout(p, i).font)?.let { addView(it) } }
             }
         }
         val content: View = if (pageViews.size > 1) Pager(activity, look, pageViews).also { pager = it } else pageViews.first()
