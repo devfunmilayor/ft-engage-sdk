@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- Adaptive in-app designs: `resolveLook` works out colours, shape, size and rows from a design with `adapt: 1`, the app's theme and the window. `parseDesign` now reads `adapt`, `style.dark` and each block's `align` and `row`. Nothing draws differently yet.
+- Messages set to match your app are now drawn that way: the page's background, text, font and light or dark, your `--engage-*` CSS variables or `design`, alignment, columns, the window size, right-to-left, reduced motion and large text. Messages saved without this setting look as they did.
+- Slots: `mountSlot(engage, element, 'home_top')`, or `<EngageSlot engage={engage} id="home_top" />` from `@ft-engage/sdk/react`, puts a banner or carousel from the console inside your page. The slots you show are reported so the console can offer them.
+- `<EngageInApp />` for React on the web, from `@ft-engage/sdk/react`. React is an optional peer dependency.
+- The page's brand colours, font names and shapes are reported for console previews. New `shareDesign: false` turns the upload off.
+- New `resolveLook` (the same resolver as the other SDKs); `parseDesign` reads `adapt`, `style.dark` and each block's `align` and `row`.
 
 ## 0.37.0
 

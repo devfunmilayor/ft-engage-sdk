@@ -62,6 +62,28 @@ trackPush(engage, messaging(), { onChat: (conversationId) => navigation.navigate
 
 Cards, banners, sheets, full screens, carousels and image areas with buttons, drawn with React Native components. A banner floats over your app and lets touches through around it. `onAction` gets `openScreen`, `openUrl`, `deepLink`, `openChat` and `pushPermission` (return `true` when handled); the SDK handles `close`, `page`, `track` and `copy`. React Native has no clipboard of its own, so pass `onCopy`. Tell the console which screens you have: `initEngage({ …, screens: [{ route: '/cards', name: 'Cards' }] })`, or `engage.registerScreens([...])`. `app.opened` is reported at every session start and when the app returns to the front.
 
+### Messages that match your app
+
+A message set to match your app takes the theme you give it. A React Navigation theme is accepted as it is:
+
+```tsx
+<EngageInApp engage={engage} theme={navigationTheme} insets={useSafeAreaInsets()} />
+```
+
+`design={{ primary: '#0B7A5A', radius: 12, font: 'Inter', dark: { primary: '#7BD8C0' } }}` says what a theme does not, and wins over it; a colour set on the campaign wins over both. Without `insets`, adaptive messages keep a fixed margin clear of the status bar and home indicator.
+
+So the console can preview messages in your look, those colours, font names, sizes and corner shapes are sent when they change, at most once a day. Never text size or other settings of the person, the screen size or anything on screen. `shareDesign: false` turns it off; messages still match.
+
+### Slots
+
+A slot is a place inside your screen that the console fills with a banner or a carousel:
+
+```tsx
+<EngageSlot engage={engage} id="home_top" screen="Home" theme={navigationTheme} />
+```
+
+An empty slot takes no height (a container with `gap` still counts it as a child). What was fetched before shows at once, also offline. The highest priority message wins; when the person closes it, it stays closed and the next one takes the slot. Give it the same `onAction`, `onCopy` and `theme` as `EngageInApp`.
+
 ## Deep links, also after an install
 
 ```tsx
