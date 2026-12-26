@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- In-app messages set to match your app take your `Theme` or `CupertinoTheme`, light or dark, and fit the window: alignment, columns, tablet and landscape sizes, right-to-left, text up to 200% and corrected contrast. Messages saved without the setting are drawn as before.
+- New `EngageInApp(design: EngageDesign(...))` for what `Theme` does not say.
+- The app's brand colours, type and shape are sent for console previews, never a setting of the person's. `FtEngage.init(shareDesign: false)` turns it off.
+- The server is told that this SDK can draw these designs.
+
 ## 0.39.0
 
 - Chat, calls and inbox are tied to this device: the SDK makes a secret, keeps it with the install id and sends it with its requests, so a key and an install id are no longer enough to read them. `engage.chat` passes it for you.

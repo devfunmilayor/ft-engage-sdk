@@ -18,6 +18,8 @@ class EngageConfig {
     this.sync = true,
     this.probableMatching = true,
     this.seal = const SealPolicy(),
+    this.renderer,
+    this.shareDesign = true,
   }) : batchSize = batchSize.clamp(1, maxBatchSize) {
     if (publicKey.startsWith('sk_')) {
       throw const EngageConfigException(
@@ -68,4 +70,13 @@ class EngageConfig {
 
   /// Whether calls must be sealed, and to which server keys.
   final SealPolicy seal;
+
+  /// What the package drawing in-app messages can draw (1: adaptive designs,
+  /// alignment and columns), told to the server with the in-app feed. Null
+  /// when nothing here draws them.
+  final int? renderer;
+
+  /// Send the app's brand colours, type and shape so the console can preview
+  /// messages in them. False stops the upload; messages still adapt.
+  final bool shareDesign;
 }

@@ -76,6 +76,7 @@ class FtEngage with WidgetsBindingObserver {
     bool installSource = true,
     bool probableMatching = true,
     bool encrypt = true,
+    bool shareDesign = true,
     bool requireSealed = false,
     List<String> pinnedServerKeys = const [],
   }) async {
@@ -91,6 +92,8 @@ class FtEngage with WidgetsBindingObserver {
         appVersion: appVersion,
         appId: appId,
         probableMatching: probableMatching,
+        renderer: inAppMessages ? 1 : null,
+        shareDesign: shareDesign,
         seal: SealPolicy(
           requireSealed: requireSealed,
           pinnedServerKeys: pinnedServerKeys,
@@ -235,6 +238,13 @@ class FtEngage with WidgetsBindingObserver {
   }) => client.track(name, props: props, screen: screen, revenue: revenue);
 
   void screen(String name) => insights?.screenViewed(name);
+
+  /// `ios`, `android` or `web`; null elsewhere.
+  String? get platform => _platform;
+
+  /// Sends the app's brand colours, type and shape for console previews.
+  /// [EngageInApp] does this itself; `shareDesign: false` turns it off.
+  Future<bool> reportAppLook(EngageAppLook look) => client.reportAppLook(look);
 
   /// Tells FT.Engage which screens your app can open, so the console offers
   /// them as destinations for in-app buttons, push messages and links:

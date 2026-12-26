@@ -3,8 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
+import 'adaptive_view.dart';
+import 'app_theme.dart';
 import 'design_actions.dart';
 import 'design_blocks.dart';
+import 'engage_design.dart';
 import 'in_app_card.dart' show InAppStyle;
 
 /// Draws a version 2 message: its layout, pages, style and animation.
@@ -20,6 +23,7 @@ class InAppDesignView extends StatefulWidget {
     required this.actions,
     required this.onClose,
     required this.onRate,
+    this.mapped,
   });
 
   final InAppMessage message;
@@ -29,6 +33,7 @@ class InAppDesignView extends StatefulWidget {
   actions;
   final void Function({required bool acted}) onClose;
   final OnRate onRate;
+  final EngageDesign? mapped;
 
   @override
   State<InAppDesignView> createState() => _InAppDesignViewState();
@@ -93,6 +98,24 @@ class _InAppDesignViewState extends State<InAppDesignView> {
 
   @override
   Widget build(BuildContext context) {
+    final adaptive = adaptiveLook(context, _d, widget.mapped, widget.style);
+    if (adaptive != null) {
+      final (look, app) = adaptive;
+      return AdaptiveDesignView(
+        messageId: widget.message.id,
+        design: _d,
+        look: look,
+        app: app,
+        page: _page,
+        forward: _forward,
+        goTo: _goTo,
+        run: _run,
+        onRate: widget.onRate,
+        onClose: () => widget.onClose(acted: _acted),
+        entrance: (animation, position, child) =>
+            _Entrance(animation: animation, position: position, child: child),
+      );
+    }
     final scheme = Theme.of(context).colorScheme;
     final background = _s.background != null
         ? Color(_s.background!)
