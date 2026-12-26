@@ -28,6 +28,8 @@ public struct InAppMessage: Sendable, Equatable {
     public let holdout: Bool
     /// The version 2 design, when the server sent one this SDK can draw. The plain fields above are always set.
     public let design: InAppDesign?
+    /// The place inside your screens this message fills, instead of showing over the app.
+    public var slot: String?
 
     /// Reads one message from the feed, or nil when it is not well formed.
     public static func parse(_ raw: Any) -> InAppMessage? {
@@ -42,12 +44,13 @@ public struct InAppMessage: Sendable, Equatable {
         let position = (j["position"] as? String).flatMap(InAppPosition.init(rawValue:)) ?? (layout == .modal ? .center : .top)
         func int(_ k: String, _ lo: Int, _ hi: Int, _ fallback: Int) -> Int { (j[k] as? Int).map { min(hi, max(lo, $0)) } ?? fallback }
         let updated = (j["updatedAt"] as? String).flatMap { ISO8601DateFormatter.engage.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
+        let slot = (j["slot"] as? String).flatMap { InAppEngine.isSlotId($0) ? $0 : nil }
         return InAppMessage(
             id: id, triggerEvent: event, triggerScreen: trigger["screen"] as? String, layout: layout, position: position, parts: parts,
             title: title, body: body, buttonLabel: label, actionUrl: j["actionUrl"] as? String, imageUrl: image,
             delay: TimeInterval(int("delaySeconds", 0, 60, 0)), maxShows: int("maxShows", 1, 20, 1), minHoursBetween: int("minHoursBetween", 0, 720, 24),
             updatedAt: updated, direct: j["direct"] as? Bool == true,
-            priority: int("priority", 0, 100, 50), holdout: j["holdout"] as? Bool == true, design: InAppDesign.parse(j["design"])
+            priority: int("priority", 0, 100, 50), holdout: j["holdout"] as? Bool == true, design: InAppDesign.parse(j["design"]), slot: slot
         )
     }
 }
@@ -70,6 +73,14 @@ public final class InAppEngine: @unchecked Sendable {
     private var fetchedAt: Date?
     private var listeners: [UUID: @Sendable (InAppMessage) -> Void] = [:]
     public var refreshEvery: TimeInterval = 300
+    private var changes: [UUID: @Sendable () -> Void] = [:]
+    /// Slot messages the person closed. They are not offered again.
+    private var gone: Set<String> = []
+    /// The session in which each slot message was last counted as shown.
+    private var viewed: [String: String] = [:]
+    private var session: String?
+    private var consented = true
+    private var turn = 0
 
     public init(storage: EngageStorage, now: @escaping @Sendable () -> Date, deliver: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = { work in DispatchQueue.main.async(execute: work) }) {
         self.storage = storage
@@ -90,6 +101,7 @@ public final class InAppEngine: @unchecked Sendable {
     private func load() {
         list = Self.parseFeed(storage.get("inapp.messages")) ?? []
         if let data = storage.get("inapp.held")?.data(using: .utf8), let ids = try? JSONSerialization.jsonObject(with: data) as? [String] { held = Set(ids) }
+        if let data = storage.get("inapp.gone")?.data(using: .utf8), let ids = try? JSONSerialization.jsonObject(with: data) as? [String] { gone = Set(ids) }
         if let data = storage.get("inapp.history")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Double]] {
             history = saved.compactMapValues { v in v["shows"].flatMap { s in v["last"].map { (Int(s), Date(timeIntervalSince1970: $0)) } } }
         }
@@ -103,15 +115,23 @@ public final class InAppEngine: @unchecked Sendable {
 
     /// Fetches the live messages, at most once per `refreshEvery` unless forced.
     public func refresh(force: Bool = false) async {
-        let (go, fetch): (Bool, @Sendable () async -> String?) = lock.withLock {
+        let (go, mine, fetch): (Bool, Int, @Sendable () async -> String?) = lock.withLock {
             let t = now()
-            if !force, let last = fetchedAt, t.timeIntervalSince(last) < refreshEvery { return (false, fetcher) }
+            if !force, let last = fetchedAt, t.timeIntervalSince(last) < refreshEvery { return (false, turn, fetcher) }
             fetchedAt = t
-            return (true, fetcher)
+            turn += 1
+            return (true, turn, fetcher)
         }
         guard go, let body = await fetch(), let parsed = Self.parseFeed(body) else { return }
-        lock.withLock { list = parsed }
+        // An answer that arrives after a newer request's is out of date.
+        let current = lock.withLock {
+            guard mine == turn else { return false }
+            list = parsed
+            return true
+        }
+        guard current else { return }
         storage.set("inapp.messages", body)
+        changed()
         offerDirect()
     }
 
@@ -122,7 +142,7 @@ public final class InAppEngine: @unchecked Sendable {
         let pick: InAppMessage? = lock.withLock {
             guard !name.hasPrefix("inapp."), onScreen == nil, !waiting else { return nil }
             let t = now()
-            let found = list.filter { $0.triggerEvent == name && ($0.triggerScreen == nil || $0.triggerScreen == screen) && allowed($0, t) }
+            let found = list.filter { $0.slot == nil && $0.triggerEvent == name && ($0.triggerScreen == nil || $0.triggerScreen == screen) && allowed($0, t) }
                 .sorted { $0.priority != $1.priority ? $0.priority > $1.priority : ($0.updatedAt ?? t) > ($1.updatedAt ?? t) }
             var chosen: InAppMessage?
             for m in found {
@@ -203,12 +223,99 @@ public final class InAppEngine: @unchecked Sendable {
             list = []
             history = [:]
             held = []
+            gone = []
+            viewed = [:]
             onScreen = nil
             clickedOnScreen = false
         }
+        storage.set("inapp.gone", nil)
         storage.set("inapp.held", nil)
         storage.set("inapp.messages", nil)
         storage.set("inapp.history", nil)
+        changed()
+    }
+
+    /// An id a slot can have: up to 40 lower-case letters, digits and underscores, starting with a letter.
+    public static func isSlotId(_ id: String) -> Bool {
+        id.utf8.count <= 40 && (id.utf8.first.map { (97...122).contains($0) } ?? false)
+            && id.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 95 }
+    }
+
+    /// Called when the messages change, for what stays on screen such as a slot. Returns a function that stops it.
+    @discardableResult
+    public func onChange(_ listener: @escaping @Sendable () -> Void) -> () -> Void {
+        let id = UUID()
+        lock.withLock { changes[id] = listener }
+        return { [weak self] in self?.lock.withLock { self?.changes[id] = nil } }
+    }
+
+    /// The message that fills `slot` now: the highest priority one the person has not closed, ties going to the most
+    /// recently updated. It has no trigger or show limit. Held-back messages are reported once and passed over.
+    public func slotMessage(_ slot: String) -> InAppMessage? {
+        var newlyHeld: [String] = []
+        let (found, send): (InAppMessage?, @Sendable (String, [String: String]) -> Void) = lock.withLock {
+            guard consented else { return (nil, report) }
+            let matching = list
+                .filter { m in
+                    m.slot == slot && !gone.contains(m.id) && (m.design.map { !$0.pages.isEmpty && ($0.layout == .banner || $0.layout == .carousel) } ?? false)
+                }
+                .sorted { $0.priority != $1.priority ? $0.priority > $1.priority : ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
+            for m in matching {
+                if !m.holdout { return (m, report) }
+                if held.insert(m.id).inserted { newlyHeld.append(m.id) }
+            }
+            return (nil, report)
+        }
+        if !newlyHeld.isEmpty {
+            save("inapp.held", lock.withLock { held })
+            for id in newlyHeld { send("inapp.held", ["message": id]) }
+        }
+        return found
+    }
+
+    /// A slot's message came into view: counted once per session for each message.
+    public func slotShown(_ m: InAppMessage) {
+        let send: (@Sendable (String, [String: String]) -> Void)? = lock.withLock {
+            let now = session ?? ""
+            if viewed[m.id] == now { return nil }
+            viewed[m.id] = now
+            return report
+        }
+        send?("inapp.shown", ["message": m.id])
+    }
+
+    /// A tap inside a slot's message.
+    func slotTapped(_ m: InAppMessage) { lock.withLock { report }("inapp.clicked", ["message": m.id]) }
+
+    /// A slot's message was closed: it is not offered again. `tapped` when a tap was already reported.
+    public func slotClosed(_ m: InAppMessage, tapped: Bool = false) {
+        let (send, ids) = lock.withLock { () -> (@Sendable (String, [String: String]) -> Void, Set<String>) in
+            gone.insert(m.id)
+            return (report, gone)
+        }
+        save("inapp.gone", ids)
+        if !tapped { send("inapp.dismissed", ["message": m.id]) }
+        changed()
+    }
+
+    func setSession(_ id: String) { lock.withLock { session = id } }
+
+    /// False while consent is required and not granted: a slot then draws nothing.
+    func setConsented(_ value: Bool) {
+        let differs = lock.withLock { () -> Bool in
+            defer { consented = value }
+            return consented != value
+        }
+        if differs { changed() }
+    }
+
+    private func changed() {
+        let targets = lock.withLock { Array(changes.values) }
+        for listener in targets { deliver { listener() } }
+    }
+
+    private func save(_ key: String, _ ids: Set<String>) {
+        storage.set(key, (try? JSONSerialization.data(withJSONObject: ids.sorted())).flatMap { String(data: $0, encoding: .utf8) })
     }
 
     private func close(_ name: String, _ m: InAppMessage) {
@@ -250,7 +357,7 @@ public final class InAppEngine: @unchecked Sendable {
         let pick: InAppMessage? = lock.withLock {
             guard onScreen == nil, !waiting else { return nil }
             let t = now()
-            return list.first { $0.direct && allowed($0, t) }
+            return list.first { $0.direct && $0.slot == nil && allowed($0, t) }
         }
         if let pick { offer(pick) }
     }
