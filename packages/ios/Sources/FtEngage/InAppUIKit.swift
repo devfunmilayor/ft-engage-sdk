@@ -25,6 +25,7 @@ public struct InAppStyle: Sendable {
     private static var stop: (() -> Void)?
     private static var observer: NSObjectProtocol?
     static weak var overlay: InAppOverlay?
+    static weak var adaptiveOverlay: InAppAdaptiveOverlay?
     private static var custom: (message: InAppMessage, engine: InAppEngine, timeout: DispatchWorkItem)?
 
     /// Starts drawing messages for `engage`. Call once, after `FtEngageUIKit.start`.
@@ -35,23 +36,31 @@ public struct InAppStyle: Sendable {
     ///   - onCustom: draws messages whose layout is `custom`. Call `customClicked()` or `customDismissed()` when
     ///     the person uses or closes yours, so the console counts it. Without it, the message is drawn as a card.
     ///   - open: the older way to open links; use `onAction`.
+    ///   - design: what messages designed to match your app cannot read for themselves; see `EngageDesign`.
     public static func attach(
         _ engage: FtEngage,
         style: InAppStyle = InAppStyle(),
         open: (@MainActor (URL) -> Void)? = nil,
         onAction: EngageActionHandler? = nil,
-        onCustom: (@MainActor ([String: Any]) -> Void)? = nil
+        onCustom: (@MainActor ([String: Any]) -> Void)? = nil,
+        design: EngageDesign? = nil
     ) {
         guard let engine = engage.inApp else { return }
         stop?()
         stop = engine.subscribe { message in
-            Task { @MainActor in present(message, engage: engage, engine: engine, style: style, open: open, onAction: onAction, onCustom: onCustom) }
+            Task { @MainActor in present(message, engage: engage, engine: engine, style: style, open: open, onAction: onAction, onCustom: onCustom, mapped: design) }
         }
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             Task { await engine.refresh() }
+            Task { @MainActor in EngageTheme.report(engage, window: keyWindow(), design: design, style: style) }
         }
-        Task { await engine.refresh(force: true) }
+        Task {
+            await engage.drawsInApp()
+            await engine.refresh(force: true)
+        }
+        // Once the app has set its tint and appearance.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { EngageTheme.report(engage, window: keyWindow(), design: design, style: style) }
     }
 
     /// The person used the custom message you drew.
@@ -91,7 +100,7 @@ public struct InAppStyle: Sendable {
     static func present(
         _ m: InAppMessage, engage: FtEngage, engine: InAppEngine, style: InAppStyle,
         open: (@MainActor (URL) -> Void)?, onAction: EngageActionHandler?, onCustom: (@MainActor ([String: Any]) -> Void)?,
-        window target: UIWindow? = nil
+        window target: UIWindow? = nil, mapped: EngageDesign? = nil
     ) {
         let design = design(for: m)
         if design.layout == .custom, let onCustom, let payload = design.custom {
@@ -104,7 +113,17 @@ public struct InAppStyle: Sendable {
         }
         guard let window = target ?? keyWindow() else { return }
         overlay?.removeFromSuperview()
+        adaptiveOverlay?.removeFromSuperview()
         let runner = InAppRunner(message: m, engine: engine, engage: engage, handler: onAction, legacyOpen: open, plain: m.design == nil)
+        if let host = InAppAdaptiveOverlay(design: design, window: window, mapped: mapped, style: style, runner: runner) {
+            host.engageSensitive = true
+            host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            window.addSubview(host)
+            adaptiveOverlay = host
+            host.animateIn()
+            engine.shown(m)
+            return
+        }
         let host = InAppOverlay(design: design, look: InAppLook(style, design), runner: runner)
         host.engageSensitive = true
         host.frame = window.bounds
@@ -117,7 +136,7 @@ public struct InAppStyle: Sendable {
 }
 
 /// The message on screen: a dimmed backdrop (except for banners) and a card, sheet, full screen or carousel.
-@MainActor final class InAppOverlay: UIView, UIScrollViewDelegate {
+@MainActor final class InAppOverlay: UIView, UIScrollViewDelegate, InAppSurface {
     let design: InAppDesign
     private let look: InAppLook
     private let runner: InAppRunner
@@ -370,8 +389,8 @@ public struct InAppStyle: Sendable {
 public extension View {
     /// Draws FT.Engage in-app messages over this view. `onAction` is offered every action that leaves the message and
     /// `onCustom` draws messages whose layout is `custom`; see `FtEngageInApp.attach`.
-    func engageInApp(_ engage: FtEngage, style: InAppStyle = InAppStyle(), onAction: EngageActionHandler? = nil, onCustom: (@MainActor ([String: Any]) -> Void)? = nil) -> some View {
-        onAppear { FtEngageInApp.attach(engage, style: style, onAction: onAction, onCustom: onCustom) }
+    func engageInApp(_ engage: FtEngage, style: InAppStyle = InAppStyle(), onAction: EngageActionHandler? = nil, onCustom: (@MainActor ([String: Any]) -> Void)? = nil, design: EngageDesign? = nil) -> some View {
+        onAppear { FtEngageInApp.attach(engage, style: style, onAction: onAction, onCustom: onCustom, design: design) }
     }
 }
 #endif

@@ -54,7 +54,7 @@ class HttpTransport : EngageTransport {
             val code = c.responseCode
             val reply = when (code) {
                 200 -> c.inputStream
-                401 -> c.errorStream
+                401, 404 -> c.errorStream
                 else -> null
             }
             code to (reply?.bufferedReader()?.use { it.readText() } ?: "")
@@ -133,6 +133,11 @@ data class EngageConfig(
     val requireSealed: Boolean = false,
     /** Server public keys (base64) the app accepts; setting any also requires sealing. See docs/PROTOCOL.md. */
     val pinnedServerKeys: List<String> = emptyList(),
+    /**
+     * Send the app's brand colours, font names and shapes so the console can preview messages in them. On by default;
+     * false stops the upload, messages still match your app.
+     */
+    val shareDesign: Boolean = true,
 ) {
     val seal: SealPolicy get() = SealPolicy(requireSealed, pinnedServerKeys)
 }
@@ -225,6 +230,16 @@ class FtEngage(
     private val struggle = StruggleTracker()
     private var lastCode: String? = null
 
+    /** What this app draws, told to the server with the in-app feed. Null until something here draws in-app messages. */
+    private var renderer: Int? = storage.get("inapp.renderer")?.toIntOrNull()?.takeIf { it == IN_APP_RENDERER }
+    private val slots = LinkedHashMap<String, SlotSeen>().apply { SlotSeen.load(storage.get("slots.seen")).forEach { put(it.id, it) } }
+    private var slotsDue = false
+    private val lookLock = Any()
+    /** `debug` or `release`, sent with reports so a test build's look never replaces a release one. */
+    @Volatile internal var buildKind = "release"
+    /** Runs work after a delay. Tests replace it. */
+    internal var later: (Long, () -> Unit) -> Unit = { ms, work -> delayed.schedule(work, ms, java.util.concurrent.TimeUnit.MILLISECONDS) }
+
     init {
         inApp?.report = { name, props -> track(name, props) }
         inApp?.fetcher = { fetchInApp() }
@@ -244,6 +259,7 @@ class FtEngage(
             storage.set("crash", null)
             persist()
         }
+        inApp?.consented = canCollect
         if (config.ai) executor.execute { loadAi() }
     }
 
@@ -358,6 +374,7 @@ class FtEngage(
         if (sid == null || t - lastActivity > config.sessionTimeoutMs) {
             sid?.let { enqueue("session.ended", mapOf("sid" to it), lastActivity) }
             sid = Ids.session()
+            inApp?.session = sid
             appOpenedInSession = false
             reportedInSession = 0
             reported.clear()
@@ -380,6 +397,7 @@ class FtEngage(
         synchronized(this) {
             consent = if (granted) "granted" else "denied"
             storage.set("consent", consent)
+            inApp?.consented = canCollect
             if (!granted) {
                 queue.clear()
                 pendingIssues.clear()
@@ -406,6 +424,9 @@ class FtEngage(
         pendingLogout = false
         userId = null
         consent = null
+        inApp?.consented = canCollect
+        slots.clear()
+        for (key in listOf("app_look", "slots.seen", "slots.report")) storage.set(key, null)
         sid = null
         trail.clear()
         struggle.forget()
@@ -556,8 +577,113 @@ class FtEngage(
         flushNow(force = true)
         val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
         config.appId?.let { headers["x-engage-app"] = it }
-        val (status, body) = runCatching { transport.get(config.endpoint.trimEnd('/') + "/v1/in-app?installId=" + installId, headers) }.getOrNull() ?: return null
+        val says = synchronized(this) { renderer?.let { "&renderer=$it" } ?: "" }
+        val (status, body) = runCatching { transport.get(config.endpoint.trimEnd('/') + "/v1/in-app?installId=" + installId + says, headers) }.getOrNull() ?: return null
         return if (status == 200) body else null
+    }
+
+    /**
+     * Says this app draws adaptive designs and slots, so the server sends it slot messages from the next feed.
+     * `FtEngageInApp.attach` and `EngageSlotView` call it; call it yourself only if you draw slots your own way. True
+     * the first time.
+     */
+    @Synchronized fun drawsInApp(): Boolean {
+        if (renderer == IN_APP_RENDERER || inApp == null) return false
+        renderer = IN_APP_RENDERER
+        storage.set("inapp.renderer", IN_APP_RENDERER.toString())
+        return true
+    }
+
+    /**
+     * Tells FT.Engage the app's brand colours, type and shape, so the console can preview messages in them. Sent only
+     * when it changed, at most once a day, and never without consent or with `shareDesign` off. The last light and
+     * dark colours seen are kept and sent together. True when the server took this report. Blocks; call off the main
+     * thread.
+     */
+    fun reportAppLook(look: EngageAppLook): Boolean = synchronized(lookLock) {
+        if (!config.shareDesign || !canCollect) return false
+        val kept = stored("app_look")
+        val light = look.light ?: kept.optJSONObject("light")?.let(::strings)
+        val dark = look.dark ?: kept.optJSONObject("dark")?.let(::strings)
+        val body = look.body(light, dark) ?: return false
+        about().let { about -> for (key in about.keys()) body.put(key, about.get(key)) }
+        light?.let { kept.put("light", JSONObject(it)) }
+        dark?.let { kept.put("dark", JSONObject(it)) }
+        storage.set("app_look", kept.toString())
+        val version = "${config.appVersion ?: ""}|$SDK_VERSION"
+        val encoded = canonical(body)
+        val t = now()
+        if (kept.optString("stopped") == version || kept.optString("sent") == encoded) return false
+        if (kept.has("at") && t - kept.optLong("at") < 86_400_000L) return false
+        val outcome = sendReport("/v1/app-look", body)
+        if (outcome == Report.RETRY) return false
+        if (outcome == Report.UNSUPPORTED) kept.put("stopped", version) else kept.put("sent", encoded).put("at", t)
+        storage.set("app_look", kept.toString())
+        return outcome == Report.SENT
+    }
+
+    /**
+     * Records a slot this app has shown, with its size in dp, and reports the list, which replaces this install's last
+     * report. Sent when a slot or its screen is new, otherwise at most once a day. Slots that appear together go in
+     * one report.
+     */
+    fun slotSeen(id: String, screen: String? = null, width: Int? = null, height: Int? = null) {
+        if (!canCollect || !isSlotId(id)) return
+        val due = synchronized(this) {
+            val before = slots.remove(id)
+            fun size(v: Int?) = v?.takeIf { it >= 1 }?.coerceAtMost(4000)
+            slots[id] = SlotSeen(id, (screen ?: screenName)?.take(100)?.ifEmpty { null }, size(width) ?: before?.width, size(height) ?: before?.height)
+            while (slots.size > 20) slots.remove(slots.keys.first())
+            !slotsDue.also { slotsDue = true }
+        }
+        if (due) later(500) { executor.execute { sendSlots() } }
+    }
+
+    internal fun sendSlots(): Boolean {
+        val list = synchronized(this) {
+            slotsDue = false
+            slots.values.sortedBy { it.id }
+        }
+        if (!canCollect || list.isEmpty()) return false
+        storage.set("slots.seen", SlotSeen.save(list))
+        val kept = stored("slots.report")
+        val version = "${config.appVersion ?: ""}|$SDK_VERSION"
+        // Sizes move with the window, so only a new slot or screen is worth sending before the day is out.
+        val sent = list.joinToString("\n") { "${it.id} ${it.screen ?: ""}" }
+        val t = now()
+        if (kept.optString("stopped") == version) return false
+        if (kept.optString("sent") == sent && t - kept.optLong("at") < 86_400_000L) return false
+        val body = about().put("v", 1).put("slots", JSONArray(list.map { it.json() }))
+        // The server refuses a report from an install it does not know yet.
+        if (synchronized(this) { pendingRegister } != null) flushNow(force = true)
+        val outcome = sendReport("/v1/slots", body)
+        if (outcome == Report.RETRY) return false
+        val mark = if (outcome == Report.UNSUPPORTED) JSONObject().put("stopped", version) else JSONObject().put("sent", sent).put("at", t)
+        storage.set("slots.report", mark.toString())
+        return outcome == Report.SENT
+    }
+
+    private fun stored(key: String) = storage.get(key)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+
+    private fun strings(j: JSONObject): Map<String, String> = j.keys().asSequence().associateWith { j.optString(it) }
+
+    private fun about(): JSONObject {
+        val about = JSONObject().put("installId", installId).put("platform", "android").put("sdk", "android").put("sdkVersion", SDK_VERSION).put("build", buildKind)
+        config.appVersion?.takeIf { Regex("^[A-Za-z0-9._+-]{1,32}$").matches(it) }?.let { about.put("appVersion", it) }
+        return about
+    }
+
+    private enum class Report { SENT, UNSUPPORTED, RETRY }
+
+    /** A report about the app, not the person: sent without flushing queued events early. */
+    private fun sendReport(path: String, body: JSONObject): Report {
+        val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
+        config.appId?.let { headers["x-engage-app"] = it }
+        val (status, reply) = runCatching { transport.exchange(config.endpoint.trimEnd('/') + path, headers, body.toString()) }.getOrNull() ?: return Report.RETRY
+        // A refused body stays refused, so it counts as sent.
+        if (status in listOf(200, 400, 413, 422)) return Report.SENT
+        if (status == 404 && "unknown_install" !in reply) return Report.UNSUPPORTED
+        return Report.RETRY
     }
 
     /** The App Inbox for this person, or null when it cannot be read. Call it off the main thread. */

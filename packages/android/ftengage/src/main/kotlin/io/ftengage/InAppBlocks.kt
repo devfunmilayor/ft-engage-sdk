@@ -286,21 +286,11 @@ internal class BlockViews(
     }
 
     private fun countdown(b: DesignBlock.Countdown): View {
-        val label = b.label?.let { "$it " } ?: ""
         val view = text("", 16f, true)
         view.contentDescription = b.label
-        fun words(): String {
-            val left = (b.until - System.currentTimeMillis()) / 1000
-            if (left <= 0) return "${label}Ended"
-            val d = left / 86_400
-            val h = left % 86_400 / 3_600
-            val m = left % 3_600 / 60
-            val s = left % 60
-            return label + if (d > 0) "${d}d ${h}h ${m}m" else if (h > 0) "${h}h ${"%02d".format(m)}m ${"%02d".format(s)}s" else "${m}m ${"%02d".format(s)}s"
-        }
         val tick = object : Runnable {
             override fun run() {
-                view.text = words()
+                view.text = countdownWords(b.label, b.until)
                 if (b.until > System.currentTimeMillis()) view.postDelayed(this, 1000)
             }
         }
@@ -308,7 +298,7 @@ internal class BlockViews(
             override fun onViewAttachedToWindow(v: View) { v.post(tick) }
             override fun onViewDetachedFromWindow(v: View) { v.removeCallbacks(tick) }
         })
-        view.text = words()
+        view.text = countdownWords(b.label, b.until)
         return view
     }
 
@@ -354,4 +344,16 @@ internal fun copyToClipboard(context: Context, value: String) {
         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("code", value))
     }
     runCatching { Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show() }
+}
+
+/** The time left, as a countdown block says it. */
+internal fun countdownWords(label: String?, until: Long): String {
+    val before = label?.let { "$it " } ?: ""
+    val left = (until - System.currentTimeMillis()) / 1000
+    if (left <= 0) return "${before}Ended"
+    val d = left / 86_400
+    val h = left % 86_400 / 3_600
+    val m = left % 3_600 / 60
+    val s = left % 60
+    return before + if (d > 0) "${d}d ${h}h ${m}m" else if (h > 0) "${h}h ${"%02d".format(m)}m ${"%02d".format(s)}s" else "${m}m ${"%02d".format(s)}s"
 }

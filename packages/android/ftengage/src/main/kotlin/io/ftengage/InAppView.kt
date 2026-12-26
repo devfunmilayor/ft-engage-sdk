@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
@@ -41,6 +42,7 @@ internal class InAppControls(
     val dark: InAppStyle,
     val onAction: ((EngageAction) -> Boolean)?,
     val onCustom: ((Map<String, Any?>) -> Unit)?,
+    val design: EngageDesign? = null,
     /** Told just before the SDK asks for notification permission, so the answer can be reported. */
     val onAskPermission: (Activity) -> Unit = {},
 )
@@ -98,13 +100,44 @@ object FtEngageInApp {
         darkStyle: InAppStyle? = null,
         onAction: ((EngageAction) -> Boolean)? = null,
         onCustom: ((Map<String, Any?>) -> Unit)? = null,
+    ) = start(engage, application, null, style, darkStyle, onAction, onCustom)
+
+    /**
+     * As [attach] above, saying what messages that match your app cannot read from your theme. [design] applies to
+     * messages set to match your app in the console; [EngageSlotView] takes its own.
+     */
+    fun attach(
+        engage: FtEngage,
+        application: Application,
+        design: EngageDesign?,
+        style: InAppStyle = InAppStyle(),
+        darkStyle: InAppStyle? = null,
+        onAction: ((EngageAction) -> Boolean)? = null,
+        onCustom: ((Map<String, Any?>) -> Unit)? = null,
+    ) = start(engage, application, design, style, darkStyle, onAction, onCustom)
+
+    private fun start(
+        engage: FtEngage,
+        application: Application,
+        design: EngageDesign?,
+        style: InAppStyle,
+        darkStyle: InAppStyle?,
+        onAction: ((EngageAction) -> Boolean)?,
+        onCustom: ((Map<String, Any?>) -> Unit)?,
     ) {
         val engine = engage.inApp ?: return
         stop?.invoke()
         val answered = { context: Context -> work.execute { engage.setPush(FtEngagePush.status(context)) } }
-        val controls = InAppControls(engine, { name, props -> engage.track(name, props) }, style, darkStyle ?: if (style == InAppStyle()) DARK else style, onAction, onCustom) { activity ->
+        val controls = InAppControls(engine, { name, props -> engage.track(name, props) }, style, darkStyle ?: if (style == InAppStyle()) DARK else style, onAction, onCustom, design) { activity ->
             val context = activity.applicationContext
             permission.asked { answered(context) }
+        }
+        engage.drawsInApp()
+        engage.buildKind = if (application.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) "debug" else "release"
+        val report = Runnable {
+            val activity = current?.get() ?: return@Runnable
+            val look = runCatching { EngageTheme.appLook(activity, controls.design, controls.style, controls.dark) }.getOrNull() ?: return@Runnable
+            work.execute { engage.reportAppLook(look) }
         }
         stop = engine.subscribe { message -> main.post { current?.get()?.let { present(it, message, controls) } } }
         application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
@@ -112,6 +145,8 @@ object FtEngageInApp {
                 current = WeakReference(a)
                 permission.resumed()
                 work.execute { engine.refresh() }
+                main.removeCallbacks(report)
+                main.postDelayed(report, 2_000)
             }
             override fun onActivityPaused(a: Activity) {}
             override fun onActivityCreated(a: Activity, b: Bundle?) {}
@@ -161,11 +196,11 @@ object FtEngageInApp {
     private fun reduceMotion(activity: Activity): Boolean =
         runCatching { Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
 
-    private fun open(activity: Activity, url: String) {
+    internal fun open(activity: Activity, url: String) {
         runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
 
-    private fun askForNotifications(activity: Activity) {
+    internal fun askForNotifications(activity: Activity) {
         runCatching {
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 activity.requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 7821)
@@ -212,6 +247,7 @@ object FtEngageInApp {
             }
             if (design.pages.isEmpty()) design = plainDesign(m)
         }
+        if (design.adapt == 1 && design.pages.isNotEmpty()) return presentAdaptive(activity, root, m, design, c)
         val look = look(activity, design, c)
         val layout = if (design.layout == "custom") "modal" else design.layout
         val position = design.position ?: when (layout) { "sheet" -> InAppPosition.BOTTOM; "banner" -> InAppPosition.TOP; else -> InAppPosition.CENTER }
@@ -322,6 +358,65 @@ object FtEngageInApp {
         shell.engageSensitive = true
         overlay = WeakReference(shell)
         animateIn(activity, holder, look, layout, position)
+        c.engine.shown(m)
+        return shell
+    }
+
+    private fun presentAdaptive(activity: Activity, root: ViewGroup, m: InAppMessage, design: InAppDesign, c: InAppControls): View {
+        var tapped = false
+        var done = false
+        var layer: View? = null
+
+        fun leave() {
+            if (done) return
+            done = true
+            layer?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            if (tapped) c.engine.finished(m) else c.engine.dismissed(m)
+        }
+
+        var card: AdaptiveCard? = null
+        val host = ActionHost(
+            handler = c.onAction,
+            open = { open(activity, it) },
+            page = { card?.go(it) },
+            copy = { copyToClipboard(activity, it) },
+            track = { c.track(it, mapOf("message" to m.id)) },
+            pushPermission = {
+                c.onAskPermission(activity)
+                askForNotifications(activity)
+            },
+        )
+        val shell = AdaptiveShell(activity) { shell ->
+            val look = resolveLook(design, EngageTheme.environment(activity, c.design, c.style, c.dark))!!
+            val made = AdaptiveCard(
+                activity, design, look, m.title, inline = false,
+                onButton = { actions, _ ->
+                    if (!tapped && !dismissOnly(actions)) {
+                        tapped = true
+                        c.engine.tapped(m)
+                    }
+                    if (runActions(actions, host) == Outcome.CLOSE) leave()
+                },
+                onRate = { event, value -> c.track(event, mapOf("message" to m.id, "value" to value)) },
+                onClose = ::leave,
+            )
+            card = made
+            shell.place(made, design, ::leave)
+        }
+        layer = shell
+        val drawn = card!!
+        val banner = drawn.look.frame.presentation == "banner"
+        val params = if (banner) {
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, if (drawn.look.frame.place.startsWith("bottom")) Gravity.BOTTOM else Gravity.TOP)
+        } else {
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        root.addView(shell, params)
+        shell.engageSensitive = true
+        overlay = WeakReference(shell)
+        val density = activity.resources.displayMetrics.density
+        val motion = Look(0, 0, 0, 0, 0f, 0f, null, null, drawn.look.motion, density)
+        animateIn(activity, drawn, motion, design.layout, design.position ?: InAppPosition.CENTER)
         c.engine.shown(m)
         return shell
     }

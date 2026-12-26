@@ -82,6 +82,9 @@ public struct EngageConfig: Sendable {
     public var requireConsent = false
     /// In-app messages built in the console. Draw them with `FtEngageInApp.attach` or your own UI.
     public var inAppMessages = true
+    /// Send the app's brand colours, font names and shapes so the console can preview messages in them. On by default;
+    /// false stops the upload, messages still match your app.
+    public var shareDesign = true
     /// Real-screen frames and replay, masked on the device. Off until set.
     public var frames: FrameConfig?
     /// Engage Edge AI: models on the device that read what a screen is for, what an error means and when the person
@@ -129,6 +132,11 @@ public actor FtEngage {
     public private(set) var deviceSecret: String
     private var queue: [[String: Any]] = []
     private var pendingRegister: [String: Any]?
+    /// What this app draws, told to the server with the in-app feed. Nil until something here draws in-app messages.
+    private var renderer: Int?
+    private var slots: [EngageSlotSeen] = []
+    private var slotsDue: Task<Bool, Never>?
+    private var reportingLook: Task<Bool, Never>?
     private var pendingIdentify: [String: Any]?
     private var pendingLogout = false
     private var syncOff = false
@@ -192,6 +200,8 @@ public actor FtEngage {
         installId = id
         deviceSecret = keptDeviceSecret(storage)
         userId = storage.get("user")
+        renderer = storage.get("inapp.renderer") == String(inAppRenderer) ? inAppRenderer : nil
+        slots = EngageSlotSeen.load(storage.get("slots.seen"))
         consent = storage.get("consent")
         pendingInstallSource = storage.get("install_source").flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         if let data = storage.get("queue")?.data(using: .utf8), let saved = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] { queue = saved }
@@ -208,6 +218,7 @@ public actor FtEngage {
             storage.set("crash", nil)
             storage.set("queue", Self.encode(queue))
         }
+        inApp?.setConsented(consented)
         framePost.send = { [weak self] body in await self?.postStatus("/v1/replay/frames", body) }
         inApp?.bind(
             report: { [weak self] name, props in Task { await self?.track(name, props) } },
@@ -315,11 +326,145 @@ public actor FtEngage {
         await flush(force: true)
         var base = config.endpoint.absoluteString
         while base.hasSuffix("/") { base.removeLast() }
-        guard let url = URL(string: base + "/v1/in-app?installId=" + installId) else { return nil }
+        guard let url = URL(string: base + "/v1/in-app?installId=" + installId + (renderer.map { "&renderer=\($0)" } ?? "")) else { return nil }
         var headers = ["authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret]
         headers["x-engage-app"] = config.appId
         guard let (status, data) = try? await reader.get(url, headers: headers), status == 200 else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    /// Says this app draws adaptive designs and slots, so the server sends it slot messages. `FtEngageInApp.attach` and
+    /// `EngageSlot` call it; call it yourself only if you draw slots your own way.
+    public func drawsInApp() async {
+        guard renderer != inAppRenderer, let inApp else { return }
+        renderer = inAppRenderer
+        storage.set("inapp.renderer", String(inAppRenderer))
+        await inApp.refresh(force: true)
+    }
+
+    /// Tells FT.Engage the app's brand colours, type and shape, so the console can preview messages in them. Sent only
+    /// when it changed, at most once a day, and never without consent or with `shareDesign` off. The last light and
+    /// dark colours seen are kept and sent together. True when the server took this report.
+    @discardableResult
+    public func reportAppLook(_ look: EngageAppLook) async -> Bool {
+        guard config.shareDesign, canCollect else { return false }
+        let before = reportingLook
+        let task = Task { () -> Bool in
+            _ = await before?.value
+            return await self.sendLook(look)
+        }
+        reportingLook = task
+        return await task.value
+    }
+
+    private func sendLook(_ look: EngageAppLook) async -> Bool {
+        var kept = stored("app_look")
+        let light = look.light ?? kept["light"] as? [String: String]
+        let dark = look.dark ?? kept["dark"] as? [String: String]
+        guard canCollect, var body = look.body(light: light, dark: dark) else { return false }
+        body.merge(about()) { $1 }
+        kept["light"] = light
+        kept["dark"] = dark
+        storage.set("app_look", Self.encode(kept))
+        let version = "\(config.appVersion ?? "")|\(ftEngageSdkVersion)"
+        let encoded = Self.encode(body)
+        let t = now().timeIntervalSince1970
+        if kept["stopped"] as? String == version || kept["sent"] as? String == encoded { return false }
+        if let at = kept["at"] as? Double, t - at < 86_400 { return false }
+        let outcome = await sendReport("/v1/app-look", body)
+        if outcome == .retry { return false }
+        if outcome == .unsupported {
+            kept["stopped"] = version
+        } else {
+            kept["sent"] = encoded
+            kept["at"] = t
+        }
+        storage.set("app_look", Self.encode(kept))
+        return outcome == .sent
+    }
+
+    /// Records a slot this app has shown and reports the list, which replaces this install's last report. Sent when a
+    /// slot or its screen is new, otherwise at most once a day. Slots that appear together go in one report. True
+    /// when the server took a report.
+    @discardableResult
+    public func slotSeen(_ id: String, screen: String? = nil, width: Double? = nil, height: Double? = nil) async -> Bool {
+        guard canCollect, InAppEngine.isSlotId(id) else { return false }
+        func size(_ v: Double?) -> Int? { v.flatMap { $0.isFinite && $0 >= 1 ? min(4000, Int($0.rounded())) : nil } }
+        let before = slots.first { $0.id == id }
+        var seen = EngageSlotSeen(id: id, screen: (screen ?? screenName).map { String($0.prefix(100)) }, width: size(width) ?? before?.width, height: size(height) ?? before?.height)
+        if seen.screen?.isEmpty == true { seen.screen = nil }
+        slots.removeAll { $0.id == id }
+        slots.append(seen)
+        if slots.count > 20 { slots.removeFirst(slots.count - 20) }
+        if let due = slotsDue { return await due.value }
+        let due = Task { () -> Bool in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            return await self.sendSlots()
+        }
+        slotsDue = due
+        return await due.value
+    }
+
+    private func sendSlots() async -> Bool {
+        slotsDue = nil
+        guard canCollect, !slots.isEmpty else { return false }
+        let list = slots.sorted { $0.id < $1.id }
+        storage.set("slots.seen", EngageSlotSeen.save(list))
+        let kept = stored("slots.report")
+        let version = "\(config.appVersion ?? "")|\(ftEngageSdkVersion)"
+        // Sizes move with the window, so only a new slot or screen is worth sending before the day is out.
+        let sent = list.map { "\($0.id) \($0.screen ?? "")" }.joined(separator: "\n")
+        let t = now().timeIntervalSince1970
+        if kept["stopped"] as? String == version { return false }
+        if kept["sent"] as? String == sent, let at = kept["at"] as? Double, t - at < 86_400 { return false }
+        var body = about()
+        body["v"] = 1
+        body["slots"] = list.map(\.json)
+        // The server refuses a report from an install it does not know yet.
+        if pendingRegister != nil { await flush(force: true) }
+        let outcome = await sendReport("/v1/slots", body)
+        if outcome == .retry { return false }
+        let mark: [String: Any] = outcome == .unsupported ? ["stopped": version] : ["sent": sent, "at": t]
+        storage.set("slots.report", Self.encode(mark))
+        return outcome == .sent
+    }
+
+    private func stored(_ key: String) -> [String: Any] {
+        storage.get(key)?.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+    }
+
+    private func about() -> [String: Any] {
+        #if DEBUG
+        let build = "debug"
+        #else
+        let build = "release"
+        #endif
+        var about: [String: Any] = ["installId": installId, "platform": "ios", "sdk": "ios", "sdkVersion": ftEngageSdkVersion, "build": build]
+        if let v = config.appVersion, v.range(of: "^[A-Za-z0-9._+-]{1,32}$", options: .regularExpression) != nil { about["appVersion"] = v }
+        return about
+    }
+
+    private enum ReportOutcome { case sent, unsupported, retry }
+
+    /// A report about the app, not the person: sent without flushing queued events early.
+    private func sendReport(_ path: String, _ body: [String: Any]) async -> ReportOutcome {
+        var base = config.endpoint.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        var headers = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret]
+        headers["x-engage-app"] = config.appId
+        guard let url = URL(string: base + path), let data = try? JSONSerialization.data(withJSONObject: body) else { return .retry }
+        var status = 0, reply = Data()
+        if let exchanger = transport as? EngageExchanger {
+            guard let answer = try? await exchanger.exchange(url, headers: headers, body: data) else { return .retry }
+            (status, reply) = answer
+        } else {
+            guard let answer = try? await transport.post(url, headers: headers, body: data) else { return .retry }
+            status = answer
+        }
+        // A refused body stays refused, so it counts as sent.
+        if [200, 400, 413, 422].contains(status) { return .sent }
+        if status == 404, !(String(data: reply, encoding: .utf8) ?? "").contains("unknown_install") { return .unsupported }
+        return .retry
     }
 
     /// The App Inbox for this person, or nil when it cannot be read.
@@ -384,6 +529,7 @@ public actor FtEngage {
         if sid == nil || t.timeIntervalSince(lastActivity) > config.sessionTimeout {
             if let old = sid { enqueue("session.ended", ["sid": old], at: lastActivity) }
             sid = Ids.session()
+            inApp?.setSession(sid!)
             reportedInSession = 0
             reported.removeAll()
             lastActivity = t
@@ -401,6 +547,7 @@ public actor FtEngage {
     public func setConsent(_ granted: Bool) async {
         consent = granted ? "granted" : "denied"
         storage.set("consent", consent)
+        inApp?.setConsented(canCollect)
         if granted {
             await flush(force: true)
             return
@@ -427,6 +574,9 @@ public actor FtEngage {
         pendingLogout = false
         userId = nil
         consent = nil
+        inApp?.setConsented(canCollect)
+        slots = []
+        for key in ["app_look", "slots.seen", "slots.report"] { storage.set(key, nil) }
         sid = nil
         trail.clear()
         struggle.forget()

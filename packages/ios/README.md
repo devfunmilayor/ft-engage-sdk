@@ -106,6 +106,30 @@ SwiftUI: `.engageInApp(engage, style:, onAction:, onCustom:)`. The older `open:`
 
 A message can be a card, a banner, a bottom sheet, full screen, a swipeable carousel, a picture with tappable areas, or your own. It can hold headings, text, pictures, up to three buttons with several actions each, a rating, a countdown and a code to copy. It sets its own colours, corner radius and animation on top of your `InAppStyle`, follows Dark Mode, Dynamic Type, VoiceOver and Reduce Motion, and keeps its pictures on the device.
 
+### Messages that match your app (unreleased)
+
+A message set to match your app in the console takes the window's `tintColor`, the system background and label colours, light or dark, Dynamic Type (up to 200%), right to left, reduced motion and increased contrast, fits phones, tablets and landscape, and corrects weak contrast. It is worked out on the device, and again when the theme, text size or window changes while the message is open. Say only what cannot be read:
+
+```swift
+FtEngageInApp.attach(engage, design: EngageDesign(radius: 12, font: "Inter"))
+// SwiftUI: .engageInApp(engage, design: EngageDesign(primary: UIColor(named: "Brand")))
+```
+
+`EngageDesign` takes `primary`, `onPrimary`, `surface`, `onSurface`, `muted`, `outline` (also per mode in `light:` and `dark:`), `radius`, `buttonRadius`, `buttonHeight`, `font`, `headingFont`, `baseSize` and `space`. A colour set on the campaign wins, then `design`, then what you changed in `InAppStyle`, then the app's own. SwiftUI's `.tint` is not the window's tint: pass it as `primary`. Messages saved without this setting are drawn as before.
+
+So the console can preview messages in your app's look, the SDK sends those colours, font names, sizes and corner shapes when they change, at most once a day. It never sends text size, contrast or other settings of the person, the window size or anything on screen, and reads nothing while increased contrast is on. Turn it off with `config.shareDesign = false`; messages still match your app.
+
+### Slots (unreleased)
+
+A slot is a place in your own screen that the console fills with a banner or a carousel.
+
+```swift
+EngageSlot(engage, id: "home_top")                               // SwiftUI
+stack.addArrangedSubview(EngageSlotView(engage, id: "home_top")) // UIKit, with Auto Layout
+```
+
+An empty slot takes no space, and a message fetched earlier is drawn at once, also offline. Pass `screen:` to name the screen in the console, and `onAction:` to open your screens from its buttons. Going somewhere from a slot keeps the message there; closing it hides it for good. `inapp.shown` is sent once per session, when half of it is inside the window.
+
 `onAction` is offered `openScreen`, `openUrl`, `deepLink`, `openChat` and `pushPermission`. Return `true` when you handled one. Without a handler, `openUrl` and `deepLink` open with the system (never `javascript:`, `data:` or `file:`), and `pushPermission` asks for notification permission. `close`, `page`, `copy` and `track` are always handled by the SDK. Tapping a button counts one click however many actions it runs.
 
 Tell the console which screens your app can open, so every button, push and link can pick one from a list. Call it on every launch; it sends once and only when the list changed:

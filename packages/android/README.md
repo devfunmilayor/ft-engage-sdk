@@ -142,6 +142,29 @@ engage.registerScreens(listOf(EngageScreen("/cards", "Cards"), EngageScreen("/tr
 
 From 0.27 every session also reports `app.opened`, so messages that start on "App opened" show on Android.
 
+### Messages that match your app (unreleased)
+
+A message set to match your app in the console takes your activity theme's surface, text and primary colours (Material or AppCompat attributes, else the platform's), its font, light or dark, the text size (up to 200%), right to left (with `android:supportsRtl`), reduced motion and high contrast text, fits phones, tablets and landscape, and corrects weak contrast. It is worked out on the device. A Compose theme cannot be read, so say it once, along with anything else the XML theme does not carry:
+
+```kotlin
+FtEngageInApp.attach(engage, this, design = EngageDesign(primary = getColor(R.color.brand), radius = 12f, font = "inter"))
+```
+
+`EngageDesign` takes `primary`, `onPrimary`, `surface`, `onSurface`, `muted`, `outline` (also per mode in `light` and `dark`), `radius`, `buttonRadius`, `buttonHeight`, `font`, `headingFont`, `baseSize` and `space`. A colour set on the campaign wins, then `design`, then what you changed in `InAppStyle`, then the theme. Messages saved without this setting are drawn as before.
+
+So the console can preview messages in your app's look, the SDK sends those colours, font names, sizes and corner shapes when they change, at most once a day. It never sends text size, contrast or other settings of the person, the window size or anything on screen, and reads nothing while high contrast is on. Turn it off with `EngageConfig(shareDesign = false)`; messages still match your app.
+
+### Slots (unreleased)
+
+A slot is a place in your own screen that the console fills with a banner or a carousel. Give it the full width and let it choose its height:
+
+```kotlin
+column.addView(EngageSlotView(this, engage, "home_top"))                  // Views
+AndroidView({ EngageSlotView(it, engage, "home_top") }, Modifier.fillMaxWidth()) // Compose
+```
+
+The context must be an activity's. An empty slot takes no space, and a message fetched earlier is drawn at once, also offline. Pass `screen` to name the screen in the console, `design` as above, and `onAction` to open your screens from its buttons. Going somewhere from a slot keeps the message there; closing it hides it for good. `inapp.shown` is sent once per session, when half of it can be seen.
+
 ## Device secret
 
 The SDK makes a secret, keeps it with the install id and sends it with its requests, so a key and an install id are not enough to read this device's chat or inbox. `FtEngageChat.start` finds it in the same storage as the SDK. If you pass `installId` with a different storage, pass `deviceSecret` from `FtEngage` as well.
