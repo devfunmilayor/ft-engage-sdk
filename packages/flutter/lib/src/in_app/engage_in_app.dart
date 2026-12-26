@@ -10,6 +10,7 @@ import 'design_actions.dart';
 import 'design_view.dart';
 import 'engage_design.dart';
 import 'in_app_card.dart';
+import 'in_app_scope.dart';
 
 /// What your app gets for a message with a custom design: draw it yourself,
 /// then say what the person did so it is still counted.
@@ -220,7 +221,16 @@ class _EngageInAppState extends State<EngageInApp> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => InAppScope(
+    onEngageAction: widget.onEngageAction,
+    // ignore: deprecated_member_use_from_same_package
+    legacy: widget.onAction,
+    style: widget.style,
+    design: widget.design,
+    child: _build(context),
+  );
+
+  Widget _build(BuildContext context) {
     final m = _current;
     final design = m?.design;
     if (m != null && design != null && !_selfDrawn) {

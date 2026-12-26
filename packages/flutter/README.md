@@ -29,6 +29,16 @@ EngageInApp(
 
 So the console can preview messages in your app's look, `EngageInApp` sends those theme colours, font names, sizes and corner shapes when they change, at most once a day. It never sends text size, contrast or other settings of the person, the window size or anything on screen. Turn it off with `FtEngage.init(shareDesign: false)`; messages still match your app.
 
+## Slots
+
+A slot is a place inside your own screens that the console fills with a banner or a carousel:
+
+```dart
+EngageSlot(engage: engage, id: 'home_top')
+```
+
+The highest priority message fills it, without a trigger or show limit, and it never appears over your app. An empty slot takes no space, a closed message stays closed, and a message fetched earlier is there on the first frame. Buttons use the `onEngageAction` of your `EngageInApp`, or the one you pass. The slot's id, screen and size are reported so the console can offer it. See [in-app messages](https://github.com/devfunmilayor/ft-engage-sdk/blob/main/docs/in-app.md#slots).
+
 ## What was bought
 
 Add a `sku` property to the event that carries the revenue, with the same code the product has in your catalogue. FT.Engage then shows which products sell, which are bought together and how demand is moving. See [the `sku` convention](../../docs/event-naming.md#what-was-bought-sku).

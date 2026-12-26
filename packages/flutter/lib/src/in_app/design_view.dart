@@ -24,6 +24,8 @@ class InAppDesignView extends StatefulWidget {
     required this.onClose,
     required this.onRate,
     this.mapped,
+    this.inline = false,
+    this.onTap,
   });
 
   final InAppMessage message;
@@ -34,6 +36,12 @@ class InAppDesignView extends StatefulWidget {
   final void Function({required bool acted}) onClose;
   final OnRate onRate;
   final EngageDesign? mapped;
+
+  /// Drawn inside the app's own screen, in a slot, not over it.
+  final bool inline;
+
+  /// Told what a button or picture area is about to do.
+  final void Function(List<EngageAction> actions)? onTap;
 
   @override
   State<InAppDesignView> createState() => _InAppDesignViewState();
@@ -66,9 +74,13 @@ class _InAppDesignViewState extends State<InAppDesignView> {
   void _closeNow() => widget.onClose(acted: _acted);
 
   Future<void> _run(List<EngageAction> actions) async {
+    widget.onTap?.call(actions);
     final result = await _runner.run(actions);
     if (result.acted) _acted = true;
-    if (result.close && mounted) widget.onClose(acted: _acted);
+    // A slot's close is kept even when the action has already left the screen.
+    if (result.close && (mounted || widget.inline)) {
+      widget.onClose(acted: _acted);
+    }
   }
 
   DesignTheme _theme(BuildContext context, Color background) {
@@ -112,6 +124,7 @@ class _InAppDesignViewState extends State<InAppDesignView> {
         run: _run,
         onRate: widget.onRate,
         onClose: () => widget.onClose(acted: _acted),
+        inline: widget.inline,
         entrance: (animation, position, child) =>
             _Entrance(animation: animation, position: position, child: child),
       );
@@ -127,6 +140,7 @@ class _InAppDesignViewState extends State<InAppDesignView> {
     final banner = layout == InAppDesignLayout.banner;
     final position = _position();
     final dim = !banner;
+    final inline = widget.inline;
     final reduce = MediaQuery.disableAnimationsOf(context);
 
     Widget page = KeyedSubtree(
@@ -196,7 +210,13 @@ class _InAppDesignViewState extends State<InAppDesignView> {
             alignment: Alignment.topRight,
             child: Semantics(
               button: true,
-              label: MaterialLocalizations.of(context).closeButtonLabel,
+              label:
+                  (Localizations.of<MaterialLocalizations>(
+                            context,
+                            MaterialLocalizations,
+                          ) ??
+                          const DefaultMaterialLocalizations())
+                      .closeButtonLabel,
               child: IconButton(
                 key: const Key('ft-in-app-close'),
                 visualDensity: VisualDensity.compact,
@@ -208,15 +228,27 @@ class _InAppDesignViewState extends State<InAppDesignView> {
         : const SizedBox(height: 8);
 
     final radius = theme.radius;
+    final corners = fullscreen
+        ? BorderRadius.zero
+        : sheet
+        ? BorderRadius.vertical(top: Radius.circular(radius))
+        : BorderRadius.circular(banner ? radius.clamp(8, 20) : radius);
     final card = Material(
       key: Key('ft-in-app-${widget.message.id}'),
       color: background,
-      elevation: banner ? 8 : 12,
-      borderRadius: fullscreen
-          ? BorderRadius.zero
-          : sheet
-          ? BorderRadius.vertical(top: Radius.circular(radius))
-          : BorderRadius.circular(banner ? radius.clamp(8, 20) : radius),
+      elevation: inline
+          ? 0
+          : banner
+          ? 8
+          : 12,
+      borderRadius: inline ? null : corners,
+      shape: inline
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(radius.clamp(0, 20)),
+              side: BorderSide(color: scheme.outlineVariant),
+            )
+          : null,
+      clipBehavior: inline ? Clip.antiAlias : Clip.none,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           banner ? 12 : 20,
@@ -225,6 +257,7 @@ class _InAppDesignViewState extends State<InAppDesignView> {
           banner ? 12 : 20,
         ),
         child: SingleChildScrollView(
+          primary: inline ? false : null,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -233,6 +266,8 @@ class _InAppDesignViewState extends State<InAppDesignView> {
         ),
       ),
     );
+
+    if (inline) return card;
 
     Widget body;
     if (fullscreen) {

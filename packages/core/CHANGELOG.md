@@ -4,6 +4,8 @@
 
 - Adaptive in-app designs: `resolveLook` works out colours, shape, size and rows from a design with `adapt: 1`, the app's theme and the window. `InAppDesign` now reads `adapt`, `style.dark` and each block's `align` and `row`.
 - `EngageClient.reportAppLook` sends the app's brand colours, type and shape to `POST /v1/app-look`: only when they change, at most once a day, within the consent gate, and not with `EngageConfig.shareDesign: false`.
+- Slots: `InAppMessage.slot`, and `InAppEngine.slotMessage`, `slotShown`, `slotTapped`, `slotClosed` and `onChange` for drawing them. A slot message is never offered on `due`.
+- `EngageClient.slotSeen` reports the slots an install has shown to `POST /v1/slots`.
 - `EngageConfig.renderer` tells the server, with the in-app feed, what can be drawn.
 
 ## 0.39.0

@@ -464,7 +464,7 @@ void main() {
     tester,
   ) async {
     final app = await show(tester, design(_plain));
-    expect(app.server.reads.first.queryParameters['renderer'], '1');
+    expect(app.server.reads.first.queryParameters['renderer'], '2');
   });
 
   testWidgets('the app look is reported from the theme and the mapping', (

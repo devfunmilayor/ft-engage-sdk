@@ -163,7 +163,11 @@ A reply to a problem the person reported (see [issues](issues.md)) comes in the 
 
 ## Slots
 
-A slot is a place inside your own screens, such as a home banner or a row of offers, that the console fills with a banner or a carousel. The web, React, React Native, iOS and Android packages draw slots; Flutter and Unity do not yet.
+A slot is a place inside your own screens, such as a home banner or a row of offers, that the console fills with a banner or a carousel. The Flutter, web, React, React Native, iOS and Android packages draw slots; Unity does not yet.
+
+```dart
+EngageSlot(engage: engage, id: 'home_top')                             // Flutter
+```
 
 ```ts
 mountSlot(engage, document.getElementById('home-top')!, 'home_top');   // web
@@ -181,11 +185,13 @@ EngageSlot(engage, id: "home_top")                                     // SwiftU
 EngageSlotView(context, engage, "home_top")                            // Android; wrap in AndroidView for Compose
 ```
 
+In Flutter the slot takes the `onEngageAction`, `style` and `design` of the `EngageInApp` above it, or its own. Without a handler, a button that opens a screen or a link does nothing but close the message.
+
 - The id is up to 40 lower-case letters, numbers and underscores, starting with a letter. The app reports up to 20 of the slots it has shown, with their screen and size, so the console can offer them.
 - The highest priority message fills the slot; ties go to the most recently updated. A slot message has no trigger or show limit and never appears over the app.
 - Closing it hides that message for good and the next one takes the slot. Held-back people are passed over and reported once as `inapp.held`.
-- `inapp.shown` is sent once per session for each message, when it comes into view on the web, iOS and Android and when it is drawn in React Native.
-- An empty slot takes no space. A message fetched earlier shows at once, also offline. It cannot expire on a device that stays offline.
+- `inapp.shown` is sent once per session for each message, when it comes into view on Flutter, the web, iOS and Android and when it is drawn in React Native.
+- An empty slot takes no space. A message fetched earlier shows at once, also offline (a picture in it needs the network or the platform's own cache; Flutter keeps none between runs). It cannot expire on a device that stays offline.
 
 ## How a message is chosen
 

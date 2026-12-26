@@ -72,7 +72,7 @@ class EngageConfig {
   final SealPolicy seal;
 
   /// What the package drawing in-app messages can draw (1: adaptive designs,
-  /// alignment and columns), told to the server with the in-app feed. Null
+  /// alignment and columns; 2: also slots), told to the server with the in-app feed. Null
   /// when nothing here draws them.
   final int? renderer;
 
