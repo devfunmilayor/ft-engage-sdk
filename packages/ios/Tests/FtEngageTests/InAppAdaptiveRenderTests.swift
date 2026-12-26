@@ -173,10 +173,19 @@ final class InAppAdaptiveRenderTests: XCTestCase {
     }
 
     func testASlotDrawsAtOnceIsCountedWhenSeenAndCollapsesWhenClosed() async throws {
+        try await slotDrawsAndCloses(adapt: true)
+    }
+
+    func testASlotDrawsADesignSavedWithoutAdaptAsSaved() async throws {
+        try await slotDrawsAndCloses(adapt: false)
+    }
+
+    private func slotDrawsAndCloses(adapt: Bool) async throws {
         let w = window(), log = Log()
         func slot(_ id: String, _ priority: Int) -> [String: Any] {
             let blocks: [[String: Any]] = [["type": "heading", "text": "Offer \(id)"], ["type": "button", "label": "Open", "actions": [["type": "openScreen", "route": "/offers"]]]]
-            let design: [String: Any] = ["layout": "banner", "adapt": 1, "pages": [["blocks": blocks]]]
+            var design: [String: Any] = ["layout": "banner", "style": ["background": "#102030", "text": "#FFFFFF"], "pages": [["blocks": blocks]]]
+            if adapt { design["adapt"] = 1 }
             return ["id": id, "trigger": ["event": "x"], "layout": "modal", "title": "t", "body": "b", "slot": "home_top", "priority": priority, "design": design]
         }
         let (engage, engine) = try await engage(log, [slot("a", 90), slot("b", 10)])
@@ -190,7 +199,14 @@ final class InAppAdaptiveRenderTests: XCTestCase {
         await settle(1.3)
         XCTAssertEqual(log.names, ["inapp.shown"])
         XCTAssertEqual(log.events[0].1, ["message": "a"])
-        try save(w, "slot")
+        XCTAssertEqual(all(InAppAdaptiveCard.self, in: view).count, adapt ? 1 : 0, "adaptive only when the design says so")
+        XCTAssertEqual(all(InAppOverlay.self, in: view).count, adapt ? 0 : 1)
+        if !adapt {
+            let saved = try XCTUnwrap(all(InAppOverlay.self, in: view).first)
+            XCTAssertEqual(saved.subviews.first?.backgroundColor, UIColor(engageHex: "#102030"), "the saved colour")
+            XCTAssertEqual(saved.subviews.first?.layer.shadowOpacity, 0, "flat in your screen")
+        }
+        try save(w, adapt ? "slot" : "slot_saved")
         try XCTUnwrap(button("Open", in: view)).sendActions(for: .touchUpInside)
         XCTAssertEqual(log.events.last?.1, ["message": "a", "button": "Open"])
         XCTAssertNotNil(button("Open", in: view), "going to a screen keeps a slot's message")

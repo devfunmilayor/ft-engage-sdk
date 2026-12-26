@@ -187,7 +187,7 @@ internal class AdaptiveCard(
                 set(font)
             }
             is DesignBlock.Body -> body(block.text, align, font)
-            is DesignBlock.Image -> AspectImage(activity, plain, block) { onButton(it, null) }
+            is DesignBlock.Image -> AspectImage(activity, plain, block) { actions, _ -> onButton(actions, null) }
             is DesignBlock.Button -> button(block, asked, align, inRow, font)
             DesignBlock.Divider -> View(activity).apply {
                 setBackgroundColor(outline)

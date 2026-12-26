@@ -16,7 +16,9 @@ import SwiftUI
     private let style: InAppStyle
     private let design: EngageDesign?
     private let onAction: EngageActionHandler?
-    private var card: InAppAdaptiveCard?
+    /// An `InAppAdaptiveCard`, or for a design saved without `adapt: 1` an inline `InAppOverlay`.
+    private var card: UIView?
+    private var adaptive: InAppAdaptiveCard? { card as? InAppAdaptiveCard }
     private var message: InAppMessage?
     private var key = ""
     private var drawnWidth: CGFloat = 0
@@ -53,14 +55,12 @@ import SwiftUI
 
     private var width: CGFloat { bounds.width > 0 ? bounds.width : UIScreen.main.bounds.width }
 
+    /// Nil for a design saved without `adapt: 1`: it is drawn as saved.
     private func look(_ d: InAppDesign) -> EngageLook? {
         let size = window?.bounds.size ?? UIScreen.main.bounds.size
         let traits = window?.traitCollection ?? traitCollection
         let env = EngageTheme.environment(size, traits, tint: window?.tintColor ?? tintColor, design: design, style: style)
-        // A slot has no saved look to keep, so every design in one follows the app.
-        var adaptive = d
-        adaptive.adapt = 1
-        return resolveLook(adaptive, env)
+        return resolveLook(d, env)
     }
 
     private func fill() {
@@ -71,14 +71,19 @@ import SwiftUI
         message = next
         seen = false
         clear()
-        if let next, let d = next.design, let look = look(d) {
+        if let next, let d = next.design {
             let runner = InAppRunner(message: next, engine: engage.inApp!, engage: engage, handler: onAction, legacyOpen: nil)
             runner.inline = true
-            runner.overlay = self
-            var adaptive = d
-            adaptive.adapt = 1
-            let card = InAppAdaptiveCard(design: adaptive, look: look, runner: runner, inline: true)
-            card.onClose = { [runner] in runner.dismiss() }
+            let look = self.look(d)
+            let card: UIView
+            if let look {
+                runner.overlay = self
+                let adaptive = InAppAdaptiveCard(design: d, look: look, runner: runner, inline: true)
+                adaptive.onClose = { [runner] in runner.dismiss() }
+                card = adaptive
+            } else {
+                card = InAppOverlay(design: d, look: InAppLook(style, d), runner: runner, inline: true)
+            }
             card.translatesAutoresizingMaskIntoConstraints = false
             addSubview(card)
             self.card = card
@@ -98,9 +103,9 @@ import SwiftUI
         setNeedsLayout()
     }
 
-    private func draw(_ look: EngageLook) {
-        guard let card else { return }
+    private func draw(_ look: EngageLook?) {
         drawnWidth = width
+        guard let card = adaptive, let look else { return }
         card.draw(look, width: width, traits: window?.traitCollection ?? traitCollection)
         card.layer.borderWidth = 1
         card.layer.borderColor = UIColor(engageHex: look.colors.outline)?.cgColor
@@ -121,12 +126,7 @@ import SwiftUI
     /// The height the slot needs at `width`.
     public func height(for width: CGFloat) -> CGFloat {
         guard let card, width > 0 else { return 0 }
-        if abs(width - drawnWidth) > 0.5 {
-            drawnWidth = width
-            card.draw(card.look, width: width, traits: window?.traitCollection ?? traitCollection)
-            card.layer.borderWidth = 1
-            card.layer.borderColor = UIColor(engageHex: card.look.colors.outline)?.cgColor
-        }
+        if abs(width - drawnWidth) > 0.5 { draw(adaptive?.look) }
         return card.systemLayoutSizeFitting(CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
     }
 
@@ -134,8 +134,8 @@ import SwiftUI
 
     override public func layoutSubviews() {
         super.layoutSubviews()
-        if card != nil, bounds.width > 0, abs(bounds.width - drawnWidth) > 0.5, let card {
-            draw(card.look)
+        if card != nil, bounds.width > 0, abs(bounds.width - drawnWidth) > 0.5 {
+            draw(adaptive?.look)
             resized()
         }
         report()
@@ -196,7 +196,7 @@ import SwiftUI
     }
 
     func go(to page: Int) {
-        card?.go(to: page)
+        adaptive?.go(to: page)
         resized()
     }
 

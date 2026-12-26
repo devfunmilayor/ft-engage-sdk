@@ -136,10 +136,12 @@ public struct InAppStyle: Sendable {
 }
 
 /// The message on screen: a dimmed backdrop (except for banners) and a card, sheet, full screen or carousel.
+/// With `inline` it is the card alone, in a slot inside your own screen.
 @MainActor final class InAppOverlay: UIView, UIScrollViewDelegate, InAppSurface {
     let design: InAppDesign
     private let look: InAppLook
     private let runner: InAppRunner
+    private let inline: Bool
     private let card = UIView()
     private var closeButton: UIButton?
     private var closeDisc: UIView?
@@ -153,25 +155,27 @@ public struct InAppStyle: Sendable {
         return false
     }
 
-    init(design: InAppDesign, look: InAppLook, runner: InAppRunner) {
+    init(design: InAppDesign, look: InAppLook, runner: InAppRunner, inline: Bool = false) {
         self.design = design
         self.look = look
         self.runner = runner
+        self.inline = inline
         super.init(frame: .zero)
         runner.overlay = self
-        backgroundColor = dimmed ? UIColor.black.withAlphaComponent(look.overlay) : .clear
-        accessibilityViewIsModal = dimmed
+        backgroundColor = dimmed && !inline ? UIColor.black.withAlphaComponent(look.overlay) : .clear
+        accessibilityViewIsModal = dimmed && !inline
         card.backgroundColor = look.background
         card.layer.cornerRadius = layout == .fullscreen ? 0 : look.radius
         card.layer.shadowColor = UIColor.black.cgColor
-        card.layer.shadowOpacity = dimmed ? 0 : 0.25
+        card.layer.shadowOpacity = dimmed || inline ? 0 : 0.25
+        card.layer.borderWidth = inline ? 1 : 0
         card.layer.shadowRadius = 24
         card.translatesAutoresizingMaskIntoConstraints = false
         addSubview(card)
         place(layout == .carousel || design.pages.count > 1 ? carousel() : page(0))
         if look.closeButton { addClose() }
         position()
-        UIAccessibility.post(notification: .screenChanged, argument: card)
+        if !inline { UIAccessibility.post(notification: .screenChanged, argument: card) }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -280,10 +284,17 @@ public struct InAppStyle: Sendable {
         ])
     }
 
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        if inline { setNeedsLayout() }
+    }
+
     /// The close button is drawn from the card's colour as the screen resolves it now (light or dark), so it stays
     /// readable; over a picture it is white on a dark disc.
     override func layoutSubviews() {
         super.layoutSubviews()
+        // A layer's colour does not follow light and dark by itself.
+        if inline { card.layer.borderColor = look.text.withAlphaComponent(0.16).resolvedColor(with: traitCollection).cgColor }
         guard let close = closeButton, let disc = closeDisc else { return }
         let ink: UIColor
         if startsWithImage && layout != .fullscreen && layout != .banner {
@@ -302,6 +313,10 @@ public struct InAppStyle: Sendable {
     }
 
     private func position() {
+        if inline {
+            NSLayoutConstraint.activate([card.topAnchor.constraint(equalTo: topAnchor), card.bottomAnchor.constraint(equalTo: bottomAnchor), card.leadingAnchor.constraint(equalTo: leadingAnchor), card.trailingAnchor.constraint(equalTo: trailingAnchor)])
+            return
+        }
         let guide = safeAreaLayoutGuide
         if layout == .fullscreen {
             NSLayoutConstraint.activate([card.topAnchor.constraint(equalTo: topAnchor), card.bottomAnchor.constraint(equalTo: bottomAnchor), card.leadingAnchor.constraint(equalTo: leadingAnchor), card.trailingAnchor.constraint(equalTo: trailingAnchor)])
@@ -362,6 +377,8 @@ public struct InAppStyle: Sendable {
     }
 
     func remove() {
+        // In a slot the engine says what fills it next.
+        guard !inline else { return }
         guard window != nil, look.animation != "none" else {
             removeFromSuperview()
             return
@@ -370,6 +387,7 @@ public struct InAppStyle: Sendable {
     }
 
     override func accessibilityPerformEscape() -> Bool {
+        guard !inline else { return false }
         runner.dismiss()
         return true
     }
@@ -381,7 +399,7 @@ public struct InAppStyle: Sendable {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard dimmed, look.dismissOnTapOutside, layout != .fullscreen, let touch = touches.first, !card.frame.contains(touch.location(in: self)) else { return }
+        guard dimmed, !inline, look.dismissOnTapOutside, layout != .fullscreen, let touch = touches.first, !card.frame.contains(touch.location(in: self)) else { return }
         runner.dismiss()
     }
 }

@@ -75,7 +75,7 @@ extension UIColor {
             return view
         case .image(let url, let alt, let aspect, let spots): return InAppImageBlock(url: url, alt: alt, aspect: aspect, spots: spots, look: look, runner: runner)
         case .button(let title, let style, let actions):
-            let view = button(title, style, look, runner) { runner.run(actions) }
+            let view = button(title, style, look, runner) { runner.run(actions, label: title) }
             font?.apply(to: view)
             return view
         case .divider:
@@ -170,7 +170,7 @@ final class InAppImageBlock: UIView {
         self.spots = spots.map { spot in
             let b = UIButton(type: .custom)
             b.accessibilityLabel = spot.label ?? "Open"
-            b.addAction(UIAction { _ in runner.run(spot.actions) }, for: .touchUpInside)
+            b.addAction(UIAction { _ in runner.run(spot.actions, label: spot.label) }, for: .touchUpInside)
             return (spot, b)
         }
         super.init(frame: .zero)

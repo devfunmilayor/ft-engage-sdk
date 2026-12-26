@@ -132,10 +132,15 @@ class AdaptiveRenderTest {
         assertTrue(layer.parent == null)
     }
 
-    @Test fun aSlotFillsFromTheFeedAndCloses() {
+    @Test fun aSlotFillsFromTheFeedAndCloses() = slotFillsAndCloses(adapt = true)
+
+    @Test fun aSlotDrawsADesignSavedWithoutAdaptAsSaved() = slotFillsAndCloses(adapt = false)
+
+    private fun slotFillsAndCloses(adapt: Boolean) {
+        val adaptKey = if (adapt) "\"adapt\":1," else ""
         val feed = JSONObject().put("messages", JSONArray().put(
             JSONObject("""{"id":"s1","trigger":{"event":"app.opened"},"layout":"modal","title":"t","body":"b","slot":"home_top",
-                "design":{"layout":"banner","pages":[{"blocks":[{"type":"heading","text":"Offer"},{"type":"text","text":"A longer line of words that has to wrap onto a second line in a slot."},{"type":"button","label":"See","actions":[{"type":"openScreen","route":"/offers"}]}]}]}}"""),
+                "design":{"layout":"banner",$adaptKey"style":{"background":"#102030"},"pages":[{"blocks":[{"type":"heading","text":"Offer"},{"type":"text","text":"A longer line of words that has to wrap onto a second line in a slot."},{"type":"button","label":"See","actions":[{"type":"openScreen","route":"/offers"}]}]}]}}"""),
         )).toString()
         val tracked = mutableListOf<String>()
         val engage = FtEngage(EngageConfig("pk_test_android", "https://api.example.com/"), MemoryStorage(), object : EngageTransport {
@@ -150,15 +155,24 @@ class AdaptiveRenderTest {
         repeat(3) { settle() }
         engage.inApp!!.refresh(force = true)
         settle()
-        draw(column, "slot")
+        draw(column, if (adapt) "slot" else "slot_saved")
         assertTrue(texts(slot).contains("Offer"))
         assertTrue(slot.height > 0)
+        assertEquals("adaptive only when the design says so", adapt, slot.all().any { it is AdaptiveCard })
+        if (!adapt) {
+            val card = slot.all().first { it.background != null }
+            assertEquals("the saved colour", android.content.res.ColorStateList.valueOf(Color.rgb(16, 32, 48)), (card.background as android.graphics.drawable.GradientDrawable).color)
+            assertEquals("flat in your screen", 0f, card.elevation)
+        }
         slot.all().filterIsInstance<TextView>().first { it.text.toString() == "See" }.performClick()
         settle()
         assertTrue("going somewhere keeps it", texts(slot).contains("Offer"))
+        engage.flush()
+        settle()
+        assertTrue("the button's label is reported", tracked.any { "inapp.clicked" in it && "\"See\"" in it })
         slot.all().first { it.contentDescription == "Close" }.performClick()
         settle()
-        draw(column, "slot_closed")
+        draw(column, if (adapt) "slot_closed" else "slot_saved_closed")
         assertEquals(0, slot.childCount)
         assertEquals(0, slot.height)
     }

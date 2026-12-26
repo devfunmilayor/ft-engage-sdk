@@ -45,7 +45,7 @@ private val main = Handler(Looper.getMainLooper())
 private val images = Executors.newFixedThreadPool(2) { r -> Thread(r, "ft-engage-inapp-images").apply { isDaemon = true } }
 
 /** A picture with a fixed shape, rounded corners and, once loaded, hot areas the person can tap. */
-internal class AspectImage(private val activity: Activity, private val look: Look, block: DesignBlock.Image, private val onTap: (List<EngageAction>) -> Unit) : FrameLayout(activity) {
+internal class AspectImage(private val activity: Activity, private val look: Look, block: DesignBlock.Image, private val onTap: (List<EngageAction>, String?) -> Unit) : FrameLayout(activity) {
     private val picture = ImageView(activity)
     private val ratio = when (block.aspect) { "square" -> 1f; "tall" -> 4f / 3f; else -> 9f / 16f }
     private val fit = block.aspect == "fit"
@@ -90,7 +90,7 @@ internal class AspectImage(private val activity: Activity, private val look: Loo
             typeface = Typeface.DEFAULT_BOLD
             background = GradientDrawable().apply { setColor((look.accent and 0x00FFFFFF) or 0xCC000000.toInt()); cornerRadius = look.dp(10f).toFloat() }
         }
-        setOnClickListener { onTap(h.actions) }
+        setOnClickListener { onTap(h.actions, h.label) }
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
@@ -189,7 +189,7 @@ internal class Pager(private val activity: Activity, private val look: Look, pri
 internal class BlockViews(
     private val activity: Activity,
     private val look: Look,
-    private val onButton: (List<EngageAction>) -> Unit,
+    private val onButton: (List<EngageAction>, String?) -> Unit,
     private val onRate: (event: String, value: Int) -> Unit,
 ) {
     private fun text(t: String, sp: Float, bold: Boolean, alpha: Float = 1f) = TextView(activity).apply {
@@ -235,7 +235,7 @@ internal class BlockViews(
             setInAppFont(font)
             contentDescription = b.label
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = look.dp(6f) }
-            setOnClickListener { onButton(b.actions) }
+            setOnClickListener { onButton(b.actions, b.label) }
         }
         DesignBlock.Divider -> View(activity).apply {
             setBackgroundColor((look.text and 0x00FFFFFF) or 0x26000000)
