@@ -1,0 +1,34 @@
+{
+ "design": {
+  "layout": "modal",
+  "adapt": 2,
+  "pages": [
+   {
+    "blocks": [
+     {
+      "type": "heading",
+      "text": "Pay your bill"
+     },
+     {
+      "type": "text",
+      "text": "Due on Friday."
+     },
+     {
+      "type": "button",
+      "label": "Pay",
+      "actions": [
+       {
+        "type": "close"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "env": {
+  "width": 360,
+  "height": 780
+ },
+ "look": null
+}

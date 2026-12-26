@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Adaptive in-app designs: `resolveLook` works out colours, shape, size and rows from a design with `adapt: 1`, the app's theme and the window. `InAppDesign` now reads `adapt`, `style.dark` and each block's `align` and `row`. Nothing draws differently yet.
+
 ## 0.39.0
 
 - Chat, calls and inbox are tied to this device: the SDK makes a secret, keeps it with the install id and sends it with its requests, so a key and an install id are no longer enough to read them. `FtEngageChat.start` takes `deviceSecret`: pass `client.deviceSecret` if you pass `installId` with a different `store`. `liveIdentity` now carries `deviceSecret`.

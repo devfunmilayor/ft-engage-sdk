@@ -38,6 +38,7 @@ export const validateIssue = compile('issue');
 export const validateReplayFrame = compile('replay_frame');
 export const validateIntegrity = compile('integrity');
 export const validateConsentRecord = compile('consent_record');
+export const validateAppLook = compile('app_look');
 export const validateInboxAction = compile('inbox_action');
 export const validateChatSessionRequest = compile('chat_session_request');
 export const validateChatRating = compile('chat_rating');
