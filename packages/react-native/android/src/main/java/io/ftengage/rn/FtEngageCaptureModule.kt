@@ -47,26 +47,7 @@ internal fun holdsPersonalData(text: CharSequence?): Boolean {
 
 private fun sensitive(view: View): Boolean = view.getTag(com.facebook.react.R.id.view_tag_native_id) == "ft-engage-sensitive"
 
-private val secretRun = Regex("\\+?\\(?\\d(?:[\\d ()\\-/.]*\\d)?")
-private val date = Regex("\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}")
-private val amount = Regex("\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+\\.\\d{1,2}")
-private val moneySign = Regex("(?:[₦\$€£¥₵]|\\b(?:NGN|USD|EUR|GBP|GHS|KES|ZAR|CAD)\\b)\\s?$", RegexOption.IGNORE_CASE)
-private val secretName = Regex(
-    "pass[\\s_-]?(?:word|code|phrase)|\\bpin\\b|\\botp\\b|one.?time|(?:verification|security|sms|reset)\\s?code|\\bcvv\\b|\\bcvc\\b|" +
-        "card[\\s_-]?number|expiry|account[\\s_-]?number|\\biban\\b|\\bbvn\\b|\\bnin\\b|\\bssn\\b|social\\s(?:security|insurance)|\\bsin\\b|" +
-        "national\\s?id|identi(?:ty|fication)\\s?number|\\bid\\s?number|passport|licen[cs]e\\s?number|\\btax\\s?id|voter|date of birth|secret|e-?mail|phone",
-    RegexOption.IGNORE_CASE,
-)
-
-/** Passwords, codes, identity, card and account numbers, email addresses and phone numbers. Nothing else. */
-internal fun holdsSecrets(text: CharSequence?): Boolean {
-    val plain = text?.toString().orEmpty()
-    if (email.containsMatchIn(plain)) return true
-    return secretRun.findAll(plain).any { m ->
-        val run = m.value
-        run.count { it.isDigit() } >= 6 && !date.matches(run) && !amount.matches(run) && !moneySign.containsMatchIn(plain.substring(0, m.range.first))
-    }
-}
+internal fun holdsSecrets(text: CharSequence?): Boolean = sensitiveSpans(text?.toString().orEmpty()).isNotEmpty()
 
 private fun hideInput(view: EditText): Boolean {
     val variation = view.inputType and InputType.TYPE_MASK_VARIATION
@@ -74,8 +55,7 @@ private fun hideInput(view: EditText): Boolean {
     val secret = view.transformationMethod is PasswordTransformationMethod || kind == InputType.TYPE_CLASS_PHONE ||
         (kind == InputType.TYPE_CLASS_TEXT && variation in setOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
     val label = listOfNotNull(view.hint, view.contentDescription).joinToString(" ")
-    val value = view.text?.toString().orEmpty().replace(" ", "")
-    return secret || secretName.containsMatchIn(label) || holdsSecrets(view.text) || (label.isBlank() && value.length >= 3 && value.all { it.isDigit() })
+    return hideField(view.text?.toString().orEmpty(), label, secret)
 }
 
 private fun alwaysHidden(view: View, level: String): Boolean {

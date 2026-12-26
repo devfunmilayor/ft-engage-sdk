@@ -10,29 +10,13 @@ private func holdsPersonalData(_ text: String) -> Bool {
     return redactText(plain, max: 100_000) != plain
 }
 
-/// Passwords, codes, identity, card and account numbers, email addresses and phone numbers. Nothing else.
-private func holdsSecrets(_ text: String) -> Bool {
-    if text.range(of: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", options: .regularExpression) != nil { return true }
-    guard let runs = try? NSRegularExpression(pattern: "\\+?\\(?\\d(?:[\\d ()\\-/.]*\\d)?") else { return true }
-    return runs.matches(in: text, range: NSRange(text.startIndex..., in: text)).contains { match in
-        guard let range = Range(match.range, in: text) else { return false }
-        let run = String(text[range])
-        if run.filter(\.isNumber).count < 6 { return false }
-        if run.range(of: "^(?:\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+\\.\\d{1,2})$", options: .regularExpression) != nil { return false }
-        let before = String(text[..<range.lowerBound])
-        return before.range(of: "(?:[₦$€£¥₵]|NGN|USD|EUR|GBP|GHS|KES|ZAR|CAD)\\s?$", options: .regularExpression) == nil
-    }
-}
+private func holdsSecrets(_ text: String) -> Bool { !sensitiveSpans(text).isEmpty }
 
 private func hideInput(_ field: UITextField) -> Bool {
-    if field.isSecureTextEntry { return true }
-    if [.emailAddress, .phonePad].contains(field.keyboardType) { return true }
-    if let content = field.textContentType, [.password, .newPassword, .oneTimeCode, .creditCardNumber, .emailAddress, .telephoneNumber].contains(content) { return true }
+    var secret = field.isSecureTextEntry || [.emailAddress, .phonePad, .namePhonePad].contains(field.keyboardType)
+    if let content = field.textContentType, [.password, .newPassword, .oneTimeCode, .creditCardNumber, .emailAddress, .telephoneNumber].contains(content) { secret = true }
     let label = [field.placeholder, field.accessibilityLabel].compactMap { $0 }.joined(separator: " ")
-    let names = "pass[\\s_-]?(?:word|code)|\\bpin\\b|\\botp\\b|one.?time|\\bcvv\\b|card[\\s_-]?number|account[\\s_-]?number|\\bbvn\\b|\\bnin\\b|\\bssn\\b|social security|\\bsin\\b|passport|national id|id number|date of birth"
-    if label.range(of: names, options: [.regularExpression, .caseInsensitive]) != nil { return true }
-    let value = (field.text ?? "").replacingOccurrences(of: " ", with: "")
-    return holdsSecrets(field.text ?? "") || (label.isEmpty && value.count >= 3 && value.allSatisfy(\.isNumber))
+    return hideField(value: field.text ?? "", label: label, secret: secret)
 }
 
 private func nativeId(_ view: UIView) -> String? {
