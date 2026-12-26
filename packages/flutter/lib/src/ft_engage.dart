@@ -92,7 +92,7 @@ class FtEngage with WidgetsBindingObserver {
         appVersion: appVersion,
         appId: appId,
         probableMatching: probableMatching,
-        renderer: inAppMessages ? 1 : null,
+        renderer: inAppMessages ? 2 : null,
         shareDesign: shareDesign,
         seal: SealPolicy(
           requireSealed: requireSealed,
@@ -107,6 +107,14 @@ class FtEngage with WidgetsBindingObserver {
       storage: store,
     );
     final platform = platformOverride ?? _detectPlatform();
+    final sessions = sessionTimeout == null
+        ? null
+        : SessionTracker(
+            store: store,
+            clock: const SystemClock(),
+            timeout: sessionTimeout,
+            track: client.track,
+          );
     final recorder = replay == null
         ? null
         : ReplayRecorder(
@@ -149,16 +157,12 @@ class FtEngage with WidgetsBindingObserver {
               clock: const SystemClock(),
               track: client.track,
               fetch: client.fetchInApp,
+              session: sessions?.number,
+              consented: () =>
+                  client.canCollect && client.consent != ConsentState.denied,
             )
           : null,
-      sessions: sessionTimeout == null
-          ? null
-          : SessionTracker(
-              store: store,
-              clock: const SystemClock(),
-              timeout: sessionTimeout,
-              track: client.track,
-            ),
+      sessions: sessions,
     );
     instance._pushButtons = pushButtons;
     instance._store = store;
@@ -392,7 +396,11 @@ class FtEngage with WidgetsBindingObserver {
   Future<void> setConsent(ConsentState state) async {
     await client.setConsent(state);
     if (state == ConsentState.denied) replay?.buffer.clear();
-    if (state == ConsentState.granted) await _syncRegistration(force: true);
+    inApp?.changed();
+    if (state == ConsentState.granted) {
+      await _syncRegistration(force: true);
+      unawaited(inApp?.refresh(force: true) ?? Future<void>.value());
+    }
   }
 
   Future<PushState> requestPushPermission() async {

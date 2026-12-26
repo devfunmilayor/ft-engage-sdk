@@ -1,12 +1,14 @@
 library;
 
 export 'package:ft_engage_core/ft_engage_core.dart';
+
 export 'src/encryption_key.dart';
 export 'src/ft_engage.dart';
 export 'src/integrity_checks.dart';
 export 'src/hive_storage.dart';
 export 'src/in_app/engage_in_app.dart'
     show EngageInApp, EngageCustomMessage, EngageCustomHandler;
+export 'src/in_app/engage_slot.dart';
 export 'src/inbox/engage_inbox.dart';
 export 'src/support/engage_support_chat.dart';
 export 'src/chat/engage_chat_screen.dart' show EngageChatScreen;

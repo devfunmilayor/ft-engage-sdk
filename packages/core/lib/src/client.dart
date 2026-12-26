@@ -229,6 +229,7 @@ class EngageClient {
       await _store.delete(_identifyKey);
       await _store.delete(_logoutKey);
       await _store.delete(_appLookKey);
+      await _forgetSlots();
       _pendingIssues.clear();
       await _store.delete(_issuesKey);
     }
@@ -669,6 +670,142 @@ class EngageClient {
     }
     await keep();
     return status == 200;
+  }
+
+  static const _slotsSeenKey = 'ft_engage.slots.seen';
+  static const _slotsReportKey = 'ft_engage.slots.report';
+  Future<Map<String, Map<String, Object?>>>? _slotsKept;
+  Timer? _slotsTimer;
+  Completer<bool>? _slotsWaiting;
+  Future<bool>? _reportingSlots;
+
+  /// Records a slot this app has shown and reports the list, which replaces
+  /// this install's last report (`POST /v1/slots`). Sent when a slot or its
+  /// screen is new, otherwise at most once a day, and never without consent.
+  /// Slots shown together go in one report. Returns true when the server took
+  /// it. [platform] is `ios`, `android` or `web`.
+  Future<bool> slotSeen({
+    required String id,
+    required String platform,
+    required String sdk,
+    required bool release,
+    String? screen,
+    num? width,
+    num? height,
+  }) async {
+    if (!canCollect || !inAppSlotId.hasMatch(id)) return false;
+    final slots = await (_slotsKept ??= _keptSlots());
+    int? size(num? v) =>
+        v != null && v.isFinite && v >= 1 ? min(4000, v.round()) : null;
+    final before = slots.remove(id);
+    final on = screen == null || screen.isEmpty
+        ? (before?['screen'])
+        : screen.substring(0, min(100, screen.length));
+    slots[id] = {
+      'id': id,
+      'screen': ?on,
+      'width': ?(size(width) ?? before?['width']),
+      'height': ?(size(height) ?? before?['height']),
+    };
+    while (slots.length > 20) {
+      slots.remove(slots.keys.first);
+    }
+    final waiting = _slotsWaiting ??= Completer<bool>();
+    _slotsTimer ??= Timer(const Duration(milliseconds: 500), () {
+      _slotsTimer = null;
+      _slotsWaiting = null;
+      final before = _reportingSlots ?? Future.value(false);
+      waiting.complete(
+        _reportingSlots = before.then(
+          (_) => _sendSlots(
+            platform,
+            sdk,
+            release,
+          ).catchError((Object _) => false),
+        ),
+      );
+    });
+    return waiting.future;
+  }
+
+  Future<Map<String, Map<String, Object?>>> _keptSlots() async {
+    final out = <String, Map<String, Object?>>{};
+    try {
+      final raw = await _store.read(_slotsSeenKey);
+      for (final s in jsonDecode(raw ?? '[]') as List) {
+        final slot = (s as Map).cast<String, Object?>();
+        final id = slot['id'];
+        if (id is String && inAppSlotId.hasMatch(id)) out[id] = slot;
+      }
+    } on Object {
+      return out;
+    }
+    return out;
+  }
+
+  Future<bool> _sendSlots(String platform, String sdk, bool release) async {
+    final seen = await _slotsKept;
+    if (!canCollect || seen == null || seen.isEmpty) return false;
+    final slots = [for (final id in seen.keys.toList()..sort()) seen[id]!];
+    await _store.write(_slotsSeenKey, jsonEncode(slots));
+    Map<String, dynamic> kept = {};
+    try {
+      final raw = await _store.read(_slotsReportKey);
+      if (raw != null) kept = jsonDecode(raw) as Map<String, dynamic>;
+    } on Object {
+      kept = {};
+    }
+    final appVersion = config.appVersion;
+    final version = '$appVersion|$sdkVersion';
+    // Sizes move with the window, so only a new slot or screen is worth
+    // sending before the day is out.
+    final sent = jsonEncode([
+      for (final s in slots) [s['id'], s['screen'] ?? ''],
+    ]);
+    final now = _clock.now();
+    final at = DateTime.tryParse('${kept['at']}');
+    if (kept['stopped'] == version ||
+        (kept['sent'] == sent &&
+            at != null &&
+            now.difference(at) < const Duration(days: 1))) {
+      return false;
+    }
+    final body = jsonEncode({
+      'v': 1,
+      'installId': _installId,
+      'platform': platform,
+      'sdk': sdk,
+      'sdkVersion': sdkVersion,
+      if (appVersion != null && appVersion.isNotEmpty)
+        'appVersion': appVersion.substring(0, min(32, appVersion.length)),
+      'build': release ? 'release' : 'debug',
+      'slots': slots,
+    });
+    // The server refuses a report from an install it does not know yet.
+    if (_pendingRegister != null) await flush(force: true);
+    final TransportResponse response;
+    try {
+      response = await _transport.post(_url('/v1/slots'), _headers, body);
+    } on TransportException {
+      return false;
+    }
+    final status = response.status;
+    final Map<String, Object?> next;
+    if (status == 200 || status == 400 || status == 413 || status == 422) {
+      next = {'sent': sent, 'at': now.toIso8601String()};
+    } else if (status == 404 && !response.body.contains('unknown_install')) {
+      next = {'stopped': version};
+    } else {
+      return false;
+    }
+    await _store.write(_slotsReportKey, jsonEncode(next));
+    return status == 200;
+  }
+
+  Future<void> _forgetSlots() async {
+    _slotsKept = null;
+    await _store.delete(_slotsSeenKey);
+    await _store.delete(_slotsReportKey);
   }
 
   static const _screensKey = 'ft_engage.screens.sent';
@@ -1172,6 +1309,7 @@ class EngageClient {
       SessionTracker.storageKey,
       InAppEngine.messagesKey,
       InAppEngine.historyKey,
+      InAppEngine.closedKey,
       _integrityAtKey,
       _integrityBandKey,
       _consentsKey,
@@ -1180,6 +1318,7 @@ class EngageClient {
       await _store.delete(key);
     }
     await links.forget();
+    await _forgetSlots();
     _pendingRegister = null;
     _pendingIdentify = null;
     _pendingLogout = false;
@@ -1191,7 +1330,10 @@ class EngageClient {
     _deviceSecret = await keptDeviceSecret(_store);
   }
 
-  void close() => _timer?.cancel();
+  void close() {
+    _timer?.cancel();
+    _slotsTimer?.cancel();
+  }
 
   Map<String, String> get _headers => {
     'content-type': 'application/json',

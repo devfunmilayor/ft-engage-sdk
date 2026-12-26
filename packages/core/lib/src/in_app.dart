@@ -8,6 +8,9 @@ import 'storage.dart';
 
 enum InAppLayout { modal, banner }
 
+/// An id a slot can have.
+final inAppSlotId = RegExp(r'^[a-z][a-z0-9_]{0,39}$');
+
 /// Where an in-app message sits on the screen.
 enum InAppPosition { top, center, bottom }
 
@@ -36,6 +39,7 @@ class InAppMessage {
     this.design,
     this.priority = 50,
     this.holdout = false,
+    this.slot,
   }) : _position = position,
        _parts = parts;
 
@@ -74,6 +78,10 @@ class InAppMessage {
   /// are held back, so its lift can be measured. Never draw it.
   final bool holdout;
 
+  /// The place inside your screens this message fills, instead of showing
+  /// over the app.
+  final String? slot;
+
   /// What tapping a plain message's button does.
   EngageAction? get plainAction => EngageAction.fromLink(actionUrl);
 
@@ -109,6 +117,9 @@ class InAppMessage {
         : null;
   }
 
+  static String? _slot(Object? raw) =>
+      raw is String && inAppSlotId.hasMatch(raw) ? raw : null;
+
   static InAppMessage? tryParse(Object? raw) {
     try {
       final j = raw! as Map<String, dynamic>;
@@ -142,6 +153,7 @@ class InAppMessage {
         design: InAppDesign.tryParse(j['design']),
         priority: (j['priority'] as int? ?? 50).clamp(0, 100),
         holdout: j['holdout'] == true,
+        slot: _slot(j['slot']),
       );
     } on Object {
       return null;
@@ -167,7 +179,11 @@ class InAppEngine {
     required InAppTrack track,
     required Future<String?> Function() fetch,
     this.refreshEvery = const Duration(minutes: 5),
-  }) : _store = store,
+    Future<Object?> Function()? session,
+    bool Function()? consented,
+  }) : _session = session,
+       _consented = consented,
+       _store = store,
        _clock = clock,
        _track = track,
        _fetch = fetch;
@@ -175,12 +191,25 @@ class InAppEngine {
   static const messagesKey = 'ft_engage.in_app.messages';
   static const historyKey = 'ft_engage.in_app.history';
   static const heldKey = 'ft_engage.in_app.held';
+  static const closedKey = 'ft_engage.in_app.closed';
 
   final KeyValueStore _store;
   final Clock _clock;
   final InAppTrack _track;
   final Future<String?> Function() _fetch;
   final Duration refreshEvery;
+
+  /// The current session, so a view of a message in a slot is reported once
+  /// per session.
+  final Future<Object?> Function()? _session;
+
+  /// False when the person has not agreed or said no: a slot then draws
+  /// nothing.
+  final bool Function()? _consented;
+  final Set<void Function()> _changes = {};
+  final Map<String, Object?> _viewed = {};
+  Set<String> _closed = {};
+  int _turn = 0;
   final StreamController<InAppMessage> _due = StreamController.broadcast();
 
   List<InAppMessage> _messages = const [];
@@ -217,6 +246,14 @@ class InAppEngine {
     } on Object {
       _held = {};
     }
+    try {
+      final raw = await _store.read(closedKey);
+      _closed = raw == null
+          ? {}
+          : {...(jsonDecode(raw) as List).cast<String>()};
+    } on Object {
+      _closed = {};
+    }
   }
 
   /// Fetches the live messages, at most once per [refreshEvery] unless
@@ -226,22 +263,88 @@ class InAppEngine {
     final last = _fetchedAt;
     if (!force && last != null && now.difference(last) < refreshEvery) return;
     _fetchedAt = now;
+    final turn = ++_turn;
     final body = await _fetch();
     final parsed = _parse(body);
-    if (parsed == null) return;
+    // An answer that arrives after a newer request's is out of date.
+    if (parsed == null || turn != _turn) return;
     _messages = parsed;
     await _store.write(
       messagesKey,
       jsonEncode({'messages': jsonDecode(body!)['messages']}),
     );
+    changed();
     _offerDirect();
+  }
+
+  /// Called when the messages change, for what stays on screen such as a
+  /// slot. Returns a function that stops it.
+  void Function() onChange(void Function() listener) {
+    _changes.add(listener);
+    return () => _changes.remove(listener);
+  }
+
+  /// Tells slots to look again, for example after consent changed.
+  void changed() {
+    for (final listener in _changes.toList()) {
+      listener();
+    }
+  }
+
+  /// The message that fills [slot] now: the highest priority one the person
+  /// has not closed, ties going to the most recently updated. It has no
+  /// trigger or show limit. Held-back messages are reported once and passed
+  /// over.
+  InAppMessage? slotMessage(String slot) {
+    if (_consented?.call() == false) return null;
+    final never = DateTime.utc(0);
+    final matching =
+        [
+          for (final m in _messages)
+            if (m.slot == slot &&
+                (m.design?.layout == InAppDesignLayout.banner ||
+                    m.design?.layout == InAppDesignLayout.carousel) &&
+                !_closed.contains(m.id))
+              m,
+        ]..sort((a, b) {
+          final byPriority = b.priority.compareTo(a.priority);
+          return byPriority != 0
+              ? byPriority
+              : (b.updatedAt ?? never).compareTo(a.updatedAt ?? never);
+        });
+    for (final m in matching) {
+      if (!m.holdout) return m;
+      unawaited(_hold(m));
+    }
+    return null;
+  }
+
+  /// A slot's message came into view. Reported once per session.
+  Future<void> slotShown(InAppMessage m) async {
+    final session = await _session?.call();
+    if (_viewed.containsKey(m.id) && _viewed[m.id] == session) return;
+    _viewed[m.id] = session;
+    await _report('inapp.shown', m);
+  }
+
+  /// The person tapped something in a slot's message.
+  Future<void> slotTapped(InAppMessage m, {String? button}) =>
+      _report('inapp.clicked', m, {'button': ?button});
+
+  /// A slot's message was closed: it is not offered again. [tapped] when a
+  /// tap was already reported.
+  Future<void> slotClosed(InAppMessage m, {bool tapped = false}) async {
+    if (!_closed.add(m.id)) return;
+    changed();
+    await _store.write(closedKey, jsonEncode(_closed.toList()));
+    if (!tapped) await _report('inapp.dismissed', m);
   }
 
   void _offerDirect() {
     if (_onScreen != null || _waiting || _due.isClosed) return;
     final now = _clock.now();
     final pick = _messages
-        .where((m) => m.direct && _allowed(m, now))
+        .where((m) => m.direct && m.slot == null && _allowed(m, now))
         .firstOrNull;
     if (pick == null) return;
     _onScreen = pick.id;
@@ -280,7 +383,8 @@ class InAppEngine {
     final candidates =
         [
           for (final m in _messages)
-            if (m.triggerEvent == name &&
+            if (m.slot == null &&
+                m.triggerEvent == name &&
                 (m.triggerScreen == null || m.triggerScreen == screen) &&
                 _allowed(m, now))
               m,
@@ -348,9 +452,13 @@ class InAppEngine {
     await _report(name, m);
   }
 
-  Future<void> _report(String name, InAppMessage m) async {
+  Future<void> _report(
+    String name,
+    InAppMessage m, [
+    Map<String, Object?> props = const {},
+  ]) async {
     try {
-      await _track(name, props: {'message': m.id});
+      await _track(name, props: {'message': m.id, ...props});
     } on Object {
       return;
     }
@@ -361,9 +469,14 @@ class InAppEngine {
     _history = {};
     _held = {};
     _onScreen = null;
+    _closed = {};
+    _viewed.clear();
+    _turn++;
+    changed();
     await _store.delete(messagesKey);
     await _store.delete(historyKey);
     await _store.delete(heldKey);
+    await _store.delete(closedKey);
   }
 
   Future<void> dispose() => _due.close();

@@ -23,6 +23,7 @@ class AdaptiveDesignView extends StatelessWidget {
     required this.onRate,
     required this.onClose,
     required this.entrance,
+    this.inline = false,
   });
 
   final String messageId;
@@ -36,6 +37,12 @@ class AdaptiveDesignView extends StatelessWidget {
   final OnRate onRate;
   final VoidCallback onClose;
   final Widget Function(InAppAnimation, InAppPosition, Widget) entrance;
+
+  /// Drawn inside the app's own screen, in a slot, not over it.
+  final bool inline;
+
+  /// A slot grows to fit, so its text is never cut.
+  int? get _maxLines => inline ? null : look.frame.maxLines;
 
   bool get _banner => design.layout == InAppDesignLayout.banner;
   double get _gap => look.space * 1.25;
@@ -85,6 +92,8 @@ class AdaptiveDesignView extends StatelessWidget {
       banner ? look.cardRadius.clamp(0, 20).toDouble() : theme.radius,
     );
     final side = look.space * (_banner ? 1.5 : 2.5);
+
+    if (inline) return _slot(context, theme, side);
 
     Widget content = Padding(
       padding: EdgeInsets.fromLTRB(side, 4, side, side),
@@ -187,6 +196,36 @@ class AdaptiveDesignView extends StatelessWidget {
     );
   }
 
+  Widget _slot(BuildContext context, DesignTheme theme, double side) =>
+      Material(
+        key: Key('ft-in-app-$messageId'),
+        color: Color(look.colors.surface),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(
+            look.cardRadius.clamp(0, 20).toDouble(),
+          ),
+          side: BorderSide(color: Color(look.colors.outline)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: SingleChildScrollView(
+          primary: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(side, 4, side, side),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (design.style.closeButton)
+                  _close(context, theme)
+                else
+                  const SizedBox(height: 8),
+                _pages(context, theme),
+              ],
+            ),
+          ),
+        ),
+      );
+
   static AlignmentGeometry _alignment(EngagePlace place) => switch (place) {
     EngagePlace.top => Alignment.topCenter,
     EngagePlace.center => Alignment.center,
@@ -281,7 +320,7 @@ class AdaptiveDesignView extends StatelessWidget {
   Widget _page(BuildContext context, DesignTheme theme) {
     final blocks = design.pages[page].blocks;
     var rows = look.pages[page].rows;
-    final picture = look.frame.imageBeside
+    final picture = look.frame.imageBeside && !inline
         ? blocks.indexWhere((b) => b is ImageBlock)
         : -1;
     if (picture >= 0) {
@@ -403,7 +442,7 @@ class AdaptiveDesignView extends StatelessWidget {
           b.text,
           textKey: const Key('ft-in-app-heading'),
           align: text,
-          maxLines: look.frame.maxLines,
+          maxLines: _maxLines,
           style: theme.textTheme.titleLarge!.copyWith(color: theme.text),
           accent: theme.accent,
         ),
@@ -412,7 +451,7 @@ class AdaptiveDesignView extends StatelessWidget {
         b.text,
         textKey: const Key('ft-in-app-text'),
         align: text,
-        maxLines: look.frame.maxLines,
+        maxLines: _maxLines,
         style: theme.textTheme.bodyMedium!.copyWith(color: theme.muted),
         accent: theme.accent,
       ),

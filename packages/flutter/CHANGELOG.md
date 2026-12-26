@@ -5,7 +5,8 @@
 - In-app messages set to match your app take your `Theme` or `CupertinoTheme`, light or dark, and fit the window: alignment, columns, tablet and landscape sizes, right-to-left, text up to 200% and corrected contrast. Messages saved without the setting are drawn as before.
 - New `EngageInApp(design: EngageDesign(...))` for what `Theme` does not say.
 - The app's brand colours, type and shape are sent for console previews, never a setting of the person's. `FtEngage.init(shareDesign: false)` turns it off.
-- The server is told that this SDK can draw these designs.
+- The server is told that this SDK can draw these designs and slots.
+- New `EngageSlot(engage: engage, id: 'home_top')`: a place inside your screens that the console fills with a banner or a carousel. Slot messages never pop up, a closed one stays closed, and a message fetched earlier is there on the first frame. The slot's id, screen and size are reported to the console, within consent.
 
 ## 0.39.0
 

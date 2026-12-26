@@ -47,6 +47,7 @@ Servers use a **secret key** (`sk_...`) and keep it out of every app. Each libra
 | Consent before collecting | Yes | Yes | Yes | Yes | Yes |
 | Push token, permission and receipts | `ft_engage_firebase` | `setPush`, `handlePushClicks` | `trackPush` | `FtEngagePush` | `FtEngagePush` |
 | In-app messages | Yes | Yes | Yes | Yes | Yes |
+| Slots inside your screens ([guide](docs/in-app.md#slots)) | `EngageSlot` | `mountSlot`, `<EngageSlot />` | `<EngageSlot />` | `EngageSlot` | `EngageSlotView` |
 | App Inbox | Yes, with `EngageInbox` | Yes, with `createInboxStore` | Yes, with `useInbox` | Yes | Yes |
 | Push images and deep links | Yes | Yes | Yes | Yes, with `FtEngageNotifications` | Yes |
 | Push buttons | iOS with `FtEngageNotifications`; Android when your app draws them | Yes | iOS with `FtEngageNotifications`; Android when your app draws them | Yes, with `FtEngageNotifications` | Yes, with `FtEngagePush.show` |
