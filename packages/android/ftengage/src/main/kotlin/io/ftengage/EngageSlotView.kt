@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Rect
@@ -63,6 +64,12 @@ class EngageSlotView @JvmOverloads constructor(
         render()
         work.execute { engine.refresh(force = first) }
         main.postDelayed(watch, 500)
+        // An app with slots and no pop-ups still says how it looks and which kind of build it is.
+        engage.buildKind = if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) "debug" else "release"
+        activity()?.let { activity ->
+            val night = darkStyle ?: if (style == InAppStyle()) FtEngageInApp.DARK else style
+            runCatching { EngageTheme.appLook(activity, design, style, night) }.getOrNull()?.let { look -> work.execute { engage.reportAppLook(look) } }
+        }
     }
 
     override fun onDetachedFromWindow() {
