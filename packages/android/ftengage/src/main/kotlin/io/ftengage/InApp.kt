@@ -37,6 +37,8 @@ data class InAppMessage(
     val holdout: Boolean = false,
     /** The version 2 design, or null when the server sent the plain card (or an older server did). */
     val design: InAppDesign? = null,
+    /** The place inside your screens this message fills, instead of showing over the app. */
+    val slot: String? = null,
 ) {
     val designPages: Int get() = design?.pages?.size ?: 0
 
@@ -72,6 +74,7 @@ data class InAppMessage(
                 int("delaySeconds", 0, 60, 0) * 1000L, int("maxShows", 1, 20, 1), int("minHoursBetween", 0, 720, 24),
                 (j.opt("updatedAt") as? String)?.let(::time), j.optBoolean("direct", false),
                 int("priority", 0, 100, 50), j.optBoolean("holdout", false), InAppDesign.parse(j.optJSONObject("design")),
+                (j.opt("slot") as? String)?.takeIf(::isSlotId),
             )
         }
 
@@ -82,6 +85,11 @@ data class InAppMessage(
         }
     }
 }
+
+private val SLOT_ID = Regex("^[a-z][a-z0-9_]{0,39}$")
+
+/** An id a slot can have: up to 40 lower-case letters, digits and underscores, starting with a letter. */
+fun isSlotId(id: String): Boolean = SLOT_ID.matches(id)
 
 private val scheduler = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "ft-engage-inapp").apply { isDaemon = true } }
 
@@ -108,6 +116,22 @@ class InAppEngine(
     internal var report: (String, Map<String, String>) -> Unit = { _, _ -> }
     internal var fetcher: () -> String? = { null }
     var refreshEveryMs = 300_000L
+    private val changes = LinkedHashMap<Int, () -> Unit>()
+    /** Slot messages the person closed. They are not offered again. */
+    private val gone = HashSet<String>().apply {
+        runCatching { JSONArray(storage.get("inapp.gone") ?: "[]") }.getOrNull()?.let { a -> for (i in 0 until a.length()) add(a.optString(i)) }
+    }
+    /** The session in which each slot message was last counted as shown. */
+    private val viewed = HashMap<String, String>()
+    private var turn = 0
+    internal var session: String? = null
+        @Synchronized set
+    /** False while consent is required and not granted: a slot then draws nothing. */
+    internal var consented = true
+        set(value) {
+            val differs = synchronized(this) { (field != value).also { field = value } }
+            if (differs) changed()
+        }
 
     init {
         storage.get("inapp.history")?.let { saved ->
@@ -121,16 +145,21 @@ class InAppEngine(
 
     /** Fetches the live messages, at most once per [refreshEveryMs] unless forced. Blocks; call off the main thread. */
     fun refresh(force: Boolean = false) {
-        val fetch = synchronized(this) {
+        val (mine, fetch) = synchronized(this) {
             val t = now()
             if (!force && fetchedAt != 0L && t - fetchedAt < refreshEveryMs) return
             fetchedAt = t
-            fetcher
+            ++turn to fetcher
         }
         val body = runCatching { fetch() }.getOrNull() ?: return
         val parsed = InAppMessage.parseFeed(body) ?: return
-        synchronized(this) { list = parsed }
+        // An answer that arrives after a newer request's is out of date.
+        synchronized(this) {
+            if (mine != turn) return
+            list = parsed
+        }
         storage.set("inapp.messages", body)
+        changed()
         offerDirect()
     }
 
@@ -143,7 +172,7 @@ class InAppEngine(
         val pick = synchronized(this) {
             if (name.startsWith("inapp.") || onScreen != null || waiting) return
             val t = now()
-            val ordered = list.filter { it.triggerEvent == name && (it.triggerScreen == null || it.triggerScreen == screen) && allowed(it, t) }
+            val ordered = list.filter { it.slot == null && it.triggerEvent == name && (it.triggerScreen == null || it.triggerScreen == screen) && allowed(it, t) }
                 .sortedWith(compareByDescending<InAppMessage> { it.priority }.thenByDescending { it.updatedAt ?: t })
             heldNow = ordered.filter { it.holdout && held.add(it.id) }.map { it.id }
             if (heldNow.isNotEmpty()) storage.set("inapp.held", JSONArray(held.toList()).toString())
@@ -189,11 +218,73 @@ class InAppEngine(
             list = emptyList()
             history.clear()
             held.clear()
+            gone.clear()
+            viewed.clear()
             onScreen = null
         }
+        storage.set("inapp.gone", null)
         storage.set("inapp.held", null)
         storage.set("inapp.messages", null)
         storage.set("inapp.history", null)
+        changed()
+    }
+
+    /** Called when the messages change, for what stays on screen such as a slot. Returns a function that stops it. */
+    @Synchronized fun onChange(listener: () -> Unit): () -> Unit {
+        val id = nextListener++
+        changes[id] = listener
+        return { synchronized(this) { changes.remove(id) } }
+    }
+
+    /**
+     * The message that fills [slot] now: the highest priority one the person has not closed, ties going to the most
+     * recently updated. It has no trigger or show limit. Held-back messages are reported once and passed over.
+     */
+    fun slotMessage(slot: String): InAppMessage? {
+        val heldNow = ArrayList<String>()
+        val found = synchronized(this) {
+            if (!consented) return null
+            val matching = list.filter { m ->
+                m.slot == slot && m.id !in gone && m.design?.let { it.pages.isNotEmpty() && (it.layout == "banner" || it.layout == "carousel") } == true
+            }.sortedWith(compareByDescending<InAppMessage> { it.priority }.thenByDescending { it.updatedAt ?: 0L })
+            val pick = matching.firstOrNull { m ->
+                if (m.holdout && held.add(m.id)) heldNow += m.id
+                !m.holdout
+            }
+            if (heldNow.isNotEmpty()) storage.set("inapp.held", JSONArray(held.toList()).toString())
+            pick
+        }
+        for (id in heldNow) report("inapp.held", mapOf("message" to id))
+        return found
+    }
+
+    /** A slot's message came into view: counted once per session for each message. */
+    fun slotShown(m: InAppMessage) {
+        synchronized(this) {
+            val now = session ?: ""
+            if (viewed[m.id] == now) return
+            viewed[m.id] = now
+        }
+        report("inapp.shown", mapOf("message" to m.id))
+    }
+
+    /** A tap inside a slot's message. */
+    internal fun slotTapped(m: InAppMessage, button: String?) =
+        report("inapp.clicked", if (button.isNullOrEmpty()) mapOf("message" to m.id) else mapOf("message" to m.id, "button" to button.take(60)))
+
+    /** A slot's message was closed: it is not offered again. [tapped] when a tap was already reported. */
+    fun slotClosed(m: InAppMessage, tapped: Boolean = false) {
+        synchronized(this) {
+            gone.add(m.id)
+            storage.set("inapp.gone", JSONArray(gone.toList()).toString())
+        }
+        if (!tapped) report("inapp.dismissed", mapOf("message" to m.id))
+        changed()
+    }
+
+    private fun changed() {
+        val targets = synchronized(this) { changes.values.toList() }
+        for (listener in targets) deliver { listener() }
     }
 
     private fun close(name: String, m: InAppMessage) {
@@ -231,7 +322,7 @@ class InAppEngine(
         val pick = synchronized(this) {
             if (onScreen != null || waiting) return
             val t = now()
-            list.firstOrNull { it.direct && allowed(it, t) }
+            list.firstOrNull { it.direct && it.slot == null && allowed(it, t) }
         } ?: return
         offer(pick)
     }

@@ -80,7 +80,19 @@ internal data class DesignStyle(
     val dismissOnTapOutside: Boolean? = null,
     val closeButton: Boolean? = null,
     val animation: String? = null,
+    val dark: DarkColors? = null,
+    /** The same colours as written, for designs that match the app. */
+    val backgroundHex: String? = null,
+    val textHex: String? = null,
+    val accentHex: String? = null,
+    val buttonTextHex: String? = null,
 )
+
+/** Colours a design uses in dark mode. Each pair is there whole or not at all. */
+internal data class DarkColors(val background: String? = null, val text: String? = null, val accent: String? = null, val buttonText: String? = null)
+
+/** Where one block sits, used by designs that match the app. Neighbours with the same [row] sit side by side. */
+internal data class BlockLayout(val align: String? = null, val row: Int? = null)
 
 /** A version 2 design: a layout, pages of blocks, a style and, for custom messages, the app's own payload. */
 class InAppDesign internal constructor(
@@ -89,7 +101,16 @@ class InAppDesign internal constructor(
     internal val pages: List<List<DesignBlock>>,
     val custom: Map<String, Any?>?,
     internal val style: DesignStyle,
+    /** 1 when the message is designed to match your app. Null draws it as it was saved. */
+    internal val adapt: Int? = null,
+    /** Alignment and columns, per page and block, in the order of [pages]. */
+    internal val layouts: List<List<BlockLayout>> = emptyList(),
 ) {
+    internal fun blockLayout(page: Int, block: Int): BlockLayout = layouts.getOrNull(page)?.getOrNull(block) ?: BlockLayout()
+
+    /** The same design drawn through the adaptive layout, as a slot draws every design. */
+    internal fun adaptive() = if (adapt == 1) this else InAppDesign(layout, position, pages, custom, style, 1, layouts)
+
     companion object {
         private val LAYOUTS = setOf("modal", "banner", "sheet", "fullscreen", "carousel", "image", "custom")
 
@@ -145,14 +166,35 @@ class InAppDesign internal constructor(
             else -> v
         }
 
+        private fun blockLayout(raw: Any?, block: DesignBlock): BlockLayout {
+            val j = raw as? JSONObject
+            val align = (j?.opt("align") as? String)?.takeIf { it in setOf("start", "center", "end", "justify") && (it != "justify" || block is DesignBlock.Body) }
+            return BlockLayout(align, (j?.opt("row") as? Int)?.takeIf { it in 1..12 })
+        }
+
+        private fun darkColors(raw: JSONObject?): DarkColors? {
+            val j = raw ?: return null
+            fun pair(a: String, b: String): Pair<String?, String?> {
+                val x = EngageColorMath.parse(j.opt(a) as? String)
+                val y = EngageColorMath.parse(j.opt(b) as? String)
+                return if (x != null && y != null) x to y else null to null
+            }
+            val surface = pair("background", "text")
+            val brand = pair("accent", "buttonText")
+            return DarkColors(surface.first, surface.second, brand.first, brand.second).takeIf { it != DarkColors() }
+        }
+
         /** Reads a design from the feed; null when it is missing or unusable, so the plain card is drawn instead. */
         fun parse(raw: JSONObject?): InAppDesign? {
             val j = raw ?: return null
             val layout = (j.opt("layout") as? String)?.takeIf { it in LAYOUTS } ?: return null
             val pagesRaw = j.optJSONArray("pages") ?: return null
-            val pages = (0 until minOf(pagesRaw.length(), 5)).mapNotNull { i ->
-                pagesRaw.optJSONObject(i)?.optJSONArray("blocks")?.let { b -> (0 until minOf(b.length(), 12)).mapNotNull { block(b.opt(it)) } }
+            val read = (0 until minOf(pagesRaw.length(), 5)).mapNotNull { i ->
+                pagesRaw.optJSONObject(i)?.optJSONArray("blocks")?.let { b ->
+                    (0 until minOf(b.length(), 12)).mapNotNull { n -> block(b.opt(n))?.let { it to blockLayout(b.opt(n), it) } }
+                }
             }.filter { it.isNotEmpty() }
+            val pages = read.map { page -> page.map { it.first } }
             if (pages.isEmpty() && j.optJSONObject("custom") == null) return null
             val s = j.optJSONObject("style")
             val style = DesignStyle(
@@ -160,8 +202,13 @@ class InAppDesign internal constructor(
                 (s?.opt("radius") as? Int)?.coerceIn(0, 32), (s?.opt("overlay") as? Number)?.toFloat()?.coerceIn(0f, 0.9f),
                 s?.opt("dismissOnTapOutside") as? Boolean, s?.opt("closeButton") as? Boolean,
                 (s?.opt("animation") as? String)?.takeIf { it in setOf("fade", "slide", "pop", "none") },
+                darkColors(s?.optJSONObject("dark")),
+                EngageColorMath.parse(s?.opt("background") as? String), EngageColorMath.parse(s?.opt("text") as? String),
+                EngageColorMath.parse(s?.opt("accent") as? String), EngageColorMath.parse(s?.opt("buttonText") as? String),
             )
-            return InAppDesign(layout, InAppPosition.entries.firstOrNull { it.wire == j.opt("position") }, pages, j.optJSONObject("custom")?.let(::map), style)
+            return InAppDesign(layout, InAppPosition.entries.firstOrNull { it.wire == j.opt("position") }, pages, j.optJSONObject("custom")?.let(::map), style,
+                if (j.opt("adapt") == 1) 1 else null, read.map { page -> page.map { it.second } },
+            )
         }
     }
 }
