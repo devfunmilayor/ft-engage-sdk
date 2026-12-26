@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In-app messages, banners and slots draw the font, weight, size, spacing and italic set in the console. List your own fonts in the new `fonts` prop of `EngageInApp` and `EngageSlot`. Needs the matching `@ft-engage/sdk` release.
 - Replay masking uses the same rules as the iOS and Android SDKs, including the full list of field names.
 - Replay masking: hidden values are replaced by placeholders in the shape of what was there, in place of dark boxes, and amounts of money are hidden unless the project switches them on. Needs a server that accepts `masks` and `zonetap` (deploy the server before shipping this).
 - Dates with times and number ranges are no longer covered.

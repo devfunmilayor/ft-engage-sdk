@@ -4,6 +4,7 @@ import { countsAsTap, runActions } from './in_app_actions.ts';
 import { adaptiveCss } from './in_app_adaptive_css.ts';
 import type { ActionEnv, EngageAction } from './in_app_actions.ts';
 import { countdownText } from './in_app_design.ts';
+import { fontCss } from './in_app_font.ts';
 import type { DesignBlock, InAppDesign } from './in_app_design.ts';
 import type { InAppMessage } from './in_app.ts';
 
@@ -163,12 +164,18 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
     if (close) destroy();
   };
 
+  /** Sets one element the way the block asked for, falling back to the app's own font. */
+  const set = <E extends HTMLElement>(node: E, b: DesignBlock): E => {
+    if (b.font) node.setAttribute('style', fontCss(b.font, adaptive?.font.family ?? env.look.font ?? FONT));
+    return node;
+  };
+
   const block = (b: DesignBlock): HTMLElement => {
     switch (b.type) {
       case 'heading':
-        return el('h2', '', b.text);
+        return set(el('h2', '', b.text), b);
       case 'text':
-        return el('p', '', b.text);
+        return set(el('p', '', b.text), b);
       case 'divider':
         return el('hr');
       case 'spacer': {
@@ -194,7 +201,7 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
         return box;
       }
       case 'button': {
-        const btn = el('button', `btn ${b.style}`, b.label);
+        const btn = set(el('button', `btn ${b.style}`, b.label), b);
         btn.setAttribute('type', 'button');
         btn.addEventListener('click', () => void press(b.actions, b.label));
         return btn;
@@ -222,14 +229,14 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
         }
         if (!b.label) return group;
         const wrapRate = el('div');
-        wrapRate.appendChild(el('span', 'lab', b.label));
+        wrapRate.appendChild(set(el('span', 'lab', b.label), b));
         wrapRate.appendChild(group);
         return wrapRate;
       }
       case 'countdown': {
         const box = el('div', 'cd');
         if (b.label) box.appendChild(el('span', 'lab', b.label));
-        const time = el('b', '', countdownText(b.until - Date.now()));
+        const time = set(el('b', '', countdownText(b.until - Date.now())), b);
         box.appendChild(time);
         every(() => (time.textContent = countdownText(b.until - Date.now())), 1000);
         return box;
@@ -238,7 +245,7 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
         const box = el('div');
         if (b.label) box.appendChild(el('span', 'lab', b.label));
         const row = el('div', 'code');
-        row.appendChild(el('code', '', b.code));
+        row.appendChild(set(el('code', '', b.code), b));
         const copy = el('button', 'cp', 'Copy');
         copy.setAttribute('type', 'button');
         copy.addEventListener('click', () => {

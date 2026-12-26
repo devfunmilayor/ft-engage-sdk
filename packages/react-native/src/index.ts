@@ -15,6 +15,7 @@ export { chatController } from './chat_controller.ts';
 export { EngageInApp } from './in_app_view.ts';
 export { inAppController } from './in_app_controller.ts';
 export { EngageSlot } from './slot.ts';
+export type { EngageFonts } from './in_app_font.ts';
 export type { EngageSlotProps } from './slot.ts';
 export type { EngageNavigationTheme } from './in_app_theme.ts';
 export type { EngageInsets } from './in_app_adaptive.ts';

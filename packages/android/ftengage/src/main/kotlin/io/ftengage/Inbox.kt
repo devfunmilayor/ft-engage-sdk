@@ -11,6 +11,9 @@ data class InboxMessage(
     val deepLink: String?,
     val createdAt: String?,
     val read: Boolean,
+    /** How the campaign asked for the title and text to be set, when it did. Use them in your inbox screen. */
+    val titleFont: InAppFont? = null,
+    val bodyFont: InAppFont? = null,
 )
 
 /** The App Inbox: messages from inbox campaigns, newest first. */
@@ -27,7 +30,11 @@ data class Inbox(val messages: List<InboxMessage>) {
                 val r = rows.optJSONObject(i) ?: return@mapNotNull null
                 val id = r.text("id") ?: return@mapNotNull null
                 val title = r.text("title") ?: return@mapNotNull null
-                InboxMessage(id, title, r.text("body") ?: "", r.text("imageUrl"), r.text("deepLink"), r.text("createdAt"), r.optBoolean("read", false))
+                val style = r.optJSONObject("style")
+                InboxMessage(
+                    id, title, r.text("body") ?: "", r.text("imageUrl"), r.text("deepLink"), r.text("createdAt"), r.optBoolean("read", false),
+                    InAppFont.parse(style?.opt("title")), InAppFont.parse(style?.opt("body")),
+                )
             })
         }
     }

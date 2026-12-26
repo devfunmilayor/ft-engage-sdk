@@ -78,7 +78,10 @@ public struct InAppBlockLayout: Sendable, Equatable {
     public let align: InAppAlign?
     /// Neighbouring blocks with the same number sit side by side.
     public let row: Int?
-    public init(align: InAppAlign? = nil, row: Int? = nil) {
+    /// How the block's words are set, or nil for your app's own look.
+    public let font: InAppFont?
+    public init(align: InAppAlign? = nil, row: Int? = nil, font: InAppFont? = nil) {
+        self.font = font
         self.align = align
         self.row = row
     }
@@ -88,7 +91,12 @@ public struct InAppBlockLayout: Sendable, Equatable {
         var align = (j?["align"] as? String).flatMap(InAppAlign.init(rawValue:))
         if align == .justify, case .text = block {} else if align == .justify { align = nil }
         let row = EngageJSON.integer(j?["row"]).flatMap { (1...12).contains($0) ? $0 : nil }
-        return InAppBlockLayout(align: align, row: row)
+        var font = InAppFont.parse(j?["font"])
+        switch block {
+        case .image, .divider, .spacer: font = nil
+        default: break
+        }
+        return InAppBlockLayout(align: align, row: row, font: font)
     }
 }
 

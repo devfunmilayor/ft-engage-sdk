@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `in_app_design`: an optional `font` (`family`, `weight`, `size`, `lineHeight`, `letterSpacing`, `italic`) on heading, text, button, rating, countdown and code blocks. Released SDKs ignore it.
 - `replay`: a `zonetap` event (the area where a secret was entered, never a point) and optional `masks` on a `frame` event (shapes and numbers only). Released SDKs send neither, so they are unaffected. Deploy the server with these before any SDK that sends them.
 - `fixtures/conformance/sensitive_spans.json`: the covered parts, the same on every platform.
 - `in_app_design`: `adapt` (1, resolve on the device), `style.dark` colour pairs, and `align` and `row` on every block. All optional, so released SDKs draw the same message with or without them.

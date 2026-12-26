@@ -19,16 +19,21 @@ InAppBlock? parseInAppBlock(Object? raw) {
   }
 
   final align = _align(raw['align'], raw['type']);
+  final font = InAppFont.parse(raw['font']);
   final r = raw['row'];
   final row = r is int && r >= 1 && r <= 12 ? r : null;
 
   switch (raw['type']) {
     case 'heading':
       final t = text('text', 120);
-      return t == null ? null : HeadingBlock(t, align: align, row: row);
+      return t == null
+          ? null
+          : HeadingBlock(t, font: font, align: align, row: row);
     case 'text':
       final t = text('text', 600);
-      return t == null ? null : TextBlock(t, align: align, row: row);
+      return t == null
+          ? null
+          : TextBlock(t, font: font, align: align, row: row);
     case 'image':
       final url = raw['url'];
       final uri = url is String ? Uri.tryParse(url) : null;
@@ -60,6 +65,7 @@ InAppBlock? parseInAppBlock(Object? raw) {
                 .where((s) => s.name == raw['style'])
                 .firstOrNull ??
             InAppButtonStyle.primary,
+        font: font,
         align: align,
         row: row,
       );
@@ -77,6 +83,7 @@ InAppBlock? parseInAppBlock(Object? raw) {
         emoji: raw['kind'] == 'emoji',
         event: text('event', 64) ?? 'inapp.rated',
         label: text('label', 80),
+        font: font,
         align: align,
         row: row,
       );
@@ -87,6 +94,7 @@ InAppBlock? parseInAppBlock(Object? raw) {
           : CountdownBlock(
               until: until,
               label: text('label', 80),
+              font: font,
               align: align,
               row: row,
             );
@@ -97,6 +105,7 @@ InAppBlock? parseInAppBlock(Object? raw) {
           : CodeBlock(
               code: code,
               label: text('label', 80),
+              font: font,
               align: align,
               row: row,
             );

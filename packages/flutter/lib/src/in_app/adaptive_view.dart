@@ -6,6 +6,7 @@ import 'package:ft_engage_core/ft_engage_core.dart';
 
 import 'app_theme.dart';
 import 'design_blocks.dart';
+import 'font_style.dart';
 
 /// Draws a message designed to match the app, from its resolved [look].
 /// Messages saved without `adapt` never come here.
@@ -378,7 +379,11 @@ class AdaptiveDesignView extends StatelessWidget {
             row.blocks.any((i) {
               final b = blocks[i];
               return b is ButtonBlock &&
-                  _width(context, b.label, theme.textTheme.labelLarge) >
+                  _width(
+                        context,
+                        b.label,
+                        withBlockFont(theme.textTheme.labelLarge, b.font),
+                      ) >
                       each - 32;
             });
         final children = [
@@ -443,7 +448,10 @@ class AdaptiveDesignView extends StatelessWidget {
           textKey: const Key('ft-in-app-heading'),
           align: text,
           maxLines: _maxLines,
-          style: theme.textTheme.titleLarge!.copyWith(color: theme.text),
+          style: withBlockFont(
+            theme.textTheme.titleLarge!.copyWith(color: theme.text),
+            b.font,
+          )!,
           accent: theme.accent,
         ),
       ),
@@ -452,7 +460,10 @@ class AdaptiveDesignView extends StatelessWidget {
         textKey: const Key('ft-in-app-text'),
         align: text,
         maxLines: _maxLines,
-        style: theme.textTheme.bodyMedium!.copyWith(color: theme.muted),
+        style: withBlockFont(
+          theme.textTheme.bodyMedium!.copyWith(color: theme.muted),
+          b.font,
+        )!,
         accent: theme.accent,
       ),
       ImageBlock() => DesignImage(block: b, run: run, radius: theme.radius),
@@ -488,7 +499,9 @@ class AdaptiveDesignView extends StatelessWidget {
       padding: const WidgetStatePropertyAll(
         EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       ),
-      textStyle: WidgetStatePropertyAll(theme.textTheme.labelLarge),
+      textStyle: WidgetStatePropertyAll(
+        withBlockFont(theme.textTheme.labelLarge, b.font),
+      ),
       visualDensity: VisualDensity.standard,
       tapTargetSize: MaterialTapTargetSize.padded,
       shape: WidgetStatePropertyAll(

@@ -1,3 +1,5 @@
+import 'in_app_font.dart';
+
 /// One message in the App Inbox.
 class InboxMessage {
   const InboxMessage({
@@ -8,6 +10,8 @@ class InboxMessage {
     this.imageUrl,
     this.deepLink,
     this.createdAt,
+    this.titleFont,
+    this.bodyFont,
   });
 
   final String id;
@@ -18,6 +22,11 @@ class InboxMessage {
   final DateTime? createdAt;
   final bool read;
 
+  /// How the campaign asked for the title and text to be set, when it did.
+  /// `EngageInbox` draws them; your own inbox screen can too.
+  final InAppFont? titleFont;
+  final InAppFont? bodyFont;
+
   InboxMessage copyWith({bool? read}) => InboxMessage(
     id: id,
     title: title,
@@ -26,11 +35,16 @@ class InboxMessage {
     imageUrl: imageUrl,
     deepLink: deepLink,
     createdAt: createdAt,
+    titleFont: titleFont,
+    bodyFont: bodyFont,
   );
 }
 
 /// The App Inbox: messages from inbox campaigns, newest first.
 class Inbox {
+  static Object? _part(Object? style, String key) =>
+      style is Map ? style[key] : null;
+
   const Inbox(this.messages);
 
   final List<InboxMessage> messages;
@@ -52,6 +66,8 @@ class Inbox {
             deepLink: text(m['deepLink']),
             createdAt: DateTime.tryParse('${m['createdAt']}'),
             read: m['read'] == true,
+            titleFont: InAppFont.parse(_part(m['style'], 'title')),
+            bodyFont: InAppFont.parse(_part(m['style'], 'body')),
           ),
     ]);
   }

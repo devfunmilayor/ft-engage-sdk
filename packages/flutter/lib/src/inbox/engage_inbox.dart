@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
+import '../in_app/font_style.dart';
+
 /// A ready-made App Inbox: the person's messages, newest first, with unread
 /// ones marked. Tapping a message marks it read and calls [onOpen] with it, so
 /// the app can follow its deep link; swiping removes it. Pull down to refresh.
@@ -116,14 +118,20 @@ class _EngageInboxState extends State<EngageInbox> {
                           ),
                     title: Text(
                       m.title,
-                      style: TextStyle(
-                        fontWeight: m.read ? FontWeight.w400 : FontWeight.w700,
+                      style: withBlockFont(
+                        TextStyle(
+                          fontWeight: m.read
+                              ? FontWeight.w400
+                              : FontWeight.w700,
+                        ),
+                        m.titleFont,
                       ),
                     ),
                     subtitle: m.body.isEmpty
                         ? null
                         : Text(
                             m.body,
+                            style: withBlockFont(null, m.bodyFont),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),

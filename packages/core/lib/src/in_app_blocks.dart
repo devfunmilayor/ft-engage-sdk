@@ -1,4 +1,7 @@
 import 'engage_action.dart';
+import 'in_app_font.dart';
+
+export 'in_app_font.dart';
 
 enum InAppButtonStyle { primary, secondary, text }
 
@@ -13,12 +16,14 @@ sealed class InAppBlock {
 }
 
 class HeadingBlock extends InAppBlock {
-  const HeadingBlock(this.text, {super.align, super.row});
+  const HeadingBlock(this.text, {this.font, super.align, super.row});
+  final InAppFont? font;
   final String text;
 }
 
 class TextBlock extends InAppBlock {
-  const TextBlock(this.text, {super.align, super.row});
+  const TextBlock(this.text, {this.font, super.align, super.row});
+  final InAppFont? font;
   final String text;
 }
 
@@ -59,12 +64,14 @@ class ButtonBlock extends InAppBlock {
     required this.label,
     required this.actions,
     this.style = InAppButtonStyle.primary,
+    this.font,
     super.align,
     super.row,
   });
   final String label;
   final InAppButtonStyle style;
   final List<EngageAction> actions;
+  final InAppFont? font;
 }
 
 class DividerBlock extends InAppBlock {
@@ -81,29 +88,40 @@ class RatingBlock extends InAppBlock {
     required this.emoji,
     required this.event,
     this.label,
+    this.font,
     super.align,
     super.row,
   });
   final bool emoji;
   final String event;
   final String? label;
+  final InAppFont? font;
 }
 
 class CountdownBlock extends InAppBlock {
   const CountdownBlock({
     required this.until,
     this.label,
+    this.font,
     super.align,
     super.row,
   });
   final DateTime until;
   final String? label;
+  final InAppFont? font;
 }
 
 class CodeBlock extends InAppBlock {
-  const CodeBlock({required this.code, this.label, super.align, super.row});
+  const CodeBlock({
+    required this.code,
+    this.label,
+    this.font,
+    super.align,
+    super.row,
+  });
   final String code;
   final String? label;
+  final InAppFont? font;
 }
 
 class InAppPage {

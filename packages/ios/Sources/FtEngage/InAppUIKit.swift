@@ -168,7 +168,7 @@ public struct InAppStyle: Sendable {
         card.layer.shadowRadius = 24
         card.translatesAutoresizingMaskIntoConstraints = false
         addSubview(card)
-        place(layout == .carousel || design.pages.count > 1 ? carousel() : page(design.pages[0]))
+        place(layout == .carousel || design.pages.count > 1 ? carousel() : page(0))
         if look.closeButton { addClose() }
         position()
         UIAccessibility.post(notification: .screenChanged, argument: card)
@@ -176,8 +176,9 @@ public struct InAppStyle: Sendable {
 
     required init?(coder: NSCoder) { nil }
 
-    private func page(_ blocks: [InAppBlock]) -> UIStackView {
-        let stack = UIStackView(arrangedSubviews: blocks.map { InAppBlocks.view($0, look, runner) })
+    private func page(_ index: Int) -> UIStackView {
+        let views = design.pages[index].enumerated().map { InAppBlocks.view($0.element, look, runner, font: design.blockLayout(index, $0.offset).font) }
+        let stack = UIStackView(arrangedSubviews: views)
         stack.axis = .vertical
         stack.spacing = layout == .image ? 0 : 10
         return stack
@@ -190,7 +191,7 @@ public struct InAppStyle: Sendable {
         pager.isPagingEnabled = true
         pager.showsHorizontalScrollIndicator = false
         pager.delegate = self
-        let row = UIStackView(arrangedSubviews: design.pages.map { page($0) })
+        let row = UIStackView(arrangedSubviews: design.pages.indices.map { page($0) })
         row.axis = .horizontal
         row.alignment = .top
         row.translatesAutoresizingMaskIntoConstraints = false

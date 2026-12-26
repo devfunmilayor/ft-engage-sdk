@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In-app messages, banners and slots draw the font, weight, size, spacing and italic set in the console, and `EngageInbox` draws the inbox ones. A named font must be one your app ships. Sizes still follow the person's text size. Needs the core release that has `InAppFont`.
 - Replay privacy: a touch on a PIN pad, a secure field or a sensitive area is kept as that area only (`zonetap`), once when entry starts and once when it ends. No key, position, label or keypad digit leaves the device. Touches elsewhere on the same screen are now recorded.
 - New `EngageSecureEntry` for custom PIN pads. `EngageVisible` shows amounts but no longer reveals card, account, email or phone numbers in text. Screen sharing reads keyboard and autofill hints.
 - Hidden pages, tabs, offstage and scrolled-away widgets no longer leave boxes on the screen.

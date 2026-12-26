@@ -197,7 +197,7 @@ import UIKit
         }
         var content: UIView = column
         if let picture {
-            let image = blockView(blocks[picture], pageLook.aligns[picture], inner)
+            let image = blockView(picture, blocks, pageLook, inner)
             if rows.isEmpty {
                 content = image
             } else {
@@ -212,14 +212,16 @@ import UIKit
     }
 
     private func rowView(_ row: EngageRow, _ blocks: [InAppBlock], _ pageLook: EngagePageLook, _ width: CGFloat) -> UIView {
-        if row.blocks.count == 1 { return blockView(blocks[row.blocks[0]], pageLook.aligns[row.blocks[0]], width) }
+        if row.blocks.count == 1 { return blockView(row.blocks[0], blocks, pageLook, width) }
         let each = (width - gap * CGFloat(row.blocks.count - 1)) / CGFloat(row.blocks.count)
         // Buttons sit side by side only if every label fits on one line.
         let stacked = row.stacked || row.blocks.contains { i in
             guard case .button(let label, _, _) = blocks[i] else { return false }
-            return (label as NSString).size(withAttributes: [.font: font(14, .semibold)]).width > each - 32
+            let words = font(14, .semibold)
+            let used = design.blockLayout(page, i).font?.resolve(over: words, traits: traits) ?? words
+            return (label as NSString).size(withAttributes: [.font: used]).width > each - 32
         }
-        let stack = UIStackView(arrangedSubviews: row.blocks.map { blockView(blocks[$0], pageLook.aligns[$0], stacked ? width : each) })
+        let stack = UIStackView(arrangedSubviews: row.blocks.map { blockView($0, blocks, pageLook, stacked ? width : each) })
         stack.axis = stacked ? .vertical : .horizontal
         stack.spacing = gap
         if !stacked {
@@ -251,13 +253,17 @@ import UIKit
         }
     }
 
-    private func blockView(_ block: InAppBlock, _ align: InAppAlign?, _ width: CGFloat) -> UIView {
+    private func blockView(_ index: Int, _ blocks: [InAppBlock], _ pageLook: EngagePageLook, _ width: CGFloat) -> UIView {
+        let block = blocks[index]
+        let align = pageLook.aligns[index]
+        let own = design.blockLayout(page, index).font
         let placed = align ?? (banner ? .start : .center)
         switch block {
-        case .heading(let text): return lines(text, font(20, .bold, heading: true), color(look.colors.onSurface), placed, width, header: true)
-        case .text(let text): return lines(text, font(14, .regular), color(look.colors.muted), placed, width)
+        case .heading(let text): return lines(text, font(20, .bold, heading: true), color(look.colors.onSurface), placed, width, header: true, own: own)
+        case .text(let text): return lines(text, font(14, .regular), color(look.colors.muted), placed, width, own: own)
         case .button(let title, let style, let actions):
             let button = button(title, style) { [weak runner] in runner?.run(actions, label: title) }
+            own?.apply(to: button, traits: traits)
             return align == nil && !banner ? button : hug(button, placed)
         case .divider:
             let line = UIView()
@@ -271,24 +277,25 @@ import UIKit
             legacy.accent = color(look.colors.accentText)
             legacy.buttonText = color(look.colors.onPrimary)
             legacy.radius = CGFloat(look.cardRadius)
-            let view = InAppBlocks.view(block, legacy, runner)
-            apply(to: view, placed)
+            let view = InAppBlocks.view(block, legacy, runner, font: own)
+            apply(to: view, placed, keepingFonts: own != nil)
             return view
         }
     }
 
     /// Gives the shared rating, countdown and code blocks the app's font and the block's alignment.
-    private func apply(to view: UIView, _ align: InAppAlign) {
+    private func apply(to view: UIView, _ align: InAppAlign, keepingFonts: Bool) {
         if let label = view as? UILabel {
             label.textAlignment = textAlignment(align)
-            if look.font != nil, let old = label.font, !old.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) {
+            if !keepingFonts, look.font != nil, let old = label.font, !old.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) {
                 label.font = font(Double(old.pointSize) * 14 / look.baseSize, .regular)
             }
         }
-        view.subviews.forEach { apply(to: $0, align) }
+        view.subviews.forEach { apply(to: $0, align, keepingFonts: keepingFonts) }
     }
 
-    private func lines(_ text: String, _ font: UIFont, _ color: UIColor, _ align: InAppAlign, _ width: CGFloat, header: Bool = false) -> UIView {
+    private func lines(_ text: String, _ font: UIFont, _ color: UIColor, _ align: InAppAlign, _ width: CGFloat, header: Bool = false, own: InAppFont? = nil) -> UIView {
+        let font = own?.resolve(over: font, traits: traits) ?? font
         let label = UILabel()
         label.text = text
         label.font = font
@@ -296,6 +303,12 @@ import UIKit
         label.textAlignment = textAlignment(align)
         label.numberOfLines = 0
         if header { label.accessibilityTraits = .header }
+        if let own, own.lineHeight != nil || own.letterSpacing != nil {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = label.textAlignment
+            if let height = own.lineHeight { paragraph.lineHeightMultiple = CGFloat(height) * font.pointSize / font.lineHeight }
+            label.attributedText = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .kern: CGFloat(own.letterSpacing ?? 0), .paragraphStyle: paragraph])
+        }
         guard let most = look.frame.maxLines, !inline,
               (text as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin, attributes: [.font: font], context: nil).height > font.lineHeight * CGFloat(most) + 1
         else { return label }

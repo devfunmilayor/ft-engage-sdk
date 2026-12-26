@@ -207,13 +207,14 @@ internal class BlockViews(
         stroke?.let { setStroke(look.dp(1.5f), it) }
     }
 
-    fun view(b: DesignBlock): View? = when (b) {
+    fun view(b: DesignBlock, font: InAppFont? = null): View? = when (b) {
         is DesignBlock.Heading -> text(b.text, 20f, true).apply {
             isFocusable = true
             setPadding(0, 0, look.dp(28f), look.dp(6f))
             if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+            setInAppFont(font)
         }
-        is DesignBlock.Body -> text(b.text, 15f, false, 0.85f).apply { setPadding(0, 0, 0, look.dp(12f)) }
+        is DesignBlock.Body -> text(b.text, 15f, false, 0.85f).apply { setPadding(0, 0, 0, look.dp(12f)); setInAppFont(font) }
         is DesignBlock.Image -> AspectImage(activity, look, b, onButton).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = look.dp(12f) }
         }
@@ -231,6 +232,7 @@ internal class BlockViews(
                 "text" -> { setTextColor(look.accent); background = null }
                 else -> { setTextColor(look.buttonText); background = filled(look.accent, look.dp(10f).toFloat()) }
             }
+            setInAppFont(font)
             contentDescription = b.label
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = look.dp(6f) }
             setOnClickListener { onButton(b.actions) }
@@ -244,14 +246,14 @@ internal class BlockViews(
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, look.dp(b.size.toFloat()))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        is DesignBlock.Rating -> rating(b)
-        is DesignBlock.Countdown -> countdown(b)
-        is DesignBlock.Code -> code(b)
+        is DesignBlock.Rating -> rating(b, font)
+        is DesignBlock.Countdown -> countdown(b, font)
+        is DesignBlock.Code -> code(b, font)
     }
 
-    private fun rating(b: DesignBlock.Rating): View {
+    private fun rating(b: DesignBlock.Rating, font: InAppFont?): View {
         val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, look.dp(8f)) }
-        b.label?.let { box.addView(text(it, 14f, false, 0.85f)) }
+        b.label?.let { box.addView(text(it, 14f, false, 0.85f).apply { setInAppFont(font) }) }
         val row = LinearLayout(activity).apply { gravity = Gravity.CENTER }
         val faces = listOf("😠", "🙁", "😐", "🙂", "😍")
         var chosen = 0
@@ -285,8 +287,8 @@ internal class BlockViews(
         return box
     }
 
-    private fun countdown(b: DesignBlock.Countdown): View {
-        val view = text("", 16f, true)
+    private fun countdown(b: DesignBlock.Countdown, font: InAppFont?): View {
+        val view = text("", 16f, true).apply { setInAppFont(font) }
         view.contentDescription = b.label
         val tick = object : Runnable {
             override fun run() {
@@ -302,7 +304,7 @@ internal class BlockViews(
         return view
     }
 
-    private fun code(b: DesignBlock.Code): View {
+    private fun code(b: DesignBlock.Code, font: InAppFont?): View {
         val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, look.dp(8f)) }
         b.label?.let { box.addView(text(it, 13f, false, 0.7f)) }
         val row = LinearLayout(activity).apply {
@@ -316,6 +318,7 @@ internal class BlockViews(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             setTextColor(look.text)
             setTextIsSelectable(false)
+            setInAppFont(font)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val copy = TextView(activity).apply {
             text = "Copy"
