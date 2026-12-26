@@ -5,12 +5,13 @@ import type { MountInAppOptions } from './in_app_view.ts';
 import { snapshotDom } from './dom_frame.ts';
 import { frameDefaults } from './frames.ts';
 import type { FrameReason } from './frames.ts';
-export { buildCard, mountInApp } from './in_app_view.ts';
+export { buildCard, mountInApp, mountSlot } from './in_app_view.ts';
 export { mountChatWidget, startChatWidget } from './chat_widget/widget.ts';
 export type { WidgetOptions } from './chat_widget/widget.ts';
 export { consentChoices, mountConsentBanner } from './consent_banner.ts';
 export type { BannerPurpose, ConsentBannerOptions } from './consent_banner.ts';
-export type { CustomInApp, InAppStyle, MountInAppOptions } from './in_app_view.ts';
+export type { CustomInApp, InAppStyle, MountInAppOptions, MountSlotOptions } from './in_app_view.ts';
+export type { EngageDesign, EngageDesignColors } from './adapt/theme.ts';
 export type { ActionHandler, EngageAction } from './in_app_actions.ts';
 import type { ScreenContent, ScreenError, ScreenField } from './digest.ts';
 

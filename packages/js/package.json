@@ -18,6 +18,10 @@
     "./sw": {
       "types": "./dist/sw.d.ts",
       "default": "./dist/sw.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
     }
   },
   "files": [
@@ -39,5 +43,13 @@
     "@noble/ciphers": "^2.5.0",
     "@noble/curves": "^2.5.0",
     "@noble/hashes": "^2.5.0"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   }
 }

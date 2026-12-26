@@ -1,4 +1,7 @@
+import { resolveLook } from './adapt/resolve.ts';
+import type { EngageLook, EngageLookEnv } from './adapt/types.ts';
 import { countsAsTap, runActions } from './in_app_actions.ts';
+import { adaptiveCss } from './in_app_adaptive_css.ts';
 import type { ActionEnv, EngageAction } from './in_app_actions.ts';
 import { countdownText } from './in_app_design.ts';
 import type { DesignBlock, InAppDesign } from './in_app_design.ts';
@@ -18,17 +21,29 @@ export interface DesignEnv {
   track(name: string, props: Record<string, string>): void;
   tapped(props: Record<string, string>): void;
   done(tapped: boolean): void;
+  /** What the page looks like now, for designs with `adapt: 1`. Without it they draw as saved designs do. */
+  theme?(): EngageLookEnv;
+  /** Calls back when the page's theme or size may have changed. */
+  watch?(changed: () => void): () => void;
+  /** Drawn inside your page, in a slot, not over it. */
+  inline?: boolean;
 }
 
 export interface DrawnDesign {
   host: HTMLElement;
   focus(): void;
+  /** Call once the host is on the page: text that was cut gets its "More" button. */
+  measure(): void;
   destroy(report?: boolean): void;
 }
 
 const FONT = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
 const FACES = ['😠', '🙁', '😐', '🙂', '😍'];
 const OUTSIDE = ['modal', 'sheet', 'carousel', 'image'];
+
+/** Puts a saved design's card in the page instead of over it. */
+const SLOT_CSS = `
+:host{display:block}.wrap.slot{position:static;display:block;padding:0;z-index:auto;background:none;pointer-events:auto}.slot .card{max-width:none;max-height:none;box-shadow:inset 0 0 0 1px var(--ln)}`;
 
 const css = (d: InAppDesign, look: DesignLook): string => {
   const s = d.style;
@@ -93,7 +108,17 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
     const id = setTimeout(fn, ms);
     timers.push({ clear: () => clearTimeout(id) });
   };
-  const previous = doc.activeElement as HTMLElement | null;
+  const inline = env.inline === true;
+  const previous = inline ? null : (doc.activeElement as HTMLElement | null);
+  const resolve = (): EngageLook | null => {
+    try {
+      return d.adapt === 1 && env.theme ? resolveLook(d, env.theme()) : null;
+    } catch {
+      return null;
+    }
+  };
+  let adaptive = resolve();
+  const mirror = () => (adaptive?.dir === 'rtl' ? -1 : 1);
   let page = 0;
   let tapped = false;
   let gone = false;
@@ -110,6 +135,7 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
     gone = true;
     timers.forEach((t) => t.clear());
     doc.removeEventListener('keydown', onKey);
+    unwatch?.();
     host.remove();
     try {
       previous?.focus?.();
@@ -234,18 +260,19 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
   host.setAttribute('data-engage-sensitive', '');
   const root = host.attachShadow({ mode: 'open' });
   const style = el('style');
-  style.textContent = css(d, env.look);
   const wrap = el('div', `wrap ${d.layout} ${d.position}`);
-  const card = el('div', `card a-${d.style.animation ?? (d.layout === 'sheet' || d.layout === 'banner' ? 'slide' : d.layout === 'fullscreen' ? 'fade' : 'pop')}`);
-  const modalLike = d.layout !== 'banner';
-  card.setAttribute('role', modalLike ? 'dialog' : 'status');
+  const motion = adaptive ? adaptive.motion : (d.style.animation ?? (d.layout === 'sheet' || d.layout === 'banner' ? 'slide' : d.layout === 'fullscreen' ? 'fade' : 'pop'));
+  const card = el('div', `card a-${inline ? 'none' : motion}`);
+  const modalLike = d.layout !== 'banner' && !inline;
+  card.setAttribute('role', modalLike ? 'dialog' : inline ? 'region' : 'status');
   if (modalLike) card.setAttribute('aria-modal', 'true');
   const first = d.pages[0]?.blocks.find((b): b is Extract<DesignBlock, { type: 'heading' }> => b.type === 'heading');
   card.setAttribute('aria-label', first?.text ?? 'Message');
   const pages = el('div', 'pages');
+  const blockEls: HTMLElement[][] = [];
   for (const p of d.pages) {
     const pe = el('div', 'page');
-    for (const b of p.blocks) pe.appendChild(block(b));
+    blockEls.push(p.blocks.map(block));
     pageEls.push(pe);
     pages.appendChild(pe);
   }
@@ -267,8 +294,87 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
     x.setAttribute('type', 'button');
     x.setAttribute('aria-label', 'Close');
     x.addEventListener('click', () => destroy());
-    card.appendChild(x);
-  }
+    if (adaptive) {
+      const head = el('div', 'head');
+      head.appendChild(x);
+      card.insertBefore(head, pages);
+    } else card.appendChild(x);
+  } else if (adaptive) card.insertBefore(el('div', 'head'), pages);
+
+  /** One block in its adaptive wrapper, which carries its alignment. */
+  const placed = (b: DesignBlock, node: HTMLElement) => {
+    const align = b.align ?? (d.layout === 'banner' ? 'start' : 'center');
+    const fit = b.type === 'button' && (b.align !== undefined || d.layout === 'banner');
+    const box = el('div', `b al-${align}${b.type === 'button' ? ' btnb' : ''}${fit ? ' fit' : ''}${b.type === 'spacer' ? ' sp' : ''}`);
+    box.appendChild(node);
+    return box;
+  };
+  const arrange = () => {
+    d.pages.forEach((p, n) => {
+      const pe = pageEls[n]!;
+      while (pe.firstChild) pe.removeChild(pe.firstChild);
+      if (!adaptive) {
+        for (const node of blockEls[n]!) pe.appendChild(node);
+        return;
+      }
+      const picture = adaptive.frame.imageBeside && !inline ? p.blocks.findIndex((b) => b.type === 'image') : -1;
+      const rows = adaptive.pages[n]!.rows.map((r) => ({ ...r, blocks: r.blocks.filter((i) => i !== picture) })).filter((r) => r.blocks.length > 0);
+      let column = pe;
+      if (picture >= 0 && rows.length > 0) {
+        const beside = el('div', 'beside');
+        beside.appendChild(placed(p.blocks[picture]!, blockEls[n]![picture]!));
+        column = el('div');
+        beside.appendChild(column);
+        pe.appendChild(beside);
+      } else if (picture >= 0) pe.appendChild(placed(p.blocks[picture]!, blockEls[n]![picture]!));
+      for (const r of rows) {
+        const boxes = r.blocks.map((i) => placed(p.blocks[i]!, blockEls[n]![i]!));
+        if (boxes.length === 1) column.appendChild(boxes[0]!);
+        else {
+          const row = el('div', `b row${r.stacked ? ' stacked' : ''}`);
+          for (const box of boxes) row.appendChild(box);
+          column.appendChild(row);
+        }
+      }
+    });
+  };
+  const paint = () => {
+    if (!adaptive) {
+      style.textContent = css(d, env.look) + (inline ? SLOT_CSS : '');
+      wrap.className = `wrap ${d.layout} ${d.position}${inline ? ' slot' : ''}`;
+    } else {
+      style.textContent = adaptiveCss(d, adaptive, inline);
+      // Named by how it is presented, not by the layout: a sheet on a wide screen is a dialog.
+      wrap.className = inline ? `wrap ${d.layout} slot` : `wrap ${d.layout} p-${adaptive.frame.presentation} ${adaptive.frame.place}`;
+      wrap.setAttribute('dir', adaptive.dir);
+      const clamp = adaptive.frame.maxLines !== null && !inline;
+      for (const page of blockEls) for (const node of page) if (node.tagName === 'H2' || node.tagName === 'P') node.className = clamp ? 'clamp' : '';
+    }
+    arrange();
+  };
+  paint();
+  const measure = () => {
+    if (!adaptive) return;
+    for (const node of Array.from(card.querySelectorAll('.clamp')) as HTMLElement[]) {
+      if (!(node.scrollHeight > node.clientHeight + 1)) continue;
+      const more = el('button', 'more', 'More');
+      more.setAttribute('type', 'button');
+      more.addEventListener('click', () => {
+        node.className = '';
+        more.remove();
+      });
+      node.parentNode?.appendChild(more);
+    }
+  };
+  const unwatch = adaptive
+    ? env.watch?.(() => {
+        const next = resolve();
+        if (next && !gone) {
+          adaptive = next;
+          paint();
+        }
+      })
+    : undefined;
   goto(0);
   let swipeFrom: number | null = null;
   pages.addEventListener('pointerdown', (e) => (swipeFrom = (e as PointerEvent).clientX));
@@ -276,9 +382,10 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
     if (swipeFrom === null) return;
     const dx = (e as PointerEvent).clientX - swipeFrom;
     swipeFrom = null;
-    if (Math.abs(dx) > 50) goto(page + (dx < 0 ? 1 : -1));
+    if (Math.abs(dx) > 50) goto(page + (dx < 0 ? 1 : -1) * mirror());
   });
-  if (d.style.dismissOnTapOutside !== false && OUTSIDE.includes(d.layout)) wrap.addEventListener('click', (e) => e.target === wrap && destroy());
+  const outside = () => (adaptive ? adaptive.frame.presentation === 'dialog' || adaptive.frame.presentation === 'sheet' : OUTSIDE.includes(d.layout));
+  if (d.style.dismissOnTapOutside !== false && !inline) wrap.addEventListener('click', (e) => e.target === wrap && outside() && destroy());
   wrap.appendChild(card);
   root.appendChild(style);
   root.appendChild(wrap);
@@ -286,8 +393,8 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
   const focusables = () => (Array.from(wrap.querySelectorAll('button')) as HTMLElement[]).filter((b) => !b.closest('[hidden]'));
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') destroy();
-    else if (e.key === 'ArrowRight' && pageEls.length > 1) goto(page + 1);
-    else if (e.key === 'ArrowLeft' && pageEls.length > 1) goto(page - 1);
+    else if (e.key === 'ArrowRight' && pageEls.length > 1) goto(page + mirror());
+    else if (e.key === 'ArrowLeft' && pageEls.length > 1) goto(page - mirror());
     else if (e.key === 'Tab' && modalLike) {
       const all = focusables();
       if (all.length === 0) return;
@@ -299,9 +406,15 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
       }
     }
   };
-  doc.addEventListener('keydown', onKey);
+  if (inline) {
+    card.addEventListener('keydown', (e) => {
+      const key = (e as KeyboardEvent).key;
+      if (pageEls.length > 1 && (key === 'ArrowRight' || key === 'ArrowLeft')) goto(page + (key === 'ArrowRight' ? 1 : -1) * mirror());
+    });
+  } else doc.addEventListener('keydown', onKey);
   return {
     host,
+    measure,
     focus: () => {
       const target = (card.querySelector('.primary') ?? focusables()[0]) as HTMLElement | null;
       try {
