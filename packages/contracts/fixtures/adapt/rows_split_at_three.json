@@ -1,0 +1,127 @@
+{
+ "design": {
+  "layout": "modal",
+  "adapt": 1,
+  "pages": [
+   {
+    "blocks": [
+     {
+      "type": "heading",
+      "text": "Pay your bill",
+      "row": 1
+     },
+     {
+      "type": "text",
+      "text": "Due on Friday.",
+      "row": 1
+     },
+     {
+      "type": "divider",
+      "row": 1
+     },
+     {
+      "type": "text",
+      "text": "Due on Friday.",
+      "row": 1
+     },
+     {
+      "type": "text",
+      "text": "Due on Friday.",
+      "row": 2
+     },
+     {
+      "type": "button",
+      "label": "Pay",
+      "actions": [
+       {
+        "type": "close"
+       }
+      ],
+      "row": 1
+     }
+    ]
+   }
+  ]
+ },
+ "env": {
+  "width": 360,
+  "height": 780
+ },
+ "look": {
+  "colors": {
+   "surface": "#FFFFFF",
+   "onSurface": "#14161C",
+   "muted": "#37393E",
+   "outline": "#D9DADB",
+   "primary": "#5B5BF6",
+   "onPrimary": "#FFFFFF",
+   "accentText": "#5B5BF6"
+  },
+  "primaryOutline": false,
+  "shape": {
+   "card": 16,
+   "button": 10,
+   "buttonHeight": 48
+  },
+  "font": {
+   "family": null,
+   "heading": null,
+   "baseSize": 14
+  },
+  "space": 8,
+  "frame": {
+   "window": "compact",
+   "short": false,
+   "presentation": "dialog",
+   "width": 328,
+   "place": "center",
+   "imageBeside": false,
+   "maxLines": null,
+   "stackButtons": false
+  },
+  "pages": [
+   {
+    "rows": [
+     {
+      "blocks": [
+       0,
+       1,
+       2
+      ],
+      "stacked": false
+     },
+     {
+      "blocks": [
+       3
+      ],
+      "stacked": false
+     },
+     {
+      "blocks": [
+       4
+      ],
+      "stacked": false
+     },
+     {
+      "blocks": [
+       5
+      ],
+      "stacked": false
+     }
+    ],
+    "aligns": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   }
+  ],
+  "motion": "pop",
+  "dir": "ltr",
+  "textScale": 1,
+  "dark": false
+ }
+}

@@ -1,0 +1,127 @@
+{
+ "design": {
+  "layout": "modal",
+  "adapt": 1,
+  "pages": [
+   {
+    "blocks": [
+     {
+      "type": "heading",
+      "text": "Pay your bill"
+     },
+     {
+      "type": "text",
+      "text": "Due on Friday."
+     },
+     {
+      "type": "button",
+      "label": "Pay",
+      "actions": [
+       {
+        "type": "close"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "env": {
+  "width": 360,
+  "height": 780,
+  "auto": {
+   "colors": {
+    "surface": "#FFF8F0",
+    "onSurface": "#2A1E12",
+    "onSurfaceMuted": "#6B5A48",
+    "outline": "#E5D5C3",
+    "primary": "#0B7A5A",
+    "onPrimary": "#FFFFFF"
+   },
+   "card": 24,
+   "button": 8,
+   "buttonHeight": 52,
+   "font": "Inter",
+   "baseSize": 15,
+   "space": 6
+  },
+  "mapped": {
+   "light": {
+    "primary": "#6A1B9A"
+   },
+   "dark": {
+    "primary": "#CE93D8"
+   },
+   "card": 12,
+   "button": 20,
+   "font": "Sora",
+   "headingFont": "Fraunces"
+  }
+ },
+ "look": {
+  "colors": {
+   "surface": "#FFF8F0",
+   "onSurface": "#2A1E12",
+   "muted": "#6B5A48",
+   "outline": "#E5D5C3",
+   "primary": "#6A1B9A",
+   "onPrimary": "#FFFFFF",
+   "accentText": "#6A1B9A"
+  },
+  "primaryOutline": false,
+  "shape": {
+   "card": 12,
+   "button": 20,
+   "buttonHeight": 52
+  },
+  "font": {
+   "family": "Sora",
+   "heading": "Fraunces",
+   "baseSize": 15
+  },
+  "space": 6,
+  "frame": {
+   "window": "compact",
+   "short": false,
+   "presentation": "dialog",
+   "width": 328,
+   "place": "center",
+   "imageBeside": false,
+   "maxLines": null,
+   "stackButtons": false
+  },
+  "pages": [
+   {
+    "rows": [
+     {
+      "blocks": [
+       0
+      ],
+      "stacked": false
+     },
+     {
+      "blocks": [
+       1
+      ],
+      "stacked": false
+     },
+     {
+      "blocks": [
+       2
+      ],
+      "stacked": false
+     }
+    ],
+    "aligns": [
+     null,
+     null,
+     null
+    ]
+   }
+  ],
+  "motion": "pop",
+  "dir": "ltr",
+  "textScale": 1,
+  "dark": false
+ }
+}

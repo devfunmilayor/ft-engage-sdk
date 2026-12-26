@@ -13,7 +13,9 @@ export interface Hotspot {
   actions: EngageAction[];
 }
 
-export type DesignBlock =
+export type DesignAlign = 'start' | 'center' | 'end' | 'justify';
+
+export type DesignBlock = { align?: DesignAlign; row?: number } & (
   | { type: 'heading'; text: string }
   | { type: 'text'; text: string }
   | { type: 'image'; url: string; alt: string; aspect: 'wide' | 'square' | 'tall' | 'fit'; hotspots: Hotspot[] }
@@ -22,7 +24,15 @@ export type DesignBlock =
   | { type: 'spacer'; size: number }
   | { type: 'rating'; kind: 'stars' | 'emoji'; event: string; label: string }
   | { type: 'countdown'; until: number; label: string }
-  | { type: 'code'; code: string; label: string };
+  | { type: 'code'; code: string; label: string }
+);
+
+export interface DesignDarkColors {
+  background?: string;
+  text?: string;
+  accent?: string;
+  buttonText?: string;
+}
 
 export interface DesignStyle {
   background?: string;
@@ -34,6 +44,7 @@ export interface DesignStyle {
   dismissOnTapOutside?: boolean;
   closeButton?: boolean;
   animation?: DesignAnimation;
+  dark?: DesignDarkColors;
 }
 
 /** A version 2 design as the server sent it, cleaned on the device: unknown or unsafe parts are dropped. */
@@ -43,10 +54,12 @@ export interface InAppDesign {
   pages: Array<{ blocks: DesignBlock[] }>;
   custom: Record<string, unknown> | null;
   style: DesignStyle;
+  adapt?: 1;
 }
 
 const LAYOUTS: DesignLayout[] = ['modal', 'banner', 'sheet', 'fullscreen', 'carousel', 'image', 'custom'];
 const COLOR = /^#[0-9A-Fa-f]{6}$/;
+const ALIGNS: DesignAlign[] = ['start', 'center', 'end', 'justify'];
 const NAME = /^[a-z][a-z0-9_.]{0,63}$/;
 
 const text = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() !== '' ? v.slice(0, max) : null);
@@ -63,6 +76,15 @@ const https = (v: unknown): string | null => {
 const actions = (raw: unknown): EngageAction[] => (Array.isArray(raw) ? raw.slice(0, 3).map(parseAction).filter((a): a is EngageAction => a !== null) : []);
 
 const parseBlock = (raw: unknown): DesignBlock | null => {
+  const block = parseContent(raw);
+  if (!block) return null;
+  const { align, row } = raw as Record<string, unknown>;
+  const aligned = ALIGNS.includes(align as DesignAlign) && (align !== 'justify' || block.type === 'text') ? (align as DesignAlign) : null;
+  const grouped = Number.isInteger(row) && (row as number) >= 1 && (row as number) <= 12 ? (row as number) : null;
+  return { ...block, ...(aligned ? { align: aligned } : {}), ...(grouped ? { row: grouped } : {}) };
+};
+
+const parseContent = (raw: unknown): DesignBlock | null => {
   if (!raw || typeof raw !== 'object') return null;
   const j = raw as Record<string, unknown>;
   switch (j.type) {
@@ -112,6 +134,17 @@ const parseBlock = (raw: unknown): DesignBlock | null => {
   }
 };
 
+const parseDark = (raw: unknown): DesignDarkColors | null => {
+  if (!raw || typeof raw !== 'object') return null;
+  const j = raw as Record<string, unknown>;
+  const hex = (v: unknown): v is string => typeof v === 'string' && COLOR.test(v);
+  const dark = {
+    ...(hex(j.background) && hex(j.text) ? { background: j.background, text: j.text } : {}),
+    ...(hex(j.accent) && hex(j.buttonText) ? { accent: j.accent, buttonText: j.buttonText } : {}),
+  };
+  return Object.keys(dark).length > 0 ? dark : null;
+};
+
 const parseStyle = (raw: unknown): DesignStyle => {
   if (!raw || typeof raw !== 'object') return {};
   const j = raw as Record<string, unknown>;
@@ -128,6 +161,7 @@ const parseStyle = (raw: unknown): DesignStyle => {
     ...(typeof j.dismissOnTapOutside === 'boolean' ? { dismissOnTapOutside: j.dismissOnTapOutside } : {}),
     ...(typeof j.closeButton === 'boolean' ? { closeButton: j.closeButton } : {}),
     ...(['fade', 'slide', 'pop', 'none'].includes(j.animation as string) ? { animation: j.animation as DesignAnimation } : {}),
+    ...(parseDark(j.dark) ? { dark: parseDark(j.dark)! } : {}),
   };
 };
 
@@ -144,7 +178,7 @@ export const parseDesign = (raw: unknown): InAppDesign | null => {
   const custom = j.custom && typeof j.custom === 'object' && !Array.isArray(j.custom) ? (j.custom as Record<string, unknown>) : null;
   if (pages.length === 0 && !(layout === 'custom' && custom)) return null;
   const position = ['top', 'center', 'bottom'].includes(j.position as string) ? (j.position as 'top' | 'center' | 'bottom') : layout === 'banner' ? 'top' : layout === 'sheet' ? 'bottom' : 'center';
-  return { layout, position, pages, custom, style: parseStyle(j.style) };
+  return { layout, position, pages, custom, style: parseStyle(j.style), ...(j.adapt === 1 ? { adapt: 1 as const } : {}) };
 };
 
 /** The countdown as it is drawn: days (when there are any), hours, minutes and seconds, or "Ended". */

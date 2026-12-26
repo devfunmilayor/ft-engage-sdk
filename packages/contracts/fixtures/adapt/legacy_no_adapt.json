@@ -1,0 +1,23 @@
+{
+ "design": {
+  "layout": "modal",
+  "pages": [
+   {
+    "blocks": [
+     {
+      "type": "heading",
+      "text": "Pay your bill"
+     }
+    ]
+   }
+  ],
+  "style": {
+   "background": "#000000"
+  }
+ },
+ "env": {
+  "width": 360,
+  "height": 780
+ },
+ "look": null
+}
