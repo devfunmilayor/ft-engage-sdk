@@ -22,4 +22,19 @@ void main() {
       );
     }
   });
+
+  test('conformance: the covered parts are the same on every platform', () {
+    final spans = jsonDecode(
+      File('../contracts/fixtures/conformance/sensitive_spans.json')
+          .readAsStringSync(),
+    ) as Map<String, dynamic>;
+    for (final c in spans['cases'] as List) {
+      final text = c['in'] as String;
+      expect(
+        [for (final (a, b) in sensitiveSpans(text)) text.substring(a, b)],
+        c['covered'],
+        reason: text,
+      );
+    }
+  });
 }

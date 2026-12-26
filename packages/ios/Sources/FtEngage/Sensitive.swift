@@ -3,7 +3,7 @@ import Foundation
 /// What counts as sensitive on a recorded screen. Everything else is shown as it was: passwords, PINs, one-time codes,
 /// card, account and identity numbers (BVN, NIN, SSN, SIN, passport), email addresses and phone numbers.
 private let emailPattern = "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
-private let runPattern = "\\+?\\(?\\d(?:[\\d ()\\-/.]*\\d)?"
+private let runPattern = "\\+?\\(?\\d(?:(?:[\\d ()\\-/.]|,(?=\\d{3}))*\\d)?"
 private let datePattern = "^(?:\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4})$"
 private let moneyPattern = "(?:[₦$€£¥₵]|\\b(?:NGN|USD|EUR|GBP|GHS|KES|ZAR|CAD)\\b)\\s?$"
 private let amountPattern = "^(?:\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+\\.\\d{1,2})$"
@@ -23,13 +23,23 @@ private func ranges(_ pattern: String, in text: String) -> [Range<String.Index>]
     return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text) }
 }
 
+/// A run that is only dates, the hour after a date, and grouped amounts.
+private func harmless(_ run: String) -> Bool {
+    let parts = run.replacingOccurrences(of: "\\s+(?:[-–]\\s+)?", with: "\n", options: .regularExpression).components(separatedBy: "\n")
+    guard parts.count > 1 else { return false }
+    return parts.indices.allSatisfy { i in
+        found(datePattern, in: parts[i]) || found(amountPattern, in: parts[i])
+            || (i > 0 && found(datePattern, in: parts[i - 1]) && found("^\\d{1,2}$", in: parts[i]))
+    }
+}
+
 public func sensitiveSpans(_ text: String) -> [Range<String.Index>] {
     var spans = ranges(emailPattern, in: text)
     for range in ranges(runPattern, in: text) {
         let run = String(text[range])
         if !found(ssnPattern, in: run) {
             if run.filter(\.isNumber).count < 6 || found(datePattern, in: run) || found(amountPattern, in: run) { continue }
-            if found(moneyPattern, in: String(text[..<range.lowerBound])) { continue }
+            if harmless(run) || found(moneyPattern, in: String(text[..<range.lowerBound])) { continue }
         }
         spans.append(range)
     }

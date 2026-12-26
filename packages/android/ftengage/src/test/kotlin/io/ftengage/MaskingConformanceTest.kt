@@ -14,4 +14,14 @@ class MaskingConformanceTest {
             assertEquals(c.getString("in"), out, redactText(c.getString("in"), c.optInt("max", 120)))
         }
     }
+
+    @Test fun theCoveredPartsAreTheSameOnEveryPlatform() {
+        val cases = JSONObject(File("../../contracts/fixtures/conformance/sensitive_spans.json").readText()).getJSONArray("cases")
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            val text = c.getString("in")
+            val covered = c.getJSONArray("covered")
+            assertEquals(text, List(covered.length()) { covered.getString(it) }, sensitiveSpans(text).map { text.substring(it) })
+        }
+    }
 }

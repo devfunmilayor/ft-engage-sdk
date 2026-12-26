@@ -68,9 +68,21 @@ const showField = (copy: Element, from: Element): boolean => {
   return true;
 };
 
+/** Not on screen at all, such as a file input behind a button or a tracking frame. */
+const unseen = (from: Element, style: CSSStyleDeclaration | null): boolean => {
+  const r = from.getBoundingClientRect?.();
+  const laidOut = (from.ownerDocument?.body?.getBoundingClientRect?.().width ?? 0) > 0;
+  return from.getAttribute('type') === 'hidden' || (laidOut && r !== undefined && (r.width === 0 || r.height === 0)) || style?.display === 'none' || style?.visibility === 'hidden' || style?.opacity === '0';
+};
+
 const box = (doc: Document, from: Element): HTMLElement => {
   const r = from.getBoundingClientRect?.();
   const style = (globalThis.getComputedStyle?.(from) ?? null) as CSSStyleDeclaration | null;
+  if (unseen(from, style)) {
+    const none = doc.createElement('div');
+    none.setAttribute('style', style?.visibility === 'hidden' && r ? `visibility:hidden;width:${Math.round(r.width)}px;height:${Math.round(r.height)}px;` : 'display:none;');
+    return none;
+  }
   const width = r && r.width > 0 ? `${Math.round(r.width)}px` : '100%';
   const height = r && r.height > 0 ? `${Math.round(r.height)}px` : `${FALLBACK_HEIGHT[from.tagName] ?? 48}px`;
   const display = style?.display === 'inline' ? 'inline-block' : style?.display || 'block';

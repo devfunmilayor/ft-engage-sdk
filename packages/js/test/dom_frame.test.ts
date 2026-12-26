@@ -93,3 +93,11 @@ test('no attribute or comment carries personal data off the page', () => {
   assert.match(body, /data-state="open"/);
   assert.match(body, /<a href="#">/);
 });
+
+test('a field or frame that is not on screen leaves no box', () => {
+  const doc = parseHTML('<html><head></head><body><input type="file" id="f"><iframe id="i"></iframe><input type="hidden" value="x"></body></html>').document;
+  (doc.body as any).getBoundingClientRect = () => ({ width: 400, height: 800 });
+  for (const el of Array.from(doc.querySelectorAll('input,iframe'))) (el as any).getBoundingClientRect = () => ({ width: 0, height: 0 });
+  const body = decode(snapshotDom(doc as unknown as Document, 'sensitive', 5000)!.data).body;
+  assert.doesNotMatch(body, /data-engage-mask|#15171c/);
+});

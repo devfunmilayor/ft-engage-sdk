@@ -5,7 +5,9 @@ package io.ftengage
  * card, account and identity numbers (BVN, NIN, SSN, SIN, passport), email addresses and phone numbers.
  */
 private val EMAIL = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
-private val RUN = Regex("\\+?\\(?\\d(?:[\\d ()\\-/.]*\\d)?")
+private val RUN = Regex("\\+?\\(?\\d(?:(?:[\\d ()\\-/.]|,(?=\\d{3}))*\\d)?")
+private val BETWEEN = Regex("\\s+(?:[-–]\\s+)?")
+private val CLOCK = Regex("\\d{1,2}")
 private val DATE = Regex("\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}")
 private val MONEY = Regex("(?:[₦\$€£¥₵]|\\b(?:NGN|USD|EUR|GBP|GHS|KES|ZAR|CAD)\\b)\\s?$", RegexOption.IGNORE_CASE)
 private val AMOUNT = Regex("\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+\\.\\d{1,2}")
@@ -34,13 +36,21 @@ fun secretEntry(label: String): Boolean = ENTRY.containsMatchIn(label)
 /** A label of digits and marks only, such as a keypad key. It is never sent. */
 fun keyLabel(label: String): Boolean = label.any { it.isDigit() } && label.none { it.isLetter() }
 
+/** A run that is only dates, the hour after a date, and grouped amounts. */
+private fun harmless(run: String): Boolean {
+    val parts = run.split(BETWEEN)
+    return parts.size > 1 && parts.indices.all { i ->
+        DATE.matches(parts[i]) || AMOUNT.matches(parts[i]) || (i > 0 && DATE.matches(parts[i - 1]) && CLOCK.matches(parts[i]))
+    }
+}
+
 fun sensitiveSpans(text: String): List<IntRange> {
     val spans = EMAIL.findAll(text).map { it.range }.toMutableList()
     for (m in RUN.findAll(text)) {
         val run = m.value
         if (!SSN.matches(run)) {
             if (run.count { it.isDigit() } < 6 || DATE.matches(run) || AMOUNT.matches(run)) continue
-            if (MONEY.containsMatchIn(text.substring(0, m.range.first))) continue
+            if (harmless(run) || MONEY.containsMatchIn(text.substring(0, m.range.first))) continue
         }
         spans += m.range
     }

@@ -6,6 +6,7 @@ import 'package:ft_engage_core/ft_engage_core.dart';
 
 import 'engage_marker.dart';
 import 'screen_masks.dart';
+import 'screen_walk.dart';
 
 final _space = RegExp(r'\s+');
 
@@ -30,11 +31,17 @@ bool _safeToShow(RenderEditable field) =>
 /// marked sensitive, platform views (web views, maps) and textures (video,
 /// camera) are always covered, and visible text that holds personal data is
 /// covered at the default level.
-List<Rect> maskRects(RenderObject root, PrivacyLevel level) {
-  if (level == PrivacyLevel.sensitive) return sensitiveMasks(root).rects;
+List<Rect> maskRects(
+  RenderObject root,
+  PrivacyLevel level, {
+  Element? elements,
+}) {
+  if (level == PrivacyLevel.sensitive) {
+    return sensitiveMasks(root, elements: elements).rects;
+  }
+  final walk = PaintedWalk(elements);
   final rects = <Rect>[];
   void visit(RenderObject object, [bool shown = false]) {
-    if (object is RenderOffstage && object.offstage) return;
     if (object is RenderBox && object.hasSize && object.attached) {
       final rect = MatrixUtils.transformRect(
         object.getTransformTo(root),
@@ -49,7 +56,7 @@ List<Rect> maskRects(RenderObject root, PrivacyLevel level) {
         return;
       }
       if (object is RenderEngageMarker && object.kind == MarkerKind.visible) {
-        object.visitChildren((child) => visit(child, true));
+        walk.children(object, (child) => visit(child, true));
         return;
       }
       if (object is RenderParagraph) {
@@ -61,7 +68,7 @@ List<Rect> maskRects(RenderObject root, PrivacyLevel level) {
         rects.add(rect);
       }
     }
-    object.visitChildren((child) => visit(child, shown));
+    walk.children(object, (child) => visit(child, shown));
   }
 
   visit(root);
@@ -85,10 +92,11 @@ Future<CapturedFrame?> captureFrame(
       final found = sensitiveMasks(
         boundary,
         hints: elements == null ? const {} : fieldHints(elements),
+        elements: elements,
       );
       masks = found.rects;
     } else {
-      masks = maskRects(boundary, config.level);
+      masks = maskRects(boundary, config.level, elements: elements);
     }
   } on Object {
     return null;

@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
 import 'engage_marker.dart';
+import 'screen_walk.dart';
 
 /// What a text field asks for, read from its widgets.
 class FieldHint {
@@ -157,21 +158,30 @@ bool _outside(RenderObject object) =>
 ScreenMasks sensitiveMasks(
   RenderObject root, {
   Map<RenderEditable, FieldHint> hints = const {},
+  Element? elements,
   bool secretName = false,
 }) {
+  final walk = PaintedWalk(elements);
   final rects = <Rect>[];
   final marked = <Rect>[];
   final zones = <Rect>[];
   final texts = <(RenderParagraph, Rect, String)>[];
+  final pressable = <RenderParagraph>{};
   final fields = <(RenderEditable, Rect)>[];
-  void visit(RenderObject object, bool shown) {
-    if (object is RenderOffstage && object.offstage) return;
-    var open = shown;
+  void visit(RenderObject object, Rect? clip, bool tappable) {
+    final pressed = tappable || _pressable(object);
     if (object is RenderBox && object.hasSize && object.attached) {
-      Rect place(Rect local) =>
-          MatrixUtils.transformRect(object.getTransformTo(root), local);
+      Rect place(Rect local) {
+        final at = MatrixUtils.transformRect(
+          object.getTransformTo(root),
+          local,
+        );
+        return clip == null ? at : at.intersect(clip);
+      }
+
       final rect = place(Offset.zero & object.size);
-      if (object is RenderEngageMarker) {
+      final out = rect.width < 0 || rect.height < 0;
+      if (object is RenderEngageMarker && !out) {
         if (object.kind == MarkerKind.sensitive ||
             object.kind == MarkerKind.secure) {
           rects.add(rect);
@@ -179,31 +189,42 @@ ScreenMasks sensitiveMasks(
           zones.add(rect);
           return;
         }
-        if (object.kind == MarkerKind.visible) open = true;
       }
-      if (_outside(object)) {
+      if (_outside(object) && !out) {
         rects.add(rect);
         return;
       }
-      if (object is RenderEditable) {
+      if (object is RenderEditable && !out) {
         fields.add((object, rect));
         return;
       }
-      if (object is RenderParagraph) {
+      if (object is RenderParagraph && !out) {
         final text = object.text.toPlainText();
         texts.add((object, rect, text));
+        if (pressed) pressable.add(object);
         for (final (start, end) in sensitiveSpans(text)) {
           final boxes = object.getBoxesForSelection(
             TextSelection(baseOffset: start, extentOffset: end),
           );
-          rects.addAll(boxes.map((b) => place(b.toRect())));
+          rects.addAll(
+            boxes
+                .map((b) => place(b.toRect()))
+                .where((r) => r.width > 0 && r.height > 0),
+          );
         }
       }
     }
-    object.visitChildren((child) => visit(child, open));
+    walk.children(object, (child) {
+      final own = walk.clip(object, child, root);
+      visit(
+        child,
+        own == null ? clip : (clip == null ? own : clip.intersect(own)),
+        pressed,
+      );
+    });
   }
 
-  visit(root, false);
+  visit(root, null, false);
   final secret = secretName || texts.any((t) => secretText(t.$3));
   var entryFound = false;
   for (final (field, rect) in fields) {
@@ -245,8 +266,10 @@ ScreenMasks sensitiveMasks(
     zones.add(pad);
   }
   if (secret) {
-    for (final (_, rect, text) in texts) {
-      if (_short.hasMatch(text)) rects.add(rect);
+    for (final (paragraph, rect, text) in texts) {
+      if (!pressable.contains(paragraph) && _short.hasMatch(text)) {
+        rects.add(rect);
+      }
     }
   }
   return ScreenMasks(
@@ -257,6 +280,10 @@ ScreenMasks sensitiveMasks(
     keysUnknown: secret && pad == null && marked.isEmpty && !entryFound,
   );
 }
+
+bool _pressable(RenderObject object) =>
+    (object is RenderSemanticsGestureHandler && object.onTap != null) ||
+    (object is RenderSemanticsAnnotations && object.properties.onTap != null);
 
 final _short = RegExp(r'^\s*\d{1,2}\s*$');
 final _key = RegExp(r'^\s*(\d)(?:\s*[A-Z]{3,4})?\s*$');

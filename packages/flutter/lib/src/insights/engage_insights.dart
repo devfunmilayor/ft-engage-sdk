@@ -296,6 +296,7 @@ class _EngageInsightsState extends State<EngageInsights> {
       final masks = sensitiveMasks(
         box,
         hints: fieldHints(context),
+        elements: context,
         secretName: secretText(name.replaceAll(RegExp(r'[_\-.]'), ' ')),
       );
       zone = zoneAt(masks, box.globalToLocal(global), box.size, label: label);
