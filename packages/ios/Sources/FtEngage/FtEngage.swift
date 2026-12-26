@@ -755,6 +755,7 @@ public actor FtEngage {
     public func screen(_ name: String) {
         let clean = String(name.trimmingCharacters(in: .whitespaces).prefix(128))
         guard !clean.isEmpty, clean != screenName else { return }
+        endZone()
         let session = active()
         let from = screenName
         screenName = clean
@@ -789,6 +790,45 @@ public actor FtEngage {
         _ = replay.add(["k": kind], at: now())
     }
 
+    private var zone: [Int]?
+    private var zoneIdle: Task<Void, Never>?
+
+    /// Whether a secret is being entered right now. No frame is taken meanwhile.
+    public var entering: Bool { zone != nil }
+
+    /// A touch where a secret is entered. Only the area is kept, once when entry starts and once when it ends.
+    public func zoneTap(x: Int, y: Int, width: Int, height: Int) {
+        guard screenName != nil else { return }
+        _ = active()
+        let next = [max(0, x), max(0, y), max(1, width), max(1, height)]
+        if zone != next {
+            endZone()
+            zone = next
+            taps.removeAll()
+            trail.add("secure entry")
+            addZone(next)
+        }
+        zoneIdle?.cancel()
+        zoneIdle = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if !Task.isCancelled { await self?.endZone() }
+        }
+    }
+
+    /// Ends secret entry, after a pause or on leaving the screen.
+    public func endZone() {
+        zoneIdle?.cancel()
+        zoneIdle = nil
+        guard let ended = zone else { return }
+        zone = nil
+        addZone(ended)
+    }
+
+    private func addZone(_ zone: [Int]) {
+        guard recordingFrames else { return }
+        _ = replay.add(["k": "zonetap", "zone": zone], at: now())
+    }
+
     /// Where a finger went, in frame pixels, so replay can show the movement.
     public func touched(x: Int, y: Int, toX: Int? = nil, toY: Int? = nil, millis: Int = 0, dead: Bool = false) {
         guard recordingFrames else { return }
@@ -803,7 +843,7 @@ public actor FtEngage {
 
     /// Records a masked frame the platform layer took. Error frames, and the clean frame just before them, are sent at once.
     public func frameTaken(_ shot: CapturedFrame, why: FrameReason, error: String? = nil) async {
-        guard let config = config.frames, let uploader, recordingFrames else { return }
+        guard let config = config.frames, let uploader, recordingFrames, !entering else { return }
         let urgent = why == .error
         let t = now()
         if !urgent {
@@ -833,7 +873,7 @@ public actor FtEngage {
 
     @discardableResult
     public func content(_ content: ScreenContent) -> ContentChange {
-        guard screenName != nil else { return .none }
+        guard screenName != nil, !entering else { return .none }
         let n = content.normalised()
         guard !n.empty, n.fingerprint != fingerprint, contentOnScreen < 30 else { return .none }
         fingerprint = n.fingerprint
@@ -880,7 +920,7 @@ public actor FtEngage {
         let session = active()
         let cx = (min(1, max(0, x)) * 1000).rounded() / 1000
         let cy = (min(1, max(0, y)) * 1000).rounded() / 1000
-        let clean = label.flatMap { redactText($0, max: 32) }
+        let clean = label.flatMap { keyLabel($0) ? nil : redactText($0, max: 32) }
         trail.add(clean.map { "tap \($0)" } ?? "tap")
         var props: [String: Any] = ["sid": session, "x": cx, "y": cy]
         props["label"] = clean

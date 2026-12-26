@@ -36,6 +36,18 @@ public func sensitiveSpans(_ text: String) -> [Range<String.Index>] {
     return spans
 }
 
+private let secretWords = "\\bpin\\b|passcode|password|\\botp\\b|one.?time|\\bcvv\\b|verification code"
+private let entryWords = "pass\\s?(?:word|code|phrase)|\\bpin\\b|\\botp\\b|one.?time|(?:verification|security|auth\\w*|sms|reset|confirm\\w*)\\s?code|\\bcvv\\b|\\bcvc\\b"
+
+/// Whether the screen asks for a secret.
+public func secretText(_ text: String) -> Bool { found(secretWords, in: text) }
+
+/// Whether a field with these words takes a secret that is typed: a password, PIN or one-time code.
+public func secretEntry(_ label: String) -> Bool { found(entryWords, in: label) }
+
+/// A label of digits and marks only, such as a keypad key. It is never sent.
+func keyLabel(_ label: String) -> Bool { label.contains(where: \.isNumber) && !label.contains(where: \.isLetter) }
+
 public func sensitiveLabel(_ label: String) -> Bool { found(labelPattern, in: label) }
 
 /// Whether a whole input must be covered: by what it is, what it is called, or what was typed into it.
