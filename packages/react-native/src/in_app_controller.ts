@@ -102,6 +102,20 @@ export const inAppController = (engage: FtEngage, open: (url: string) => void, o
       await runActions(actions, env(m, ui, () => (close = true)));
       if (close) finish(m, onChange);
     },
+    /** A button or image area in a slot: like `press`, but a close takes the message out of its slot for good. */
+    async pressInSlot(m: InAppMessage, actions: EngageAction[], label: string, ui: InAppUi) {
+      if (countsAsTap(actions) && !tapped.has(m.id)) {
+        tapped.add(m.id);
+        engine?.tapped(m, label ? { button: label.slice(0, 60) } : {});
+      }
+      let close = false;
+      await runActions(actions, env(m, ui, () => (close = true)));
+      if (close) engine?.slotClosed(m, tapped.delete(m.id));
+    },
+    /** A slot's close button. */
+    closeSlot(m: InAppMessage) {
+      engine?.slotClosed(m, tapped.delete(m.id));
+    },
     /** A code block's copy button: copies without counting as a tap. */
     copy(m: InAppMessage, text: string, ui: InAppUi) {
       return runActions([{ type: 'copy', value: text }], env(m, ui, () => undefined));

@@ -4,12 +4,13 @@ import { render } from './support/render.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { FtEngage, MemoryStorage } from '@ft-engage/sdk';
 import { cases } from '../../js/test/support/legacy_designs.ts';
 import { device } from './support/react_native_stub.ts';
 
 const { EngageInApp } = await import('../src/in_app_view.ts');
-const file = new URL('./fixtures/legacy_look.json', import.meta.url);
+const file = fileURLToPath(new URL('./fixtures/legacy_look.json', import.meta.url).href);
 
 const draw = async (msg: Record<string, unknown>, dark: boolean, style?: Record<string, unknown>) => {
   device.dark = dark;

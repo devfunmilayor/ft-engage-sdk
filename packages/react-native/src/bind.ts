@@ -68,6 +68,9 @@ export interface BoundEngage {
   stop(): void;
 }
 
+/** React Native's own flag for a development build. */
+declare const __DEV__: boolean | undefined;
+
 export const bind = async (config: RnConfig, deps: NativeDeps): Promise<BoundEngage> => {
   const platform = deps.os === 'ios' ? 'ios' : deps.os === 'android' ? 'android' : 'web';
   const native = deps.integrity;
@@ -85,7 +88,8 @@ export const bind = async (config: RnConfig, deps: NativeDeps): Promise<BoundEng
         }
       : config.integrity === true;
   const appId = config.appId ?? (await deps.appId?.().catch(() => null)) ?? undefined;
-  const engage = await FtEngage.init({ ...config, ...(appId ? { appId } : {}), integrity, platform, storage: asyncStorageAdapter(deps.asyncStorage) });
+  const build = config.build ?? (typeof __DEV__ !== 'undefined' && __DEV__ ? 'debug' : 'release');
+  const engage = await FtEngage.init({ sdk: 'react-native', build, ...config, ...(appId ? { appId } : {}), integrity, platform, storage: asyncStorageAdapter(deps.asyncStorage) });
   if (config.integrity && native) {
     void engage
       .checkIntegrity()

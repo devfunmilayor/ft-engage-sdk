@@ -33,4 +33,4 @@ export const I18nManager = {
   },
 };
 export const useColorScheme = () => (device.dark ? 'dark' : 'light');
-export const useWindowDimensions = () => ({ width: device.width, height: device.height });
+export const useWindowDimensions = () => ({ width: device.width, height: device.height, fontScale: device.fontScale });
