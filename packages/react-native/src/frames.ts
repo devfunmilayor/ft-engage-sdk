@@ -1,6 +1,6 @@
 import type { CapturedFrame, FrameReason, FtEngage, PrivacyLevel } from '@ft-engage/sdk';
 
-export type FrameCapture = (level: PrivacyLevel, budgetMs: number) => Promise<CapturedFrame | null>;
+export type FrameCapture = (level: PrivacyLevel, budgetMs: number, showAmounts?: boolean) => Promise<CapturedFrame | null>;
 
 let capture: FrameCapture | null = null;
 
@@ -18,7 +18,7 @@ export const takeFrame = async (engage: FtEngage, why: FrameReason, error?: stri
   if (!capture || !frames || !engage.recordingFrames) return;
   if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
   try {
-    const shot = await capture(frames.level ?? 'sensitive', frames.maskBudgetMs ?? 600);
+    const shot = await capture(frames.level ?? 'sensitive', frames.maskBudgetMs ?? 600, engage.showAmounts);
     if (shot) await engage.frameTaken(shot, why, error);
   } catch {
     return;

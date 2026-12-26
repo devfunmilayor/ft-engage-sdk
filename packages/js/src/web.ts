@@ -92,7 +92,7 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
     if (!frames || !engage.recordingFrames) return;
     setTimeout(() => {
       if (engage.entering) return;
-      const shot = snapshotDom(w.document, frameDefaults(frames).level, frameDefaults(frames).maskBudgetMs);
+      const shot = snapshotDom(w.document, frameDefaults(frames).level, frameDefaults(frames).maskBudgetMs, engage.showAmounts);
       if (shot) void engage.frameTaken(shot, why, error);
     }, delayMs);
   };

@@ -519,6 +519,13 @@ export class FtEngage {
     if (this.recordingFrames) this.replay.add({ k: 'screen', name: clean }, this.now());
   }
 
+  private amounts = false;
+
+  /** The project's switch to show amounts in replay. Amounts are hidden until the server says otherwise. */
+  get showAmounts(): boolean {
+    return this.amounts;
+  }
+
   /** Whether frames are being recorded: set in the config, consent given and replay allowed by the project. */
   get recordingFrames(): boolean {
     return Boolean(this.config.frames) && this.consent && !this.replayOff;
@@ -1211,11 +1218,19 @@ export class FtEngage {
     return { status: res.status, body: parsed };
   }
 
-  private async post(path: string, body: unknown) {
+  private async post(path: string, body: unknown, read?: (reply: { showAmounts?: unknown }) => void) {
     const url = `${this.config.endpoint.replace(/\/+$/, '')}${path}`;
     const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
     if (this.config.appId) headers['x-engage-app'] = this.config.appId;
-    return (await this.send(url, { method: 'POST', headers, body: JSON.stringify(body) })).status;
+    const response = await this.send(url, { method: 'POST', headers, body: JSON.stringify(body) });
+    if (read && response.status === 200 && response.text) {
+      try {
+        read(JSON.parse(await response.text()) as { showAmounts?: unknown });
+      } catch {
+        read({});
+      }
+    }
+    return response.status;
   }
 
   /** Drops a refused identify so it cannot hold back everything queued after it. */
@@ -1371,7 +1386,9 @@ export class FtEngage {
       if (!chunk) break;
       let status: number | null = null;
       try {
-        status = await this.post('/v1/replay', chunk);
+        status = await this.post('/v1/replay', chunk, (reply) => {
+          this.amounts = reply.showAmounts === true;
+        });
       } catch {
         status = null;
       }

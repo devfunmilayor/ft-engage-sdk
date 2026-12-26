@@ -41,3 +41,13 @@ export const hideField = (o: { value: string; label: string; type?: string }) =>
   if (sensitiveSpans(o.value).length > 0) return true;
   return o.label.trim() === '' && /^\d{3,}$/.test(o.value.replace(/ /g, ''));
 };
+
+const AMOUNTS =
+  /(?:[₦$€£¥₵]|\b(?:NGN|USD|EUR|GBP|GHS|KES|ZAR|CAD)\b)\s?-?\d[\d,]*(?:\.\d+)?(?:\s?[kKmMbB]\b)?|(?<![\d.,])\d[\d,]*(?:\.\d+)?\s?(?:NGN|USD|EUR|GBP|GHS|KES|ZAR|CAD)\b|(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])|(?<![\d.,/:-])\d+\.\d{2}(?![\d./])/gi;
+const AMOUNT_LABEL = /\b(?:amount|balance|salary|income)\b/i;
+
+/** The amounts of money in `text`, as start and end offsets. */
+export const amountSpans = (text: string): Array<[number, number]> => Array.from(text.matchAll(AMOUNTS), (m) => [m.index, m.index + m[0].length]);
+
+/** Whether a field with these words holds money. */
+export const amountLabel = (label: string) => AMOUNT_LABEL.test(label);

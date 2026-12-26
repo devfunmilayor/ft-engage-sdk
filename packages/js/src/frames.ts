@@ -2,7 +2,7 @@ import type { KeyValueStorage } from './storage.ts';
 
 export type PrivacyLevel = 'sensitive' | 'inputs' | 'text' | 'structure';
 export type FrameReason = 'screen' | 'error' | 'before_error' | 'change';
-export const MASKING_VERSION = 2;
+export const MASKING_VERSION = 3;
 
 /** How real-screen frames are taken and sent. Replay is off until you pass `frames` to `FtEngage.init`. */
 export interface FrameConfig {

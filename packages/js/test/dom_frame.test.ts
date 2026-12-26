@@ -78,9 +78,11 @@ test('the default level shows the page and covers only what is sensitive', () =>
     '<html><head></head><body><p>Balance ₦250,000.00</p><p>Sent to ada@example.com</p><label for="n">First name</label><input id="n" value="Ada"><input name="bvn" value="22345678901"><input type="password" value="hunter2"></body></html>',
   ).document;
   const shown = decode(snapshotDom(doc as unknown as Document, 'sensitive', 5000)!.data).body;
-  assert.match(shown, /₦250,000\.00/);
+  assert.doesNotMatch(shown, /250,000/);
+  assert.match(shown, /data-engage-bar="amount"/);
+  assert.match(decode(snapshotDom(doc as unknown as Document, 'sensitive', 5000, true)!.data).body, /₦250,000\.00/);
   assert.match(shown, /value="Ada"/);
-  assert.match(shown, /Sent to █+/);
+  assert.match(shown, /Sent to <span[^>]*data-engage-bar="text"/);
   assert.doesNotMatch(shown, /22345678901|hunter2|ada@example/);
 });
 
@@ -100,4 +102,10 @@ test('a field or frame that is not on screen leaves no box', () => {
   for (const el of Array.from(doc.querySelectorAll('input,iframe'))) (el as any).getBoundingClientRect = () => ({ width: 0, height: 0 });
   const body = decode(snapshotDom(doc as unknown as Document, 'sensitive', 5000)!.data).body;
   assert.doesNotMatch(body, /data-engage-mask|#15171c/);
+});
+
+test('the page is the same whatever the hidden values are', () => {
+  const page = (mail: string, amount: string) =>
+    snapshotDom(parseHTML(`<html><head></head><body><p>To ${mail} now</p><p>₦${amount}</p><input type="password" value="${amount}"></body></html>`).document as unknown as Document, 'sensitive', 5000)!;
+  assert.equal(page('ada@example.com', '250,000.00').data, page('somebody.longer@example.org', '9,875,000.55').data);
 });
