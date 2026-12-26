@@ -83,3 +83,13 @@ test('the default level shows the page and covers only what is sensitive', () =>
   assert.match(shown, /Sent to █+/);
   assert.doesNotMatch(shown, /22345678901|hunter2|ada@example/);
 });
+
+test('no attribute or comment carries personal data off the page', () => {
+  const doc = parseHTML(
+    '<html><head></head><body><a href="mailto:ada@example.com" title="ada@example.com" aria-label="ada@example.com" data-x="ada@example.com">Write</a><!-- ada@example.com --><img src="https://cdn.example.com/a.png?u=ada%40example.com" alt="Ada Obi"><div data-state="open" data-owner="Ada Obi" title="Ada Obi"><svg><title>Ada Obi</title></svg></div><a href="/u/77?name=Ada">me</a></body></html>',
+  ).document;
+  const body = decode(snapshotDom(doc as unknown as Document, 'sensitive', 5000)!.data).body;
+  assert.doesNotMatch(body, /ada@|ada%40|Ada Obi|name=Ada|mailto/);
+  assert.match(body, /data-state="open"/);
+  assert.match(body, /<a href="#">/);
+});

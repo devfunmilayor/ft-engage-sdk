@@ -17,7 +17,7 @@ import type { EngageAppLook, LookColors } from './app_look.ts';
 import { StruggleTracker, browserModel, explainError, loadModels, maskNames } from './edge_ai.ts';
 import type { EdgeModels, Explanation, OnDeviceModel } from './edge_ai.ts';
 import { FrameUploader, MASKING_VERSION, ReplayChunks, browserUnmetered, frameDefaults, hashDistance, newFrameId } from './frames.ts';
-import type { CapturedFrame, FrameConfig, FrameReason } from './frames.ts';
+import type { CapturedFrame, FrameConfig, FrameReason, Zone } from './frames.ts';
 import { bandOf, browserChecks, riskOf } from './integrity.ts';
 import type { IntegrityCheck, IntegrityResult, TokenProvider } from './integrity.ts';
 import { readLink } from './links.ts';
@@ -502,6 +502,7 @@ export class FtEngage {
     if (!clean || clean === this.screenName) return;
     const sid = this.active();
     const from = this.screenName;
+    this.endZone();
     this.screenName = clean;
     this.fingerprint = null;
     this.contentOnScreen = 0;
@@ -532,7 +533,7 @@ export class FtEngage {
   async frameTaken(shot: CapturedFrame, why: FrameReason, error?: string): Promise<void> {
     const config = this.config.frames ? frameDefaults(this.config.frames) : null;
     const uploader = this.uploader;
-    if (!config || !uploader || !this.recordingFrames) return;
+    if (!config || !uploader || !this.recordingFrames || this.entering) return;
     const urgent = why === 'error';
     const t = this.now().getTime();
     if (!urgent) {
@@ -568,7 +569,7 @@ export class FtEngage {
   }
 
   content(content: ScreenContent): ContentChange {
-    if (!this.screenName) return { kind: 'none' };
+    if (!this.screenName || this.entering) return { kind: 'none' };
     const n = normaliseContent(content);
     if (n.empty || n.fingerprint === this.fingerprint || this.contentOnScreen >= 30) return { kind: 'none' };
     this.fingerprint = n.fingerprint;
@@ -608,6 +609,46 @@ export class FtEngage {
     return newError === null ? { kind: 'changed' } : { kind: 'error', message: newError };
   }
 
+  private zone: string | null = null;
+  private zoneIdle: ReturnType<typeof setTimeout> | undefined;
+
+  /** Whether a secret is being entered right now. No frame is taken meanwhile. */
+  get entering(): boolean {
+    return this.zone !== null;
+  }
+
+  /** A touch where a secret is entered. Only the area is kept, once when entry starts and once when it ends. */
+  zoneTap(zone: Zone) {
+    if (!this.screenName) return;
+    this.active();
+    const key = zone.join(',');
+    if (this.zone !== key) {
+      this.endZone();
+      this.zone = key;
+      this.taps = [];
+      this.trail.add('secure entry');
+      this.addZone(key);
+    }
+    if (this.zoneIdle !== undefined) clearTimeout(this.zoneIdle);
+    this.zoneIdle = setTimeout(() => this.endZone(), 2000);
+    (this.zoneIdle as { unref?: () => void }).unref?.();
+  }
+
+  /** Ends secret entry, after a pause or on leaving the screen. */
+  endZone() {
+    if (this.zoneIdle !== undefined) clearTimeout(this.zoneIdle);
+    this.zoneIdle = undefined;
+    const key = this.zone;
+    this.zone = null;
+    if (key !== null) this.addZone(key);
+  }
+
+  private addZone(key: string) {
+    if (!this.recordingFrames) return;
+    const [x, y, w, h] = key.split(',').map(Number) as Zone;
+    this.replay.add({ k: 'zonetap', zone: [x, y, Math.max(1, w), Math.max(1, h)] }, this.now());
+  }
+
   /** Where the pointer went, in page pixels, so replay can show the movement. */
   touched(move: { k: 'tap'; x: number; y: number; dead?: true } | { k: 'swipe'; x: number; y: number; x2: number; y2: number; d: number }) {
     if (this.recordingFrames) this.replay.add(move, this.now());
@@ -618,7 +659,7 @@ export class FtEngage {
     const sid = this.active();
     const x = Math.round(Math.min(1, Math.max(0, tap.x)) * 1000) / 1000;
     const y = Math.round(Math.min(1, Math.max(0, tap.y)) * 1000) / 1000;
-    const label = tap.label ? redactText(tap.label, 32) : null;
+    const label = tap.label && !/^(?=.*\d)[^\p{L}]*$/u.test(tap.label) ? redactText(tap.label, 32) : null;
     this.trail.add(label ? `tap ${label}` : 'tap');
     this.enqueue('ui.tap', { sid, x, y, ...(label ? { label } : {}), ...(tap.dead ? { dead: true } : {}) });
     const now = this.now().getTime();

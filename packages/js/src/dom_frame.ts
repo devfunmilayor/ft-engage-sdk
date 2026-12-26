@@ -1,11 +1,37 @@
 import type { CapturedFrame, PrivacyLevel } from './frames.ts';
 import { fnv } from './ids.ts';
 import { redactText } from './redact.ts';
-import { coverText, hideField } from './sensitive.ts';
+import { coverText, hideField, sensitiveSpans } from './sensitive.ts';
 
 const DROP = new Set(['SCRIPT', 'NOSCRIPT', 'TEMPLATE', 'OBJECT', 'EMBED', 'PORTAL', 'META', 'BASE']);
 const BOXED = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'IFRAME', 'VIDEO', 'AUDIO', 'CANVAS', 'FRAME']);
 const MAX_BYTES = 290_000;
+
+/** Attribute values that only say how something looks, safe to keep so the page's own styles still match. */
+const STATES = new Set(['', 'true', 'false', 'light', 'dark', 'open', 'closed', 'active', 'inactive', 'checked', 'unchecked', 'on', 'off', 'disabled', 'selected', 'page', 'horizontal', 'vertical']);
+
+const scrubAttributes = (el: Element) => {
+  for (const attr of Array.from(el.attributes)) {
+    const name = attr.name.toLowerCase();
+    const value = attr.value;
+    const link = (el.tagName === 'A' || el.tagName === 'AREA' || el.tagName === 'a') && (name === 'href' || name === 'xlink:href');
+    if (name.startsWith('on') || ['srcdoc', 'value', 'autocomplete', 'srcset', 'ping', 'action', 'formaction'].includes(name)) el.removeAttribute(attr.name);
+    else if ((name === 'href' || name === 'src') && /^\s*javascript:/i.test(value)) el.removeAttribute(attr.name);
+    else if (link) el.setAttribute(attr.name, '#');
+    else if (name === 'title' || name === 'alt' || name.startsWith('aria-') || name.startsWith('data-')) {
+      if (!STATES.has(value)) el.removeAttribute(attr.name);
+    } else if (!/^(src|href|style|d|points|viewbox|transform)$/.test(name) && sensitiveSpans(value).length > 0) el.removeAttribute(attr.name);
+  }
+};
+
+const personalUrl = (url: string) => {
+  if (url.startsWith('data:')) return false;
+  try {
+    return sensitiveSpans(decodeURIComponent(url)).length > 0;
+  } catch {
+    return true;
+  }
+};
 
 const holdsPersonalData = (text: string) => {
   const plain = text.replace(/\s+/g, ' ').trim();
@@ -73,13 +99,7 @@ export const snapshotDom = (doc: Document, level: PrivacyLevel, budgetMs = 250):
     for (let i = 0; i < copies.length; i++) {
       const el = copies[i]!;
       const from = originals[i]!;
-      for (const attr of Array.from(el.attributes)) {
-        const name = attr.name.toLowerCase();
-        if (name.startsWith('on') || name === 'srcdoc' || ((name === 'href' || name === 'src' || name === 'action') && /^\s*javascript:/i.test(attr.value))) {
-          el.removeAttribute(attr.name);
-        }
-        if (name === 'value' || name === 'autocomplete') el.removeAttribute(attr.name);
-      }
+      scrubAttributes(el);
       const shown = level === 'sensitive' && FIELDS.has(el.tagName) && !from.closest('[data-engage-sensitive]') && showField(el, from);
       if (DROP.has(el.tagName)) {
         replace.push([el, doc.createTextNode('') as unknown as Element]);
@@ -88,12 +108,18 @@ export const snapshotDom = (doc: Document, level: PrivacyLevel, budgetMs = 250):
       } else if (el.tagName === 'IMG' || el.tagName === 'PICTURE' || el.tagName === 'svg') {
         if (level === 'structure') replace.push([el, box(doc, from)]);
         else if (el.tagName === 'IMG') {
-          el.setAttribute('src', (from as HTMLImageElement).currentSrc || (from as HTMLImageElement).src || '');
-          el.removeAttribute('srcset');
+          const src = (from as HTMLImageElement).currentSrc || (from as HTMLImageElement).src || '';
+          if (personalUrl(src)) replace.push([el, box(doc, from)]);
+          else el.setAttribute('src', src);
         }
       }
     }
     for (const [el, next] of replace) el.replaceWith(next);
+    const comments = doc.createTreeWalker(copy, 128);
+    const gone: Node[] = [];
+    for (let n = comments.nextNode(); n; n = comments.nextNode()) gone.push(n);
+    for (const n of gone) n.parentNode?.removeChild(n);
+    for (const el of Array.from(copy.querySelectorAll('title,desc'))) el.remove();
     const walker = doc.createTreeWalker(copy, 4);
     const texts: Text[] = [];
     for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n as Text);

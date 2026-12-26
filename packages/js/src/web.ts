@@ -4,6 +4,7 @@ import { mountInApp } from './in_app_view.ts';
 import type { MountInAppOptions } from './in_app_view.ts';
 import { snapshotDom } from './dom_frame.ts';
 import { frameDefaults } from './frames.ts';
+import { secureZone } from './secure_zone.ts';
 import type { FrameReason } from './frames.ts';
 export { buildCard, mountInApp, mountSlot } from './in_app_view.ts';
 export { mountChatWidget, startChatWidget } from './chat_widget/widget.ts';
@@ -81,8 +82,6 @@ export const readPage = (doc: Document = document): ScreenContent => {
   };
 };
 
-const secretPage = (doc: Document) => doc.querySelector('input[type="password"], input[autocomplete="one-time-code"]') !== null;
-
 export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (() => void) => {
   const w = globalThis.window;
   if (!w) return () => undefined;
@@ -92,6 +91,7 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
     const frames = engage.config.frames;
     if (!frames || !engage.recordingFrames) return;
     setTimeout(() => {
+      if (engage.entering) return;
       const shot = snapshotDom(w.document, frameDefaults(frames).level, frameDefaults(frames).maskBudgetMs);
       if (shot) void engage.frameTaken(shot, why, error);
     }, delayMs);
@@ -117,10 +117,15 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
   if (options.taps !== false) {
     const onClick = (e: MouseEvent) => {
       const target = e.target instanceof Element ? e.target : null;
-      if (!target || target.closest(SENSITIVE)) return;
+      if (!target) return;
       const hit = target.closest(INTERACTIVE);
       const label = hit ? text(hit).slice(0, 40) || labelOf(hit) : null;
-      if (!secretPage(w.document)) engage.touched({ k: 'tap', x: Math.max(0, Math.round(e.clientX)), y: Math.max(0, Math.round(e.clientY)), ...(hit ? {} : { dead: true as const }) });
+      const zone = secureZone(target, label, w);
+      if (zone) {
+        engage.zoneTap(zone);
+        return;
+      }
+      engage.touched({ k: 'tap', x: Math.max(0, Math.round(e.clientX)), y: Math.max(0, Math.round(e.clientY)), ...(hit ? {} : { dead: true as const }) });
       frame('change', undefined, 300);
       engage.tap({ x: e.clientX / Math.max(1, w.innerWidth), y: e.clientY / Math.max(1, w.innerHeight), label, dead: !hit });
     };

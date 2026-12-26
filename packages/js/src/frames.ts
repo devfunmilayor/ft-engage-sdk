@@ -33,6 +33,9 @@ export interface CapturedFrame {
   kind: 'image' | 'dom';
 }
 
+/** An area as x, y, width and height. */
+export type Zone = [number, number, number, number];
+
 export const averageHash = (grey: number[]): string => {
   if (grey.length !== 64) throw new Error('needs 64 grey values');
   const mean = grey.reduce((a, b) => a + b, 0) / 64;
