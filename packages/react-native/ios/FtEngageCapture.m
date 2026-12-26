@@ -5,6 +5,7 @@
 RCT_EXTERN_METHOD(capture:(NSString *)level
                   width:(nonnull NSNumber *)width
                   budgetMs:(nonnull NSNumber *)budgetMs
+                  showAmounts:(BOOL)showAmounts
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 

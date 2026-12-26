@@ -842,6 +842,11 @@ class FtEngage(
             val event = JSONObject().put("k", "frame").put("id", id).put("w", shot.width).put("h", shot.height)
                 .put("why", (if (framesThisVisit == 0 && !urgent) FrameReason.SCREEN else why).wire)
                 .put("mv", MASKING_VERSION).put("pl", config.level.wire).put("ph", shot.hash).put("kind", "image")
+            if (shot.masks.isNotEmpty()) {
+                event.put("masks", org.json.JSONArray(shot.masks.take(100).map {
+                    JSONObject().put("k", it.kind.wire).put("x", it.x).put("y", it.y).put("w", it.width).put("h", it.height).put("r", it.radius)
+                }))
+            }
             if (urgent && !error.isNullOrEmpty()) event.put("err", error.take(120))
             if (!replay.add(event, t)) return
             framesThisVisit += 1
@@ -1050,6 +1055,19 @@ class FtEngage(
         }
     }
 
+    /** The project's switch to show amounts in replay. Amounts are hidden until the server says otherwise. */
+    @Volatile var showAmounts = false
+        private set
+
+    /** Sends a replay chunk and reads the project's replay switches from the reply. */
+    private fun postReplay(body: String): Int {
+        val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
+        config.appId?.let { headers["x-engage-app"] = it }
+        val (status, reply) = transport.exchange(config.endpoint.trimEnd('/') + "/v1/replay", headers, body)
+        if (status == 200) showAmounts = runCatching { JSONObject(reply).optBoolean("showAmounts") }.getOrDefault(false)
+        return status
+    }
+
     private fun post(path: String, body: String): Int {
         val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
         config.appId?.let { headers["x-engage-app"] = it }
@@ -1189,7 +1207,7 @@ class FtEngage(
         synchronized(this) { pendingIdentify }?.let { if (!sendIdentify(it)) return }
         while (recordingFrames) {
             val chunk = replay.take(installId, "android") ?: break
-            val status = runCatching { post("/v1/replay", chunk.toString()) }.getOrNull()
+            val status = runCatching { postReplay(chunk.toString()) }.getOrNull()
             if (status == 403) {
                 synchronized(this) { replayOff = true }
                 uploader?.clear()

@@ -22,6 +22,16 @@ var View.engageSecureEntry: Boolean
         tag = if (value) SECURE_TAG else null
     }
 
+/**
+ * Shows amounts inside this view in recordings. Passwords, card, account and identity numbers, email and phone stay
+ * covered.
+ */
+var View.engageVisible: Boolean
+    get() = getTag(VISIBLE_KEY) == true
+    set(value) = setTag(VISIBLE_KEY, value)
+
+private const val VISIBLE_KEY = 0x7f0e7601
+
 /** A password, one-time code or card field. */
 internal fun secretEntryField(view: View): Boolean {
     if (view !is EditText) return false

@@ -228,7 +228,7 @@ object FtEngageAndroid {
     fun frame(engage: FtEngage, activity: Activity, why: FrameReason, error: String? = null) {
         val config = engage.config.frames ?: return
         if (!engage.recordingFrames) return
-        FrameCapture.take(activity, config) { shot -> shot?.let { engage.frameTaken(it, why, error) } }
+        FrameCapture.take(activity, config, engage.showAmounts) { shot -> shot?.let { engage.frameTaken(it, why, error) } }
     }
 
     /** Call from `onNewIntent` when an already open activity receives a link. */

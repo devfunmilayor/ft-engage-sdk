@@ -4,9 +4,7 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.Rect
-import android.graphics.RectF
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -58,9 +56,7 @@ private fun fieldLabel(view: EditText): String {
 }
 
 /** The boxes of only the sensitive characters in a text view, in window pixels. The whole view when it has no layout. */
-private fun spanRects(view: TextView, window: Rect): List<Rect> {
-    val text = view.text?.toString().orEmpty()
-    val spans = sensitiveSpans(text)
+private fun spanRects(view: TextView, window: Rect, spans: List<IntRange>): List<Rect> {
     if (spans.isEmpty()) return emptyList()
     val layout = view.layout ?: return listOf(window)
     if (view.transformationMethod != null) return listOf(window)
@@ -117,62 +113,88 @@ internal fun composeNodes(view: View, visit: (Rect, Map<String, Any?>, String?) 
     false
 }
 
-private fun composeRects(view: View, level: PrivacyLevel, out: MutableList<Rect>): Boolean = composeNodes(view) { rect, names, text ->
+/** The amounts in [text] that are not already covered as something sensitive. */
+private fun moneyIn(text: String, secrets: List<IntRange>): List<IntRange> =
+    amountSpans(text).filter { a -> secrets.none { a.first <= it.last && it.first <= a.last } }
+
+private fun composeAreas(view: View, level: PrivacyLevel, showAmounts: Boolean, out: MutableList<MaskArea>): Boolean = composeNodes(view) { rect, names, text ->
     when {
-        "Password" in names -> out += rect
+        "Password" in names -> out += MaskArea(rect, MaskKind.FIELD)
         "EditableText" in names -> {
+            val value = names["EditableText"].toString()
             val label = listOfNotNull(text, (names["ContentDescription"] as? List<*>)?.joinToString(" ")).joinToString(" ")
-            if (level != PrivacyLevel.SENSITIVE || hideField(names["EditableText"].toString(), label)) out += rect
+            val money = !showAmounts && value.isNotBlank() && (amountLabel(label) || amountSpans(value).isNotEmpty())
+            if (level != PrivacyLevel.SENSITIVE || money || hideField(value, label)) out += MaskArea(rect, MaskKind.FIELD)
         }
-        text != null -> if (level == PrivacyLevel.TEXT || level == PrivacyLevel.STRUCTURE) out += rect
-            else if (level == PrivacyLevel.SENSITIVE) { if (sensitiveSpans(text).isNotEmpty()) out += rect }
-            else if (holdsPersonalData(text)) out += rect
+        text != null -> if (level == PrivacyLevel.SENSITIVE) {
+            if (sensitiveSpans(text).isNotEmpty()) out += MaskArea(rect, MaskKind.TEXT)
+            else if (!showAmounts && amountSpans(text).isNotEmpty()) out += MaskArea(rect, MaskKind.AMOUNT)
+        } else if (level != PrivacyLevel.INPUTS || holdsPersonalData(text)) out += MaskArea(rect, MaskKind.TEXT)
     }
 }
 
 /**
- * The areas to paint over, in window pixels. Default-deny: inputs, sensitive views, web views, video, maps and
- * camera previews are always covered, and text holding personal data is covered at the default level. A Compose
+ * The areas to hide, in window pixels. Default-deny: inputs, sensitive views, web views, video, maps and camera
+ * previews are always covered, and text holding personal data or amounts is covered at the default level. A Compose
  * area whose semantics cannot be read is covered whole.
  */
-fun maskRects(root: View, level: PrivacyLevel): List<Rect> {
-    val rects = ArrayList<Rect>()
-    fun visit(view: View) {
+fun maskAreas(root: View, level: PrivacyLevel, showAmounts: Boolean = false): List<MaskArea> {
+    val areas = ArrayList<MaskArea>()
+    fun visit(view: View, shown: Boolean) {
         if (view.visibility != View.VISIBLE || view.alpha < 0.01f || view.width == 0 || view.height == 0) return
         val rect = windowRect(view)
+        val open = shown || view.engageVisible
         if (alwaysHidden(view, level)) {
-            rects += rect
+            val kind = when {
+                view.engageSecureEntry -> MaskKind.KEYPAD
+                view is EditText -> MaskKind.FIELD
+                else -> MaskKind.SURFACE
+            }
+            areas += MaskArea(rect, kind)
             return
         }
         if (view.javaClass.name.contains("AndroidComposeView")) {
-            if (!composeRects(view, level, rects)) rects += rect
+            if (!composeAreas(view, level, showAmounts || open, areas)) areas += MaskArea(rect, MaskKind.SURFACE)
             return
         }
         when {
-            view is EditText && level == PrivacyLevel.SENSITIVE ->
-                if (hideField(view.text?.toString().orEmpty(), fieldLabel(view), secretInput(view.inputType))) rects += rect
-            view is TextView && level == PrivacyLevel.SENSITIVE -> rects += spanRects(view, rect)
-            view is TextView -> if (level != PrivacyLevel.INPUTS || holdsPersonalData(view.text)) rects += rect
-            view is ImageView && level == PrivacyLevel.STRUCTURE -> rects += rect
+            view is EditText && level == PrivacyLevel.SENSITIVE -> {
+                val value = view.text?.toString().orEmpty()
+                val label = fieldLabel(view)
+                val money = !showAmounts && !open && value.isNotBlank() && (amountLabel(label) || amountSpans(value).isNotEmpty())
+                if (money || hideField(value, label, secretInput(view.inputType))) areas += MaskArea(rect, MaskKind.FIELD)
+            }
+            view is TextView && level == PrivacyLevel.SENSITIVE -> {
+                val text = view.text?.toString().orEmpty()
+                val secrets = sensitiveSpans(text)
+                if (secrets.isNotEmpty()) areas += spanRects(view, rect, secrets).map { MaskArea(it, MaskKind.TEXT) }
+                val money = if (showAmounts || open) emptyList() else moneyIn(text, secrets)
+                if (money.isNotEmpty()) areas += spanRects(view, rect, money).map { MaskArea(it, MaskKind.AMOUNT) }
+            }
+            view is TextView -> if (level != PrivacyLevel.INPUTS || holdsPersonalData(view.text)) areas += MaskArea(rect, MaskKind.TEXT)
+            view is ImageView && level == PrivacyLevel.STRUCTURE -> areas += MaskArea(rect, MaskKind.IMAGE)
         }
-        if (view is ViewGroup) for (i in 0 until view.childCount) visit(view.getChildAt(i))
+        if (view is ViewGroup) for (i in 0 until view.childCount) visit(view.getChildAt(i), open)
     }
-    visit(root)
-    return rects
+    visit(root, false)
+    return areas
 }
+
+/** The boxes of [maskAreas]. */
+fun maskRects(root: View, level: PrivacyLevel, showAmounts: Boolean = false): List<Rect> = maskAreas(root, level, showAmounts).map { it.rect }
 
 object FrameCapture {
     private val main = Handler(Looper.getMainLooper())
     private val work = Executors.newSingleThreadExecutor()
 
     /** Takes a masked frame of [activity]. Calls back with null, and nothing is sent, when masking fails or runs late. */
-    fun take(activity: Activity, config: FrameConfig, done: (CapturedFrame?) -> Unit) {
+    fun take(activity: Activity, config: FrameConfig, showAmounts: Boolean = false, done: (CapturedFrame?) -> Unit) {
         val window = activity.window ?: return done(null)
         val decor = window.decorView
         if (decor.width == 0 || decor.height == 0) return done(null)
         val started = System.currentTimeMillis()
         val masks = try {
-            maskRects(decor, config.level)
+            maskAreas(decor, config.level, showAmounts)
         } catch (e: Throwable) {
             return done(null)
         }
@@ -182,7 +204,7 @@ object FrameCapture {
             if (!ok) {
                 done(null)
             } else {
-                work.execute { done(compose(bitmap, masks, scale, started, config)) }
+                work.execute { done(compose(bitmap, masks, scale, scale * activity.resources.displayMetrics.density, started, config)) }
             }
         }
         if (Build.VERSION.SDK_INT >= 26) {
@@ -203,12 +225,8 @@ object FrameCapture {
         }
     }
 
-    private fun compose(bitmap: Bitmap, masks: List<Rect>, scale: Float, started: Long, config: FrameConfig): CapturedFrame? = try {
-        val canvas = Canvas(bitmap)
-        val ink = Paint().apply { color = Color.rgb(21, 23, 28); isAntiAlias = true }
-        for (r in masks) {
-            canvas.drawRoundRect(RectF(r.left * scale - 1, r.top * scale - 1, r.right * scale + 1, r.bottom * scale + 1), 4f, 4f, ink)
-        }
+    private fun compose(bitmap: Bitmap, masks: List<MaskArea>, scale: Float, density: Float, started: Long, config: FrameConfig): CapturedFrame? = try {
+        val shapes = paintSkeletons(bitmap, masks, scale, density)
         if (System.currentTimeMillis() - started > config.maskBudgetMs) {
             null
         } else {
@@ -219,7 +237,7 @@ object FrameCapture {
                 val c = tiny.getPixel(i % 8, i / 8)
                 (Color.red(c) * 3 + Color.green(c) * 6 + Color.blue(c)) / 10
             }
-            CapturedFrame(out.toByteArray(), "image/jpeg", bitmap.width, bitmap.height, averageHash(grey))
+            CapturedFrame(out.toByteArray(), "image/jpeg", bitmap.width, bitmap.height, averageHash(grey), shapes)
         }
     } catch (e: Throwable) {
         null

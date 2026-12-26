@@ -3,9 +3,7 @@ package io.ftengage.rn
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.Rect
-import android.graphics.RectF
 import android.text.InputType
 import android.text.method.PasswordTransformationMethod
 import android.os.Build
@@ -65,27 +63,34 @@ private fun alwaysHidden(view: View, level: String): Boolean {
     return listOf("MapView", "PlayerView", "VideoView", "PreviewView", "Camera").any { name.contains(it) }
 }
 
-internal fun maskRects(root: View, level: String): List<Rect> {
-    val rects = ArrayList<Rect>()
+internal fun maskAreas(root: View, level: String, showAmounts: Boolean): List<MaskArea> {
+    val areas = ArrayList<MaskArea>()
     fun visit(view: View) {
         if (view.visibility != View.VISIBLE || view.alpha < 0.01f || view.width == 0 || view.height == 0) return
         val at = IntArray(2)
         view.getLocationInWindow(at)
         val rect = Rect(at[0], at[1], at[0] + view.width, at[1] + view.height)
         if (alwaysHidden(view, level)) {
-            rects += rect
+            areas += MaskArea(rect, if (view is EditText) MaskKind.FIELD else MaskKind.SURFACE)
             return
         }
         when {
-            view is EditText -> Unit
-            view is TextView && level == "sensitive" -> if (holdsSecrets(view.text)) rects += rect
-            view is TextView -> if (level != "inputs" || holdsPersonalData(view.text)) rects += rect
-            level == "structure" && (view is ImageView || view.javaClass.name.contains("ImageView")) -> rects += rect
+            view is EditText -> {
+                val value = view.text?.toString().orEmpty()
+                val label = listOfNotNull(view.hint, view.contentDescription).joinToString(" ")
+                if (!showAmounts && value.isNotBlank() && (amountLabel(label) || amountSpans(value).isNotEmpty())) areas += MaskArea(rect, MaskKind.FIELD)
+            }
+            view is TextView && level == "sensitive" -> {
+                if (holdsSecrets(view.text)) areas += MaskArea(rect, MaskKind.TEXT)
+                else if (!showAmounts && amountSpans(view.text?.toString().orEmpty()).isNotEmpty()) areas += MaskArea(rect, MaskKind.AMOUNT)
+            }
+            view is TextView -> if (level != "inputs" || holdsPersonalData(view.text)) areas += MaskArea(rect, MaskKind.TEXT)
+            level == "structure" && (view is ImageView || view.javaClass.name.contains("ImageView")) -> areas += MaskArea(rect, MaskKind.IMAGE)
         }
         if (view is ViewGroup) for (i in 0 until view.childCount) visit(view.getChildAt(i))
     }
     visit(root)
-    return rects
+    return areas
 }
 
 private fun averageHash(grey: IntArray): String {
@@ -107,7 +112,7 @@ class FtEngageCaptureModule(context: ReactApplicationContext) : ReactContextBase
     override fun getName() = "FtEngageCapture"
 
     @ReactMethod
-    fun capture(level: String, width: Double, budgetMs: Double, promise: Promise) {
+    fun capture(level: String, width: Double, budgetMs: Double, showAmounts: Boolean, promise: Promise) {
         val activity = reactApplicationContext.currentActivity ?: return promise.resolve(null)
         UiThreadUtil.runOnUiThread {
             try {
@@ -115,11 +120,11 @@ class FtEngageCaptureModule(context: ReactApplicationContext) : ReactContextBase
                 val decor = window.decorView
                 if (decor.width == 0 || decor.height == 0) return@runOnUiThread promise.resolve(null)
                 val started = System.currentTimeMillis()
-                val masks = maskRects(decor, level)
+                val masks = maskAreas(decor, level, showAmounts)
                 val scale = width.toFloat() / decor.width
                 val bitmap = Bitmap.createBitmap(width.toInt(), (decor.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                 val finish = { ok: Boolean ->
-                    if (!ok) promise.resolve(null) else work.execute { promise.resolve(compose(bitmap, masks, scale, started, budgetMs.toLong())) }
+                    if (!ok) promise.resolve(null) else work.execute { promise.resolve(compose(bitmap, masks, scale, scale * activity.resources.displayMetrics.density, started, budgetMs.toLong())) }
                 }
                 if (Build.VERSION.SDK_INT >= 26) {
                     PixelCopy.request(window, bitmap, { r -> finish(r == PixelCopy.SUCCESS) }, main)
@@ -133,10 +138,8 @@ class FtEngageCaptureModule(context: ReactApplicationContext) : ReactContextBase
         }
     }
 
-    private fun compose(bitmap: Bitmap, masks: List<Rect>, scale: Float, started: Long, budgetMs: Long) = try {
-        val canvas = Canvas(bitmap)
-        val ink = Paint().apply { color = Color.rgb(21, 23, 28); isAntiAlias = true }
-        for (r in masks) canvas.drawRoundRect(RectF(r.left * scale - 1, r.top * scale - 1, r.right * scale + 1, r.bottom * scale + 1), 4f, 4f, ink)
+    private fun compose(bitmap: Bitmap, masks: List<MaskArea>, scale: Float, density: Float, started: Long, budgetMs: Long) = try {
+        val shapes = paintSkeletons(bitmap, masks, scale, density)
         if (System.currentTimeMillis() - started > budgetMs) {
             null
         } else {
@@ -151,6 +154,16 @@ class FtEngageCaptureModule(context: ReactApplicationContext) : ReactContextBase
                 putInt("height", bitmap.height)
                 putString("hash", averageHash(grey))
                 putString("kind", "image")
+                putArray("masks", Arguments.createArray().apply {
+                    for (shape in shapes.take(100)) pushMap(Arguments.createMap().apply {
+                        putString("k", shape.kind.wire)
+                        putInt("x", shape.x)
+                        putInt("y", shape.y)
+                        putInt("w", shape.width)
+                        putInt("h", shape.height)
+                        putInt("r", shape.radius)
+                    })
+                })
             }
         }
     } catch (e: Throwable) {

@@ -35,25 +35,37 @@ private func alwaysHidden(_ view: UIView, level: String) -> Bool {
     return ["WKWebView", "AVPlayer", "MKMapView", "AVCaptureVideoPreview", "RCTVideo", "Camera"].contains { name.contains($0) }
 }
 
-private func maskRects(in window: UIWindow, level: String) -> [CGRect] {
-    var rects: [CGRect] = []
+private func maskAreas(in window: UIWindow, level: String, showAmounts: Bool) -> [MaskArea] {
+    var areas: [MaskArea] = []
     func visit(_ view: UIView) {
         guard !view.isHidden, view.alpha > 0.01 else { return }
         let frame = view.convert(view.bounds, to: window)
         guard frame.intersects(window.bounds) else { return }
         if alwaysHidden(view, level: level) {
-            rects.append(frame)
+            let kind: MaskKind = view is UITextField || view is UITextView ? .field : .surface
+            areas.append(MaskArea(rect: frame, kind: kind, radius: view.layer.cornerRadius > 0 ? view.layer.cornerRadius : 8))
             return
         }
-        if let label = view as? UILabel, level == "sensitive" ? holdsSecrets(label.text ?? "") : level != "inputs" || holdsPersonalData(label.text ?? "") {
-            rects.append(frame)
+        if level == "sensitive", !showAmounts, let field = view as? UITextField, let value = field.text, !value.isEmpty,
+           amountLabel([field.placeholder, field.accessibilityLabel].compactMap { $0 }.joined(separator: " ")) || !amountSpans(value).isEmpty {
+            areas.append(MaskArea(rect: frame, kind: .field))
+            return
+        }
+        if let label = view as? UILabel {
+            let text = label.text ?? ""
+            if level == "sensitive" {
+                if holdsSecrets(text) { areas.append(MaskArea(rect: frame, kind: .text)) }
+                else if !showAmounts, !amountSpans(text).isEmpty { areas.append(MaskArea(rect: frame, kind: .amount)) }
+            } else if level != "inputs" || holdsPersonalData(text) {
+                areas.append(MaskArea(rect: frame, kind: .text))
+            }
         } else if level == "structure", view is UIImageView || NSStringFromClass(type(of: view)).contains("ImageView") {
-            rects.append(frame)
+            areas.append(MaskArea(rect: frame, kind: .image))
         }
         view.subviews.forEach(visit)
     }
     window.subviews.forEach(visit)
-    return rects
+    return areas
 }
 
 private func averageHash(_ grey: [Int]) -> String {
@@ -70,13 +82,13 @@ private func averageHash(_ grey: [Int]) -> String {
 class FtEngageCapture: NSObject {
     @objc static func requiresMainQueueSetup() -> Bool { false }
 
-    @objc(capture:width:budgetMs:resolver:rejecter:)
-    func capture(_ level: String, width: NSNumber, budgetMs: NSNumber, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+    @objc(capture:width:budgetMs:showAmounts:resolver:rejecter:)
+    func capture(_ level: String, width: NSNumber, budgetMs: NSNumber, showAmounts: Bool, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         DispatchQueue.main.async {
             guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.windows.first { $0.isKeyWindow } }).first,
                   window.bounds.width > 0 else { return resolve(nil) }
             let started = Date()
-            let masks = maskRects(in: window, level: level)
+            let masks = maskAreas(in: window, level: level, showAmounts: showAmounts)
             let scale = CGFloat(truncating: width) / window.bounds.width
             let format = UIGraphicsImageRendererFormat()
             format.scale = scale
@@ -94,19 +106,20 @@ class FtEngageCapture: NSObject {
                     return resolve(nil)
                 }
                 let size = raw.size
-                let found = (request.results ?? []).compactMap { o -> CGRect? in
-                    guard let text = o.topCandidates(1).first?.string,
-                          level == "sensitive" ? holdsSecrets(text) : level != "inputs" || holdsPersonalData(text) else { return nil }
+                var areas = masks
+                for o in request.results ?? [] {
+                    guard let text = o.topCandidates(1).first?.string else { continue }
+                    let money = level == "sensitive" && !showAmounts && !amountSpans(text).isEmpty
+                    guard money || (level == "sensitive" ? holdsSecrets(text) : level != "inputs" || holdsPersonalData(text)) else { continue }
                     let b = o.boundingBox
-                    return CGRect(x: b.minX * size.width, y: (1 - b.maxY) * size.height, width: b.width * size.width, height: b.height * size.height)
+                    let rect = CGRect(x: b.minX * size.width, y: (1 - b.maxY) * size.height, width: b.width * size.width, height: b.height * size.height)
+                    if !masks.contains(where: { $0.rect.contains(CGPoint(x: rect.midX, y: rect.midY)) }) {
+                        areas.append(MaskArea(rect: rect, kind: money && !holdsSecrets(text) ? .amount : .text))
+                    }
                 }
-                let masked = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-                    raw.draw(at: .zero)
-                    UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1).setFill()
-                    for r in masks + found { UIBezierPath(roundedRect: r.insetBy(dx: -1, dy: -1), cornerRadius: 4).fill() }
-                }
-                guard Date().timeIntervalSince(started) * 1000 <= budgetMs.doubleValue,
-                      let jpeg = masked.jpegData(compressionQuality: 0.6), let mcg = masked.cgImage else { return resolve(nil) }
+                guard let painted = paintSkeletons(raw, areas, scale: scale),
+                      Date().timeIntervalSince(started) * 1000 <= budgetMs.doubleValue,
+                      let jpeg = painted.image.jpegData(compressionQuality: 0.6), let mcg = painted.image.cgImage else { return resolve(nil) }
                 var pixels = [UInt8](repeating: 0, count: 64)
                 guard let ctx = CGContext(data: &pixels, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 8,
                                           space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return resolve(nil) }
@@ -114,8 +127,9 @@ class FtEngageCapture: NSObject {
                 resolve([
                     "data": jpeg.base64EncodedString(),
                     "mime": "image/jpeg",
-                    "width": Int(size.width * scale),
-                    "height": Int(size.height * scale),
+                    "width": Int(painted.image.size.width),
+                    "height": Int(painted.image.size.height),
+                    "masks": painted.shapes.prefix(100).map(\.wire),
                     "hash": averageHash(pixels.map { Int($0) }),
                     "kind": "image",
                 ])
