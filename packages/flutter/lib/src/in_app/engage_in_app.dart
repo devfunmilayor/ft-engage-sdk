@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoTheme;
 import 'package:flutter/material.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
 import '../ft_engage.dart';
+import 'app_theme.dart';
 import 'design_actions.dart';
 import 'design_view.dart';
+import 'engage_design.dart';
 import 'in_app_card.dart';
 
 /// What your app gets for a message with a custom design: draw it yourself,
@@ -62,6 +65,7 @@ class EngageInApp extends StatefulWidget {
     this.onEngageAction,
     this.onCustom,
     this.style = const InAppStyle(),
+    this.design,
   });
 
   final FtEngage engage;
@@ -78,6 +82,10 @@ class EngageInApp extends StatefulWidget {
   final EngageCustomHandler? onCustom;
   final InAppStyle style;
 
+  /// What messages designed to match your app should use where your `Theme`
+  /// is not enough.
+  final EngageDesign? design;
+
   @override
   State<EngageInApp> createState() => _EngageInAppState();
 }
@@ -86,11 +94,53 @@ class _EngageInAppState extends State<EngageInApp> {
   StreamSubscription<InAppMessage>? _sub;
   InAppMessage? _current;
   bool _selfDrawn = false;
+  Timer? _lookTimer;
 
   @override
   void initState() {
     super.initState();
     _sub = widget.engage.inApp?.due.listen(_show);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    Theme.of(context);
+    CupertinoTheme.of(context);
+    MediaQuery.maybeHighContrastOf(context);
+    _reportLookSoon();
+  }
+
+  @override
+  void didUpdateWidget(EngageInApp old) {
+    super.didUpdateWidget(old);
+    if (old.design != widget.design || old.style != widget.style) {
+      _reportLookSoon();
+    }
+  }
+
+  /// Waits for the theme to stop changing: it is animated from one to the
+  /// next, and the colours in between are not the app's.
+  void _reportLookSoon() {
+    _lookTimer?.cancel();
+    if (!widget.engage.client.config.shareDesign) return;
+    _lookTimer = Timer(const Duration(seconds: 2), _reportLook);
+  }
+
+  void _reportLook() {
+    final platform = widget.engage.platform;
+    if (!mounted || platform == null) return;
+    try {
+      final look = appLookOf(
+        context,
+        platform: platform,
+        design: widget.design,
+        style: widget.style,
+      );
+      if (look != null) unawaited(widget.engage.reportAppLook(look));
+    } on Object {
+      return;
+    }
   }
 
   void _show(InAppMessage m) {
@@ -165,6 +215,7 @@ class _EngageInAppState extends State<EngageInApp> {
   @override
   void dispose() {
     unawaited(_sub?.cancel());
+    _lookTimer?.cancel();
     super.dispose();
   }
 
@@ -182,6 +233,7 @@ class _EngageInAppState extends State<EngageInApp> {
               message: m,
               design: design,
               style: widget.style,
+              mapped: widget.design,
               actions: (goTo, close) => _runner(m, goTo, close),
               onClose: ({required acted}) => _close(acted: acted),
               onRate: (event, value) => _rate(m, event, value),

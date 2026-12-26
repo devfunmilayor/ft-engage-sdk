@@ -134,11 +134,7 @@ final _cases = [
       size: const Size(1000, 700),
     ),
   ],
-  Case(
-    'background_only',
-    _mixed(style: {'background': '#FFFFFF'}),
-    dark: true,
-  ),
+  Case('background_only', _mixed(style: {'background': '#FFFFFF'}), dark: true),
   Case(
     'developer_style',
     _mixed(),

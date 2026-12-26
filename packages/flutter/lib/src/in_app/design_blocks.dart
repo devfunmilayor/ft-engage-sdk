@@ -204,11 +204,15 @@ class DesignRating extends StatefulWidget {
     required this.block,
     required this.theme,
     required this.onRate,
+    this.adaptive = false,
   });
 
   final RatingBlock block;
   final DesignTheme theme;
   final OnRate onRate;
+
+  /// Wraps onto a second line and keeps each face large enough to tap.
+  final bool adaptive;
 
   @override
   State<DesignRating> createState() => _DesignRatingState();
@@ -231,8 +235,7 @@ class _DesignRatingState extends State<DesignRating> {
               style: t.textTheme.bodyMedium?.copyWith(color: t.muted),
             ),
           ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        _line(
           children: [
             for (var n = 1; n <= 5; n++)
               Semantics(
@@ -246,7 +249,7 @@ class _DesignRatingState extends State<DesignRating> {
                     widget.onRate(widget.block.event, n);
                   },
                   child: Padding(
-                    padding: const EdgeInsets.all(6),
+                    padding: EdgeInsets.all(widget.adaptive ? 7 : 6),
                     child: widget.block.emoji
                         ? Opacity(
                             opacity: _value == 0 || _value == n ? 1 : 0.35,
@@ -270,13 +273,23 @@ class _DesignRatingState extends State<DesignRating> {
       ],
     );
   }
+
+  Widget _line({required List<Widget> children}) => widget.adaptive
+      ? Wrap(alignment: WrapAlignment.center, children: children)
+      : Row(mainAxisAlignment: MainAxisAlignment.center, children: children);
 }
 
 class DesignCountdown extends StatefulWidget {
-  const DesignCountdown({super.key, required this.block, required this.theme});
+  const DesignCountdown({
+    super.key,
+    required this.block,
+    required this.theme,
+    this.textAlign = TextAlign.center,
+  });
 
   final CountdownBlock block;
   final DesignTheme theme;
+  final TextAlign textAlign;
 
   @override
   State<DesignCountdown> createState() => _DesignCountdownState();
@@ -321,7 +334,7 @@ class _DesignCountdownState extends State<DesignCountdown> {
       child: Text(
         text,
         key: const Key('ft-in-app-countdown'),
-        textAlign: TextAlign.center,
+        textAlign: widget.textAlign,
         style: t.textTheme.titleMedium?.copyWith(
           color: t.accent,
           fontFeatures: const [FontFeature.tabularFigures()],
@@ -332,10 +345,18 @@ class _DesignCountdownState extends State<DesignCountdown> {
 }
 
 class DesignCode extends StatefulWidget {
-  const DesignCode({super.key, required this.block, required this.theme});
+  const DesignCode({
+    super.key,
+    required this.block,
+    required this.theme,
+    this.adaptive = false,
+  });
 
   final CodeBlock block;
   final DesignTheme theme;
+
+  /// Lets a long code wrap, with a larger copy button.
+  final bool adaptive;
 
   @override
   State<DesignCode> createState() => _DesignCodeState();
@@ -364,23 +385,15 @@ class _DesignCodeState extends State<DesignCode> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SelectableText(
-                widget.block.code,
-                key: const Key('ft-in-app-code'),
-                style: t.textTheme.titleMedium?.copyWith(
-                  color: t.text,
-                  letterSpacing: 1.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              if (widget.adaptive) Flexible(child: _code(t)) else _code(t),
               const SizedBox(width: 8),
               Semantics(
                 label: _copied ? 'Copied' : 'Copy code',
                 button: true,
                 excludeSemantics: true,
                 child: SizedBox(
-                  width: 36,
-                  height: 36,
+                  width: widget.adaptive ? 48 : 36,
+                  height: widget.adaptive ? 48 : 36,
                   child: IconButton(
                     key: const Key('ft-in-app-code-copy'),
                     padding: EdgeInsets.zero,
@@ -404,4 +417,14 @@ class _DesignCodeState extends State<DesignCode> {
       ],
     );
   }
+
+  Widget _code(DesignTheme t) => SelectableText(
+    widget.block.code,
+    key: const Key('ft-in-app-code'),
+    style: t.textTheme.titleMedium?.copyWith(
+      color: t.text,
+      letterSpacing: 1.5,
+      fontWeight: FontWeight.w700,
+    ),
+  );
 }
