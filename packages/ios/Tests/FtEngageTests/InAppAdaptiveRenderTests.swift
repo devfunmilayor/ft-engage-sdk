@@ -1,6 +1,7 @@
 #if os(iOS)
 import UIKit
 import XCTest
+import SwiftUI
 @testable import FtEngage
 
 @MainActor
@@ -128,6 +129,35 @@ final class InAppAdaptiveRenderTests: XCTestCase {
         XCTAssertTrue(w.bounds.insetBy(dx: -1, dy: -1).contains(overlay.card.frame), "\(overlay.card.frame)")
         try save(w, "large_text")
         overlay.removeFromSuperview()
+        w.isHidden = true
+    }
+
+    func testRightToLeftMirrorsTheCard() async throws {
+        let w = window()
+        if #available(iOS 17, *) { w.traitOverrides.layoutDirection = .rightToLeft } else { throw XCTSkip("needs iOS 17") }
+        let overlay = try await present("modal", in: w, log: Log())
+        XCTAssertTrue(overlay.look.rtl)
+        let close = try XCTUnwrap(button("Close", in: overlay))
+        XCTAssertLessThan(close.convert(close.bounds, to: overlay).midX, overlay.bounds.midX, "close is at the end")
+        try save(w, "rtl")
+        overlay.removeFromSuperview()
+        w.isHidden = true
+    }
+
+    func testTheSwiftUISlotTakesTheHeightItsMessageNeeds() async throws {
+        let w = window(), log = Log()
+        let blocks: [[String: Any]] = [["type": "heading", "text": "Offer"], ["type": "text", "text": "A longer line of words that has to wrap onto a second line in a slot."]]
+        let raw: [String: Any] = ["id": "s", "trigger": ["event": "x"], "layout": "modal", "title": "t", "body": "b", "slot": "home_top", "design": ["layout": "banner", "adapt": 1, "pages": [["blocks": blocks]]] as [String: Any]]
+        let (engage, engine) = try await engage(log, [raw])
+        engine.setSession("s1")
+        let host = UIHostingController(rootView: VStack(spacing: 0) { EngageSlot(engage, id: "home_top"); Color.red.frame(height: 40) })
+        w.rootViewController = host
+        await settle(1.5)
+        let slot = try XCTUnwrap(all(EngageSlotView.self, in: host.view).first)
+        XCTAssertGreaterThan(slot.bounds.height, 90)
+        XCTAssertGreaterThan(slot.bounds.width, 300)
+        XCTAssertEqual(log.names, ["inapp.shown"])
+        try save(w, "swiftui_slot")
         w.isHidden = true
     }
 
