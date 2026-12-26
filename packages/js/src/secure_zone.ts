@@ -15,20 +15,25 @@ const rectOf = (el: Element): Zone | null => {
   return r && r.width > 0 && r.height > 0 ? [Math.max(0, Math.round(r.left)), Math.max(0, Math.round(r.top)), Math.round(r.width), Math.round(r.height)] : null;
 };
 
-/** The number pad around `el`: a box holding nine or more different single-digit keys and no larger numbers. */
+/** Nine or more different single-digit keys and no larger numbers. */
+const holdsKeys = (node: Element): boolean => {
+  const keys = new Set<string>();
+  for (const leaf of Array.from(node.querySelectorAll('*'))) {
+    if (leaf.children.length > 0) continue;
+    const value = (leaf.textContent ?? '').trim();
+    if (/^\d$/.test(value)) keys.add(value);
+    else if (/^\d{2,}$/.test(value)) return false;
+  }
+  return keys.size >= 9;
+};
+
+const holdsPad = (node: Element): boolean => holdsKeys(node) || Array.from(node.children).some(holdsPad);
+
+/** The number pad around `el`: the smallest box that holds the keys. */
 export const keypadOf = (el: Element): Element | null => {
   for (let node: Element | null = el, depth = 0; node && depth < 8; node = node.parentElement, depth++) {
     if (node.tagName === 'BODY' || node.tagName === 'HTML') return null;
-    const keys = new Set<string>();
-    let numbers = false;
-    for (const leaf of Array.from(node.querySelectorAll('*'))) {
-      if (leaf.children.length > 0) continue;
-      const value = (leaf.textContent ?? '').trim();
-      if (/^\d$/.test(value)) keys.add(value);
-      else if (/^\d{2,}$/.test(value)) numbers = true;
-    }
-    if (numbers) return null;
-    if (keys.size >= 9) return node;
+    if (holdsKeys(node)) return Array.from(node.children).some(holdsPad) ? null : node;
   }
   return null;
 };

@@ -28,34 +28,27 @@ public extension UIView {
     return nil
 }
 
-/// The number pad around `view`: a box holding nine or more different single-digit keys and no larger numbers.
-@MainActor func keypad(around view: UIView) -> UIView? {
-    var node: UIView? = view
-    var depth = 0
-    while let current = node, !(current is UIWindow), depth < 8 {
-        var keys = Set<String>()
-        var numbers = false
-        func visit(_ v: UIView) {
-            guard !v.isHidden else { return }
-            if let text = shownText(v)?.trimmingCharacters(in: .whitespaces), !text.isEmpty, text.allSatisfy(\.isNumber) {
-                if text.count == 1 { keys.insert(text) } else { numbers = true }
-            }
-            v.subviews.forEach(visit)
+/// The smallest box that holds a number pad: nine or more different single-digit keys and no larger numbers.
+@MainActor func keypad(in view: UIView) -> UIView? {
+    guard !view.isHidden else { return nil }
+    for sub in view.subviews { if let found = keypad(in: sub) { return found } }
+    var keys = Set<String>()
+    var numbers = false
+    func visit(_ v: UIView) {
+        guard !v.isHidden else { return }
+        if let text = shownText(v)?.trimmingCharacters(in: .whitespaces), !text.isEmpty, text.allSatisfy(\.isNumber) {
+            if text.count == 1 { keys.insert(text) } else { numbers = true }
         }
-        visit(current)
-        if numbers { return nil }
-        if keys.count >= 9 { return current }
-        node = current.superview
-        depth += 1
+        if !(v is UIControl) { v.subviews.forEach(visit) }
     }
-    return nil
+    visit(view)
+    return !(view is UIControl) && !numbers && keys.count >= 9 ? view : nil
 }
 
 /// The secret area a touch at `point` belongs to, in window points, or nil when its position may be kept. On a
 /// secret screen whose keys cannot be found, only a button with a word on it keeps its position.
 @MainActor func secureZone(at point: CGPoint, in window: UIWindow, label: String?) -> CGRect? {
     var node = window.hitTest(point, with: nil)
-    let hit = node
     while let n = node {
         if n.engageSensitive || n.engageSecureEntry || secretEntryField(n) { return n.convert(n.bounds, to: window) }
         node = n.superview
@@ -80,7 +73,10 @@ public extension UIView {
     }
     window.subviews.forEach(visit)
     if let marked { return marked }
-    if let hit, let pad = keypad(around: hit) { return pad.convert(pad.bounds, to: window) }
+    if let pad = keypad(in: window) {
+        let area = pad.convert(pad.bounds, to: window)
+        if area.contains(point) { return area }
+    }
     if typed || !secret { return nil }
     if let label, label.range(of: "\\p{L}{2,}", options: .regularExpression) != nil { return nil }
     return CGRect(x: 0, y: window.bounds.height * 0.4, width: window.bounds.width, height: window.bounds.height * 0.6)
