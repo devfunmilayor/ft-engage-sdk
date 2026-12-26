@@ -31,6 +31,8 @@ export interface CapturedFrame {
   height: number;
   hash: string;
   kind: 'image' | 'dom';
+  /** Where placeholders were drawn in an image frame, for replay to animate over them. */
+  masks?: Array<{ k: string; x: number; y: number; w: number; h: number; r: number }>;
 }
 
 /** An area as x, y, width and height. */

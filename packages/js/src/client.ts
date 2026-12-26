@@ -560,6 +560,7 @@ export class FtEngage {
         ...(shot.kind === 'image' ? { ph: shot.hash } : {}),
         ...(urgent && error ? { err: error.slice(0, 120) } : {}),
         kind: shot.kind,
+        ...(shot.masks?.length ? { masks: shot.masks.slice(0, 100) } : {}),
       },
       new Date(t),
     );
