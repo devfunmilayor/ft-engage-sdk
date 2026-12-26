@@ -5,6 +5,7 @@
 - `in_app_design`: `adapt` (1, resolve on the device), `style.dark` colour pairs, and `align` and `row` on every block. All optional, so released SDKs draw the same message with or without them.
 - New `app_look` request schema (`POST /v1/app-look`), with fixtures.
 - `fixtures/adapt`: the shared cases every adaptive resolver must pass.
+- New `slot_report` request schema (`POST /v1/slots`), with fixtures.
 
 ## 0.38.0
 
