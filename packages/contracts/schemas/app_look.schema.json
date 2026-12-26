@@ -57,7 +57,17 @@
           "$ref": "#/$defs/scheme"
         }
       },
-      "minProperties": 1
+      "not": {
+        "type": "object",
+        "properties": {
+          "light": {
+            "type": "null"
+          },
+          "dark": {
+            "type": "null"
+          }
+        }
+      }
     },
     "type": {
       "type": "object",
