@@ -19,6 +19,21 @@ private val LABEL = Regex(
     RegexOption.IGNORE_CASE,
 )
 
+private val SECRET_WORDS = Regex("\\bpin\\b|passcode|password|\\botp\\b|one.?time|\\bcvv\\b|verification code", RegexOption.IGNORE_CASE)
+private val ENTRY = Regex(
+    "pass\\s?(?:word|code|phrase)|\\bpin\\b|\\botp\\b|one.?time|(?:verification|security|auth\\w*|sms|reset|confirm\\w*)\\s?code|\\bcvv\\b|\\bcvc\\b",
+    RegexOption.IGNORE_CASE,
+)
+
+/** Whether the screen asks for a secret. */
+fun secretText(text: String): Boolean = SECRET_WORDS.containsMatchIn(text)
+
+/** Whether a field with these words takes a secret that is typed: a password, PIN or one-time code. */
+fun secretEntry(label: String): Boolean = ENTRY.containsMatchIn(label)
+
+/** A label of digits and marks only, such as a keypad key. It is never sent. */
+fun keyLabel(label: String): Boolean = label.any { it.isDigit() } && label.none { it.isLetter() }
+
 fun sensitiveSpans(text: String): List<IntRange> {
     val spans = EMAIL.findAll(text).map { it.range }.toMutableList()
     for (m in RUN.findAll(text)) {

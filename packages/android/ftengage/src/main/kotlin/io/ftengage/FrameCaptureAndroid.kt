@@ -78,7 +78,7 @@ private fun spanRects(view: TextView, window: Rect): List<Rect> {
 }
 
 private fun alwaysHidden(view: View, level: PrivacyLevel): Boolean {
-    if (view.engageSensitive || (view is EditText && level != PrivacyLevel.SENSITIVE) || view is WebView || view is SurfaceView || view is TextureView) return true
+    if (view.engageSensitive || view.engageSecureEntry || (view is EditText && level != PrivacyLevel.SENSITIVE) || view is WebView || view is SurfaceView || view is TextureView) return true
     val name = view.javaClass.name
     return listOf("MapView", "PlayerView", "VideoView", "PreviewView").any { name.contains(it) }
 }
@@ -91,8 +91,8 @@ private fun windowRect(view: View): Rect {
 
 private fun Any.call(name: String): Any? = javaClass.methods.firstOrNull { it.name == name && it.parameterCount == 0 }?.invoke(this)
 
-/** Reads Jetpack Compose semantics. False when they cannot be read, so the caller covers the whole area. */
-private fun composeRects(view: View, level: PrivacyLevel, out: MutableList<Rect>): Boolean = try {
+/** Walks Jetpack Compose semantics. False when they cannot be read, so the caller covers the whole area. */
+internal fun composeNodes(view: View, visit: (Rect, Map<String, Any?>, String?) -> Unit): Boolean = try {
     val owner = view.call("getSemanticsOwner") ?: throw IllegalStateException()
     val root = owner.call("getUnmergedRootSemanticsNode") ?: throw IllegalStateException()
     fun walk(node: Any) {
@@ -102,21 +102,12 @@ private fun composeRects(view: View, level: PrivacyLevel, out: MutableList<Rect>
             (e.key?.call("getName") as? String)?.let { names[it] = e.value }
         }
         val b = node.call("getBoundsInWindow")
-        val rect = if (b == null) null else Rect(
-            (b.call("getLeft") as Float).toInt(), (b.call("getTop") as Float).toInt(),
-            (b.call("getRight") as Float).toInt(), (b.call("getBottom") as Float).toInt(),
-        )
-        val text = (names["Text"] as? List<*>)?.joinToString(" ")
-        when {
-            rect == null -> Unit
-            "Password" in names -> out += rect
-            "EditableText" in names -> {
-                val label = listOfNotNull(text, (names["ContentDescription"] as? List<*>)?.joinToString(" ")).joinToString(" ")
-                if (level != PrivacyLevel.SENSITIVE || hideField(names["EditableText"].toString(), label)) out += rect
-            }
-            text != null -> if (level == PrivacyLevel.TEXT || level == PrivacyLevel.STRUCTURE) out += rect
-                else if (level == PrivacyLevel.SENSITIVE) { if (sensitiveSpans(text).isNotEmpty()) out += rect }
-                else if (holdsPersonalData(text)) out += rect
+        if (b != null) {
+            val rect = Rect(
+                (b.call("getLeft") as Float).toInt(), (b.call("getTop") as Float).toInt(),
+                (b.call("getRight") as Float).toInt(), (b.call("getBottom") as Float).toInt(),
+            )
+            visit(rect, names, (names["Text"] as? List<*>)?.joinToString(" "))
         }
         (node.call("getChildren") as? List<*>)?.forEach { it?.let(::walk) }
     }
@@ -124,6 +115,19 @@ private fun composeRects(view: View, level: PrivacyLevel, out: MutableList<Rect>
     true
 } catch (e: Throwable) {
     false
+}
+
+private fun composeRects(view: View, level: PrivacyLevel, out: MutableList<Rect>): Boolean = composeNodes(view) { rect, names, text ->
+    when {
+        "Password" in names -> out += rect
+        "EditableText" in names -> {
+            val label = listOfNotNull(text, (names["ContentDescription"] as? List<*>)?.joinToString(" ")).joinToString(" ")
+            if (level != PrivacyLevel.SENSITIVE || hideField(names["EditableText"].toString(), label)) out += rect
+        }
+        text != null -> if (level == PrivacyLevel.TEXT || level == PrivacyLevel.STRUCTURE) out += rect
+            else if (level == PrivacyLevel.SENSITIVE) { if (sensitiveSpans(text).isNotEmpty()) out += rect }
+            else if (holdsPersonalData(text)) out += rect
+    }
 }
 
 /**
