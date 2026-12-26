@@ -285,7 +285,11 @@ public final class InAppEngine: @unchecked Sendable {
     }
 
     /// A tap inside a slot's message.
-    func slotTapped(_ m: InAppMessage) { lock.withLock { report }("inapp.clicked", ["message": m.id]) }
+    func slotTapped(_ m: InAppMessage, button: String? = nil) {
+        var props = ["message": m.id]
+        props["button"] = button.map { String($0.prefix(60)) }
+        lock.withLock { report }("inapp.clicked", props)
+    }
 
     /// A slot's message was closed: it is not offered again. `tapped` when a tap was already reported.
     public func slotClosed(_ m: InAppMessage, tapped: Bool = false) {

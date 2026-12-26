@@ -16,7 +16,9 @@ public typealias EngageActionHandler = @MainActor (EngageAction) -> Bool
     let engage: FtEngage
     let handler: EngageActionHandler?
     let legacyOpen: (@MainActor (URL) -> Void)?
-    weak var overlay: InAppOverlay?
+    weak var overlay: (any InAppSurface)?
+    /// In a slot: the message stays when the person goes somewhere, and only closing hides it.
+    var inline = false
     /// Cards from before version 2: their one button always counts as a click and closes, even without a link.
     let plain: Bool
     private var counted = false
@@ -33,7 +35,7 @@ public typealias EngageActionHandler = @MainActor (EngageAction) -> Bool
 
     /// Runs a button's or hotspot's actions in order, then counts the click and closes the message when they took the
     /// person somewhere or asked to close it.
-    func run(_ actions: [EngageAction]) {
+    func run(_ actions: [EngageAction], label: String? = nil) {
         guard !finished else { return }
         var navigated = false, closes = false, clicks = plain
         for action in actions {
@@ -59,20 +61,20 @@ public typealias EngageActionHandler = @MainActor (EngageAction) -> Bool
                 if handler?(action) != true { open(url) }
             }
         }
-        if clicks && !counted {
-            counted = true
-            engine.clicked(message, closing: false)
-        }
-        if navigated || closes || plain { close() }
+        if clicks { count(label) }
+        if (navigated && !inline) || closes || plain { close() }
     }
 
     /// Something the person did that counts as a click but keeps the message open, such as a rating.
     func interacted(_ event: String? = nil, _ props: [String: String] = [:]) {
         if let event { engine.event(event, message, props) }
-        if !counted {
-            counted = true
-            engine.clicked(message, closing: false)
-        }
+        count(nil)
+    }
+
+    private func count(_ label: String?) {
+        guard !counted else { return }
+        counted = true
+        if inline { engine.slotTapped(message, button: label) } else { engine.clicked(message, closing: false) }
     }
 
     /// The person closed the message without using it.
@@ -81,7 +83,13 @@ public typealias EngageActionHandler = @MainActor (EngageAction) -> Bool
     private func close() {
         guard !finished else { return }
         finished = true
-        if counted { engine.released(message) } else { engine.dismissed(message) }
+        if inline {
+            engine.slotClosed(message, tapped: counted)
+        } else if counted {
+            engine.released(message)
+        } else {
+            engine.dismissed(message)
+        }
         overlay?.remove()
     }
 
