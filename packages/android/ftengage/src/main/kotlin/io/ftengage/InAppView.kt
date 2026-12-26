@@ -170,8 +170,8 @@ object FtEngageInApp {
 
     private fun night(activity: Activity) = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
-    private fun look(activity: Activity, d: InAppDesign, c: InAppControls): Look {
-        val base = if (night(activity)) c.dark else c.style
+    private fun look(activity: Activity, d: InAppDesign, style: InAppStyle, dark: InAppStyle): Look {
+        val base = if (night(activity)) dark else style
         val s = d.style
         val density = activity.resources.displayMetrics.density
         return Look(
@@ -248,7 +248,7 @@ object FtEngageInApp {
             if (design.pages.isEmpty()) design = plainDesign(m)
         }
         if (design.adapt == 1 && design.pages.isNotEmpty()) return presentAdaptive(activity, root, m, design, c)
-        val look = look(activity, design, c)
+        val look = look(activity, design, c.style, c.dark)
         val layout = if (design.layout == "custom") "modal" else design.layout
         val position = design.position ?: when (layout) { "sheet" -> InAppPosition.BOTTOM; "banner" -> InAppPosition.TOP; else -> InAppPosition.CENTER }
         var tapped = false
@@ -274,56 +274,16 @@ object FtEngageInApp {
                 askForNotifications(activity)
             },
         )
-        val onButton = { actions: List<EngageAction> ->
+        val onButton = { actions: List<EngageAction>, _: String? ->
             if (!tapped && !dismissOnly(actions)) {
                 tapped = true
                 c.engine.tapped(m)
             }
             if (runActions(actions, host) == Outcome.CLOSE) leave()
         }
-        val blocks = BlockViews(activity, look, onButton) { event, value -> c.track(event, mapOf("message" to m.id, "value" to value)) }
-        val pageViews = design.pages.mapIndexed { p, page ->
-            LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                page.forEachIndexed { i, b -> blocks.view(b, design.blockLayout(p, i).font)?.let { addView(it) } }
-            }
-        }
-        val content: View = if (pageViews.size > 1) Pager(activity, look, pageViews).also { pager = it } else pageViews.first()
-
         val bare = layout == "image"
         val full = layout == "fullscreen"
-        val card = FrameLayout(activity).apply {
-            val pad = if (bare) 0 else look.dp(20f)
-            setPadding(pad, pad, pad, pad)
-            background = when {
-                bare || full -> null
-                layout == "sheet" -> GradientDrawable().apply { setColor(look.background); val r = look.radiusPx; cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
-                else -> GradientDrawable().apply { setColor(look.background); cornerRadius = look.radiusPx }
-            }
-            elevation = if (full) 0f else look.dp(12f).toFloat()
-            isClickable = true
-            if (android.os.Build.VERSION.SDK_INT >= 28) accessibilityPaneTitle = m.title
-            addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        val closeButton = TextView(activity).apply {
-            text = "×"
-            contentDescription = "Close"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-            setTextColor(if (bare) Color.WHITE else look.text)
-            alpha = 0.7f
-            typeface = Typeface.DEFAULT
-            gravity = Gravity.CENTER
-            minWidth = look.dp(48f)
-            minHeight = look.dp(48f)
-            isClickable = true
-            isFocusable = true
-            elevation = look.dp(13f).toFloat()
-            setOnClickListener { leave() }
-        }
-        val holder = FrameLayout(activity).apply {
-            addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (full) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT))
-            if (look.closeButton != false) addView(closeButton, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.TOP))
-        }
+        val holder = savedCard(activity, design, look, m.title, inline = false, onButton, { event, value -> c.track(event, mapOf("message" to m.id, "value" to value)) }, ::leave).also { pager = it.second }.first
         val shell = FrameLayout(activity)
         when {
             full -> {
@@ -361,6 +321,74 @@ object FtEngageInApp {
         c.engine.shown(m)
         return shell
     }
+
+    /**
+     * A design saved without `adapt`: its pages in its card, with the close button. [inline] is a card in a slot, inside
+     * the app's own screen: outlined, with no shadow. The pager is given back for the page actions.
+     */
+    private fun savedCard(
+        activity: Activity, design: InAppDesign, look: Look, title: String, inline: Boolean,
+        onButton: (List<EngageAction>, String?) -> Unit, onRate: (String, Int) -> Unit, onClose: () -> Unit,
+    ): Pair<FrameLayout, Pager?> {
+        val layout = if (design.layout == "custom") "modal" else design.layout
+        val blocks = BlockViews(activity, look, onButton, onRate)
+        val pageViews = design.pages.mapIndexed { p, page ->
+            LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                page.forEachIndexed { i, b -> blocks.view(b, design.blockLayout(p, i).font)?.let { addView(it) } }
+            }
+        }
+        var pager: Pager? = null
+        val content: View = if (pageViews.size > 1) Pager(activity, look, pageViews).also { pager = it } else pageViews.first()
+
+        val bare = layout == "image"
+        val full = layout == "fullscreen"
+        val card = FrameLayout(activity).apply {
+            val pad = if (bare) 0 else look.dp(20f)
+            setPadding(pad, pad, pad, pad)
+            background = when {
+                bare || full -> null
+                layout == "sheet" -> GradientDrawable().apply { setColor(look.background); val r = look.radiusPx; cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+                else -> GradientDrawable().apply { setColor(look.background); cornerRadius = look.radiusPx }
+            }
+            if (inline) {
+                val line = if (night(activity)) Color.argb(46, 242, 243, 245) else Color.argb(41, 20, 22, 28)
+                (background as? GradientDrawable)?.setStroke(maxOf(1, look.density.toInt()), line)
+                clipToOutline = true
+            } else {
+                elevation = if (full) 0f else look.dp(12f).toFloat()
+                if (android.os.Build.VERSION.SDK_INT >= 28) accessibilityPaneTitle = title
+            }
+            isClickable = true
+            addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val closeButton = TextView(activity).apply {
+            text = "×"
+            contentDescription = "Close"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            setTextColor(if (bare) Color.WHITE else look.text)
+            alpha = 0.7f
+            typeface = Typeface.DEFAULT
+            gravity = Gravity.CENTER
+            minWidth = look.dp(48f)
+            minHeight = look.dp(48f)
+            isClickable = true
+            isFocusable = true
+            elevation = look.dp(13f).toFloat()
+            setOnClickListener { onClose() }
+        }
+        val holder = FrameLayout(activity).apply {
+            addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (full) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT))
+            if (look.closeButton != false) addView(closeButton, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.TOP))
+        }
+        return holder to pager
+    }
+
+    /** The card of a design saved without `adapt`, for a slot. */
+    internal fun slotCard(
+        activity: Activity, design: InAppDesign, style: InAppStyle, dark: InAppStyle, title: String,
+        onButton: (List<EngageAction>, String?) -> Unit, onRate: (String, Int) -> Unit, onClose: () -> Unit,
+    ) = savedCard(activity, design, look(activity, design, style, dark), title, inline = true, onButton, onRate, onClose)
 
     private fun presentAdaptive(activity: Activity, root: ViewGroup, m: InAppMessage, design: InAppDesign, c: InAppControls): View {
         var tapped = false

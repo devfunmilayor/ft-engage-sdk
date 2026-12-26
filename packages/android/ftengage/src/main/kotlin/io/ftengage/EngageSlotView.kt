@@ -115,14 +115,13 @@ class EngageSlotView @JvmOverloads constructor(
         drawn = key
         message = m
         removeAllViews()
-        val found = m?.design?.adaptive() ?: return
+        val design = m?.design ?: return
         val night = darkStyle ?: if (style == InAppStyle()) FtEngageInApp.DARK else style
-        val look = resolveLook(found, EngageTheme.environment(activity, design, style, night)) ?: return
-        var card: AdaptiveCard? = null
+        var go: (Int) -> Unit = {}
         val host = ActionHost(
             handler = onAction,
             open = { FtEngageInApp.open(activity, it) },
-            page = { card?.go(it) },
+            page = { go(it) },
             copy = { copyToClipboard(activity, it) },
             track = { engage.track(it, mapOf("message" to m.id)) },
             pushPermission = { FtEngageInApp.askForNotifications(activity) },
@@ -130,27 +129,34 @@ class EngageSlotView @JvmOverloads constructor(
         fun close() {
             engine.slotClosed(m, tapped == m.id)
         }
-        card = AdaptiveCard(
-            activity, found, look, m.title, inline = true,
-            onButton = { actions, label ->
-                if (!dismissOnly(actions)) {
-                    tapped = m.id
-                    engine.slotTapped(m, label)
-                }
-                runActions(actions, host)
-                // Going somewhere keeps the message here: only closing hides it.
-                if (actions.any { it is EngageAction.Close }) close()
-            },
-            onRate = { event, value -> engage.track(event, mapOf("message" to m.id, "value" to value)) },
-            onClose = ::close,
-        )
-        card.background = GradientDrawable().apply {
-            setColor(Color.parseColor(look.colors.surface))
-            cornerRadius = card.radiusPx
-            setStroke(maxOf(1, resources.displayMetrics.density.toInt()), Color.parseColor(look.colors.outline))
+        fun press(actions: List<EngageAction>, label: String?) {
+            if (!dismissOnly(actions)) {
+                tapped = m.id
+                engine.slotTapped(m, label)
+            }
+            runActions(actions, host)
+            // Going somewhere keeps the message here: only closing hides it.
+            if (actions.any { it is EngageAction.Close }) close()
         }
-        card.clipToOutline = true
-        addView(card, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val rate = { event: String, value: Int -> engage.track(event, mapOf("message" to m.id, "value" to value)) }
+        val look = resolveLook(design, EngageTheme.environment(activity, this.design, style, night))
+        val view: View = if (look != null) {
+            val card = AdaptiveCard(activity, design, look, m.title, inline = true, onButton = ::press, onRate = rate, onClose = ::close)
+            go = { card.go(it) }
+            card.background = GradientDrawable().apply {
+                setColor(Color.parseColor(look.colors.surface))
+                cornerRadius = card.radiusPx
+                setStroke(maxOf(1, resources.displayMetrics.density.toInt()), Color.parseColor(look.colors.outline))
+            }
+            card.clipToOutline = true
+            card
+        } else {
+            // Saved without `adapt`: drawn as saved, as it is over the app.
+            val (holder, pager) = FtEngageInApp.slotCard(activity, design, style, night, m.title, ::press, rate, ::close)
+            go = { pager?.go(it) }
+            holder
+        }
+        addView(view, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         engageSensitive = true
     }
 

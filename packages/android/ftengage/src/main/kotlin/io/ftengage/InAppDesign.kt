@@ -108,8 +108,6 @@ class InAppDesign internal constructor(
 ) {
     internal fun blockLayout(page: Int, block: Int): BlockLayout = layouts.getOrNull(page)?.getOrNull(block) ?: BlockLayout()
 
-    /** The same design drawn through the adaptive layout, as a slot draws every design. */
-    internal fun adaptive() = if (adapt == 1) this else InAppDesign(layout, position, pages, custom, style, 1, layouts)
 
     companion object {
         private val LAYOUTS = setOf("modal", "banner", "sheet", "fullscreen", "carousel", "image", "custom")

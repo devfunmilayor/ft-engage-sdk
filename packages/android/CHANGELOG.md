@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A design saved without `adapt: 1` is now drawn in a slot as saved, as on web, React Native and Flutter, not adapted to the app.
 - In-app messages, banners and slots draw the font, weight, size, spacing and italic set in the console (`InAppFont`), with the system text size. A named font is a `res/font` name. `InboxMessage` carries `titleFont` and `bodyFont`.
 - Replay privacy: a touch on a PIN pad, a secure field or a sensitive area is kept as that area only (`zonetap`), once when entry starts and once when it ends. No key, position, label or keypad digit leaves the device. Touches elsewhere on the same screen are now recorded.
 - New `engageSecureEntry` and `engageVisible` view properties.
