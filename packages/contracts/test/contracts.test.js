@@ -24,6 +24,7 @@ import {
   validateChatEvent,
   validateInAppDesign,
   validateAppLook,
+  validateSlotReport,
   MAX_BATCH_SIZE,
 } from '../index.js';
 
@@ -57,6 +58,7 @@ const validatorFor = (file) => {
   if (file.startsWith('chatevent_')) return validateChatEvent;
   if (file.startsWith('inappdesign_')) return validateInAppDesign;
   if (file.startsWith('applook_')) return validateAppLook;
+  if (file.startsWith('slotreport_')) return validateSlotReport;
   return validateBatch;
 };
 

@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "installId": "inst_slot_0001",
+  "platform": "android",
+  "sdk": "flutter",
+  "sdkVersion": "0.41.0",
+  "appVersion": "3.2.0",
+  "build": "release",
+  "slots": [
+    { "id": "home_top", "screen": "Home", "width": 328, "height": 96 },
+    { "id": "home_carousel", "screen": "Home" }
+  ]
+}

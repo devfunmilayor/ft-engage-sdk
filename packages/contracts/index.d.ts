@@ -129,6 +129,7 @@ export const validateChatConversation: (value: unknown) => ValidationResult;
 /** One live event on the chatEvents subscription. */
 export const validateChatEvent: (value: unknown) => ValidationResult;
 export const validateAppLook: (value: unknown) => ValidationResult;
+export const validateSlotReport: (value: unknown) => ValidationResult;
 export const validateInAppDesign: (value: unknown) => ValidationResult;
 export const validateConsentRecord: (value: unknown) => ValidationResult;
 export const MAX_BATCH_SIZE: number;
