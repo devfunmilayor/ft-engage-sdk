@@ -139,6 +139,8 @@ FtEngageInApp.attach(engage, style: InAppStyle(accent: .systemGreen), onAction: 
 ContentView().engageInApp(engage, onAction: { action in /* ... */ false })
 ```
 
+A message set to match your app takes the window's tint, the system colours, light or dark and Dynamic Type, and `EngageDesign` for the rest. See the [iOS README](../packages/ios/README.md#messages-that-match-your-app-unreleased).
+
 ### Android
 
 ```kotlin
@@ -148,6 +150,8 @@ FtEngageInApp.attach(engage, application, onAction = { action ->
 ```
 
 The card is drawn over the current activity, so it works with Views and Jetpack Compose alike.
+
+A message set to match your app takes your activity theme's colours and font, light or dark and the text size, and `EngageDesign` for what a theme cannot say, such as a Compose theme. See the [Android README](../packages/android/README.md#messages-that-match-your-app-unreleased).
 
 ### Custom messages
 
@@ -159,7 +163,7 @@ A reply to a problem the person reported (see [issues](issues.md)) comes in the 
 
 ## Slots
 
-A slot is a place inside your own screens, such as a home banner or a row of offers, that the console fills with a banner or a carousel. The web, React and React Native packages draw slots; Flutter, iOS, Android and Unity do not yet.
+A slot is a place inside your own screens, such as a home banner or a row of offers, that the console fills with a banner or a carousel. The web, React, React Native, iOS and Android packages draw slots; Flutter and Unity do not yet.
 
 ```ts
 mountSlot(engage, document.getElementById('home-top')!, 'home_top');   // web
@@ -169,10 +173,18 @@ mountSlot(engage, document.getElementById('home-top')!, 'home_top');   // web
 <EngageSlot engage={engage} id="home_top" />                           // React and React Native
 ```
 
+```swift
+EngageSlot(engage, id: "home_top")                                     // SwiftUI; EngageSlotView for UIKit
+```
+
+```kotlin
+EngageSlotView(context, engage, "home_top")                            // Android; wrap in AndroidView for Compose
+```
+
 - The id is up to 40 lower-case letters, numbers and underscores, starting with a letter. The app reports up to 20 of the slots it has shown, with their screen and size, so the console can offer them.
 - The highest priority message fills the slot; ties go to the most recently updated. A slot message has no trigger or show limit and never appears over the app.
 - Closing it hides that message for good and the next one takes the slot. Held-back people are passed over and reported once as `inapp.held`.
-- `inapp.shown` is sent once per session for each message, when it comes into view on the web and when it is drawn in React Native.
+- `inapp.shown` is sent once per session for each message, when it comes into view on the web, iOS and Android and when it is drawn in React Native.
 - An empty slot takes no space. A message fetched earlier shows at once, also offline. It cannot expire on a device that stays offline.
 
 ## How a message is chosen
