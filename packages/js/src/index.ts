@@ -42,3 +42,7 @@ export { CODE_WORDS, DEFAULT_HELP, FLOW_KINDS, HELP_INSTRUCTIONS, browserModel, 
 export type { EdgeModels, Explanation, HelpText, OnDeviceModel, ModelSource, Prediction, StruggleInput } from './edge_ai.ts';
 export { RISK_WEIGHTS, bandOf, browserChecks, riskOf } from './integrity.ts';
 export type { IntegrityCheck, IntegrityResult, IntegrityToken, RiskBand, TokenProvider } from './integrity.ts';
+export { appLookFrom, appLookBody } from './app_look.ts';
+export type { EngageAppLook, LookColors } from './app_look.ts';
+export { mappedScheme, mappedShape, toHexColor, isDarkColor, familyName } from './adapt/theme.ts';
+export type { EngageDesign, EngageDesignColors } from './adapt/theme.ts';

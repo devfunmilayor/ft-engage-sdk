@@ -11,7 +11,9 @@ import { Trail, errorReport } from './errors.ts';
 import { newEventId, newInstallId, newSessionId } from './ids.ts';
 import { buildIssue } from './issues.ts';
 import type { IssueDetails, IssueKind } from './issues.ts';
-import { InAppEngine } from './in_app.ts';
+import { InAppEngine, SLOT_ID } from './in_app.ts';
+import { appLookBody } from './app_look.ts';
+import type { EngageAppLook, LookColors } from './app_look.ts';
 import { StruggleTracker, browserModel, explainError, loadModels, maskNames } from './edge_ai.ts';
 import type { EdgeModels, Explanation, OnDeviceModel } from './edge_ai.ts';
 import { FrameUploader, MASKING_VERSION, ReplayChunks, browserUnmetered, frameDefaults, hashDistance, newFrameId } from './frames.ts';
@@ -33,6 +35,19 @@ import { DeepLinkHub, deepLinkFromBody } from './deep_link.ts';
 import type { EngageDeepLink } from './deep_link.ts';
 
 export const SDK_VERSION = '0.37.0';
+
+/** What this SDK draws, told to the server with the in-app feed: adaptive designs (1) and slots (2). */
+const RENDERER = 2;
+
+type SlotSeen = { id: string; screen?: string; width?: number; height?: number };
+
+const readJson = <T>(raw: string | null, fallback: T): T => {
+  try {
+    return raw === null ? fallback : ((JSON.parse(raw) as T | null) ?? fallback);
+  } catch {
+    return fallback;
+  }
+};
 
 type Value = string | number | boolean | null;
 type Props = Record<string, Value>;
@@ -71,6 +86,15 @@ export interface EngageConfig extends SealPolicy {
   pushButtons?: boolean;
   /** In-app messages built in the console. On by default; draw them with `mountInApp` or your own UI. */
   inApp?: boolean;
+  /**
+   * Send the app's brand colours, font names and shapes so the console can preview messages in them. On by default;
+   * `false` stops the upload, messages still match your app.
+   */
+  shareDesign?: boolean;
+  /** Which kind of build this is. A debug build's look never replaces a release one. */
+  build?: 'release' | 'debug';
+  /** Set by the React Native package so reports name the SDK that drew. */
+  sdk?: 'web' | 'react-native';
   /**
    * Called when the server refused the identity proof, with the reason. The app goes on sending anonymously; call
    * `identify` again with a fresh `userHash`.
@@ -151,6 +175,11 @@ export class FtEngage {
   private pendingIssues: Record<string, unknown>[] = [];
   private pendingConsents: Record<string, unknown>[] = [];
   private userId: string | null = null;
+  private renderer: number | null = null;
+  private reportingLook: Promise<boolean> = Promise.resolve(false);
+  private reportingSlots: Promise<boolean> = Promise.resolve(false);
+  private slotsWaiting: Promise<boolean> | null = null;
+  private readonly slots = new Map<string, SlotSeen>();
   private consent: boolean;
   private failures = 0;
   private retryAt = 0;
@@ -227,6 +256,7 @@ export class FtEngage {
         now: engage.now,
         track: (name, props) => engage.track(name, props),
         fetch: () => engage.fetchInApp(),
+        session: () => engage.sessionId,
       });
       await inApp.load();
       engage.inApp = inApp;
@@ -246,6 +276,8 @@ export class FtEngage {
     this.deviceSecret = await deviceSecret(s);
     this.queue = JSON.parse((await s.get('queue')) ?? '[]');
     this.userId = await s.get('user');
+    this.renderer = (await s.get('inapp.renderer')) === String(RENDERER) ? RENDERER : null;
+    for (const slot of readJson<SlotSeen[]>(await s.get('slots.seen'), [])) if (SLOT_ID.test(slot.id)) this.slots.set(slot.id, slot);
     this.pendingIssues = JSON.parse((await s.get('issues')) ?? '[]');
     this.pendingConsents = JSON.parse((await s.get('consents')) ?? '[]');
     if (this.config.requireConsent) this.consent = (await s.get('consent')) === 'granted';
@@ -309,7 +341,10 @@ export class FtEngage {
   async setConsent(granted: boolean) {
     this.consent = granted;
     await this.storage.set('consent', granted ? 'granted' : 'denied');
-    if (!granted) await this.clearQueue();
+    if (!granted) {
+      await this.clearQueue();
+      await this.forgetReports();
+    }
   }
 
   /**
@@ -397,6 +432,7 @@ export class FtEngage {
   async forget() {
     await this.clearQueue();
     await this.inApp?.forget();
+    await this.forgetReports();
     await this.links.forget();
     await this.storage.remove('links.queue');
     for (const k of ['install', 'user', 'registered', 'consent', 'referrer', 'install_source.done', 'install_source.tries', 'integrity.at', 'integrity.band']) await this.storage.remove(k);
@@ -846,7 +882,8 @@ export class FtEngage {
   async fetchInApp(): Promise<string | null> {
     if (!this.consent) return null;
     await this.flush(true);
-    const url = `${this.config.endpoint.replace(/\/+$/, '')}/v1/in-app?installId=${encodeURIComponent(this.installId)}`;
+    const renderer = this.renderer === null ? '' : `&renderer=${this.renderer}`;
+    const url = `${this.config.endpoint.replace(/\/+$/, '')}/v1/in-app?installId=${encodeURIComponent(this.installId)}${renderer}`;
     const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
     if (this.config.appId) headers['x-engage-app'] = this.config.appId;
     try {
@@ -855,6 +892,120 @@ export class FtEngage {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Says this app draws adaptive designs and slots, so the server sends it slot messages. `mountInApp`, `mountSlot`
+   * and the React components call it; call it yourself only if you draw slots your own way.
+   */
+  drawsInApp(): void {
+    if (this.renderer === RENDERER || !this.inApp) return;
+    this.renderer = RENDERER;
+    void this.storage.set('inapp.renderer', String(RENDERER));
+    void this.inApp.refresh(true).catch(() => undefined);
+  }
+
+  private about() {
+    const host = (globalThis as { location?: { hostname?: string } }).location?.hostname ?? '';
+    return {
+      installId: this.installId,
+      platform: this.config.platform,
+      sdk: this.config.sdk ?? 'web',
+      sdkVersion: SDK_VERSION,
+      build: this.config.build ?? (/^(localhost|127\.0\.0\.1|\[::1\]|.*\.local)$/.test(host) ? ('debug' as const) : ('release' as const)),
+    };
+  }
+
+  /** A report about the app, not the person: sent without flushing queued events early. */
+  private async sendReport(path: string, body: string): Promise<'sent' | 'unsupported' | 'retry'> {
+    const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
+    if (this.config.appId) headers['x-engage-app'] = this.config.appId;
+    try {
+      const res = await this.send(`${this.config.endpoint.replace(/\/+$/, '')}${path}`, { method: 'POST', headers, body });
+      // A refused body stays refused, so it counts as sent.
+      if ([200, 400, 413, 422].includes(res.status)) return 'sent';
+      if (res.status === 404 && !(res.text ? await res.text() : '').includes('unknown_install')) return 'unsupported';
+    } catch {
+      return 'retry';
+    }
+    return 'retry';
+  }
+
+  /**
+   * Tells FT.Engage the app's brand colours, type and shape, so the console can preview messages in them. Sent only
+   * when it changed, at most once a day, and never without consent or with `shareDesign: false`. The last light and
+   * dark colours seen are kept and sent together. Resolves true when the server took this report.
+   */
+  reportAppLook(look: EngageAppLook): Promise<boolean> {
+    if (this.config.shareDesign === false || !this.consent) return Promise.resolve(false);
+    return (this.reportingLook = this.reportingLook.then(() => this.sendLook(look).catch(() => false)));
+  }
+
+  private async sendLook(look: EngageAppLook): Promise<boolean> {
+    const kept = readJson<{ light?: LookColors; dark?: LookColors; sent?: string; at?: number; stopped?: string }>(await this.storage.get('app_look'), {});
+    const light = look.light ?? kept.light ?? null;
+    const dark = look.dark ?? kept.dark ?? null;
+    const body = appLookBody(look, { ...this.about(), appVersion: this.config.appVersion }, light, dark);
+    if (!body || !this.consent) return false;
+    Object.assign(kept, light ? { light } : {}, dark ? { dark } : {});
+    const keep = () => this.storage.set('app_look', JSON.stringify(kept));
+    await keep();
+    const version = `${this.config.appVersion}|${SDK_VERSION}`;
+    const encoded = JSON.stringify(body);
+    const now = this.now().getTime();
+    if (kept.stopped === version || kept.sent === encoded || (kept.at !== undefined && now - kept.at < 86_400_000)) return false;
+    const outcome = await this.sendReport('/v1/app-look', encoded);
+    if (outcome === 'retry') return false;
+    if (outcome === 'unsupported') kept.stopped = version;
+    else Object.assign(kept, { sent: encoded, at: now });
+    await keep();
+    return outcome === 'sent';
+  }
+
+  /**
+   * Records a slot this app has shown and reports the list, which replaces this install's last report. Sent when a
+   * slot or its screen is new, otherwise at most once a day. Slots mounted together go in one report. Resolves true
+   * when the server took a report.
+   */
+  slotSeen(slot: { id: string; screen?: string | null; width?: number; height?: number }): Promise<boolean> {
+    if (!this.consent || !SLOT_ID.test(slot.id)) return Promise.resolve(false);
+    const size = (v: number | undefined) => (v !== undefined && Number.isFinite(v) && v >= 1 ? Math.min(4000, Math.round(v)) : undefined);
+    const screen = (slot.screen ?? this.screenName)?.slice(0, 100);
+    const before = this.slots.get(slot.id);
+    const width = size(slot.width) ?? before?.width;
+    const height = size(slot.height) ?? before?.height;
+    this.slots.delete(slot.id);
+    this.slots.set(slot.id, { id: slot.id, ...(screen ? { screen } : {}), ...(width ? { width } : {}), ...(height ? { height } : {}) });
+    while (this.slots.size > 20) this.slots.delete(this.slots.keys().next().value!);
+    return (this.slotsWaiting ??= new Promise<boolean>((done) => {
+      setTimeout(() => {
+        this.slotsWaiting = null;
+        done((this.reportingSlots = this.reportingSlots.then(() => this.sendSlots().catch(() => false))));
+      }, 500);
+    }));
+  }
+
+  private async sendSlots(): Promise<boolean> {
+    if (!this.consent || this.slots.size === 0) return false;
+    const slots = [...this.slots.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+    await this.storage.set('slots.seen', JSON.stringify(slots));
+    const kept = readJson<{ sent?: string; at?: number; stopped?: string }>(await this.storage.get('slots.report'), {});
+    const version = `${this.config.appVersion}|${SDK_VERSION}`;
+    // Sizes move with the window, so only a new slot or screen is worth sending before the day is out.
+    const sent = JSON.stringify(slots.map((s) => [s.id, s.screen ?? '']));
+    const now = this.now().getTime();
+    if (kept.stopped === version || (kept.sent === sent && kept.at !== undefined && now - kept.at < 86_400_000)) return false;
+    const { appVersion } = this.config;
+    const body = { v: 1, ...this.about(), ...(appVersion ? { appVersion: appVersion.slice(0, 32) } : {}), slots };
+    const outcome = await this.sendReport('/v1/slots', JSON.stringify(body));
+    if (outcome === 'retry') return false;
+    await this.storage.set('slots.report', JSON.stringify(outcome === 'unsupported' ? { stopped: version } : { sent, at: now }));
+    return outcome === 'sent';
+  }
+
+  private async forgetReports() {
+    this.slots.clear();
+    for (const k of ['app_look', 'slots.seen', 'slots.report']) await this.storage.remove(k);
   }
 
   /** The App Inbox for this person: messages from inbox campaigns, newest first, or null when it cannot be read. */

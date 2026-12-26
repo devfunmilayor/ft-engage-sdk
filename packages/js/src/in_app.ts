@@ -30,7 +30,12 @@ export interface InAppMessage {
   priority: number;
   /** In the holdout: never shown, only reported as held back. */
   holdout: boolean;
+  /** The place inside your screens this message fills, instead of showing over the app. */
+  slot?: string;
 }
+
+/** An id a slot can have. */
+export const SLOT_ID = /^[a-z][a-z0-9_]{0,39}$/;
 
 const PARTS: InAppPart[] = ['image', 'title', 'body', 'button'];
 const clamp = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v === 'number' && Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
@@ -78,6 +83,7 @@ export const parseInApp = (raw: unknown): InAppMessage | null => {
     design: parseDesign(j.design),
     priority: clamp(j.priority, 0, 100, 50),
     holdout: j.holdout === true,
+    ...(typeof j.slot === 'string' && SLOT_ID.test(j.slot) ? { slot: j.slot } : {}),
   };
 };
 
@@ -97,6 +103,8 @@ export interface InAppOptions {
   track: (name: string, props: Record<string, string>) => void;
   fetch: () => Promise<string | null>;
   refreshEveryMs?: number;
+  /** The current session, so a view of a message in a slot is reported once per session. */
+  session?: () => string | null;
 }
 
 /**
@@ -106,7 +114,10 @@ export interface InAppOptions {
 export class InAppEngine {
   private list: InAppMessage[] = [];
   private raw = '[]';
-  private history: Record<string, { shows: number; last: number; held?: boolean }> = {};
+  private history: Record<string, { shows: number; last: number; held?: boolean; gone?: boolean }> = {};
+  private turn = 0;
+  private readonly changes = new Set<() => void>();
+  private readonly viewed = new Map<string, string | null>();
   private onScreen: string | null = null;
   private waiting = false;
   private fetchedAt = 0;
@@ -136,11 +147,14 @@ export class InAppEngine {
     const now = this.options.now().getTime();
     if (!force && this.fetchedAt && now - this.fetchedAt < (this.options.refreshEveryMs ?? 300_000)) return;
     this.fetchedAt = now;
+    const turn = ++this.turn;
     const body = await this.options.fetch().catch(() => null);
     const parsed = parseFeed(body);
-    if (parsed === null) return;
+    // An answer that arrives after a newer request's is out of date.
+    if (parsed === null || turn !== this.turn) return;
     this.list = parsed;
     await this.options.storage.set('inapp.messages', body!);
+    this.changed();
     this.offerDirect();
   }
 
@@ -148,7 +162,7 @@ export class InAppEngine {
   onEvent(name: string, screen: string | null) {
     if (name.startsWith('inapp.') || this.onScreen !== null || this.waiting) return;
     const now = this.options.now().getTime();
-    const matching = this.list.filter((m) => m.triggerEvent === name && (m.triggerScreen === null || m.triggerScreen === screen) && this.allowed(m, now));
+    const matching = this.list.filter((m) => !m.slot && m.triggerEvent === name && (m.triggerScreen === null || m.triggerScreen === screen) && this.allowed(m, now));
     for (const m of matching) if (m.holdout && !this.history[m.id]?.held) this.hold(m);
     const pick = matching
       .filter((m) => !m.holdout)
@@ -197,8 +211,52 @@ export class InAppEngine {
     this.list = [];
     this.history = {};
     this.onScreen = null;
+    this.viewed.clear();
     await this.options.storage.remove('inapp.messages');
     await this.options.storage.remove('inapp.history');
+    this.changed();
+  }
+
+  /** Called when the messages change, for what stays on screen such as a slot. Returns a function that stops it. */
+  onChange(listener: () => void): () => void {
+    this.changes.add(listener);
+    return () => this.changes.delete(listener);
+  }
+
+  /**
+   * The message that fills `slot` now: the highest priority one the person has not closed, ties going to the most
+   * recently updated. It has no trigger or show limit. Held-back messages are reported once and passed over.
+   */
+  slotMessage(slot: string): InAppMessage | null {
+    const matching = this.list
+      .filter((m) => m.slot === slot && m.design !== null && m.design.pages.length > 0 && (m.design.layout === 'banner' || m.design.layout === 'carousel') && !this.history[m.id]?.gone)
+      .sort((a, b) => b.priority - a.priority || (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+    for (const m of matching) {
+      if (!m.holdout) return m;
+      if (!this.history[m.id]?.held) this.hold(m);
+    }
+    return null;
+  }
+
+  /** A slot's message came into view. */
+  slotShown(m: InAppMessage) {
+    const session = this.options.session?.() ?? null;
+    if (this.viewed.has(m.id) && this.viewed.get(m.id) === session) return;
+    this.viewed.set(m.id, session);
+    this.options.track('inapp.shown', { message: m.id });
+  }
+
+  /** A slot's message was closed: it is not offered again. `tapped` when a tap was already reported. */
+  slotClosed(m: InAppMessage, tapped = false) {
+    const seen = this.history[m.id];
+    this.history[m.id] = { shows: seen?.shows ?? 0, last: seen?.last ?? 0, gone: true };
+    void this.options.storage.set('inapp.history', JSON.stringify(this.history));
+    if (!tapped) this.options.track('inapp.dismissed', { message: m.id });
+    this.changed();
+  }
+
+  private changed() {
+    for (const listener of this.changes) listener();
   }
 
   private close(name: string, m: InAppMessage, props: Record<string, string> = {}) {
@@ -255,7 +313,7 @@ export class InAppEngine {
   private offerDirect() {
     if (this.onScreen !== null || this.waiting) return;
     const now = this.options.now().getTime();
-    const pick = this.list.find((m) => m.direct && this.allowed(m, now));
+    const pick = this.list.find((m) => m.direct && !m.slot && this.allowed(m, now));
     if (pick) this.offer(pick);
   }
 
