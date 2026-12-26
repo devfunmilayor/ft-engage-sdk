@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Replay privacy: a touch on a PIN pad, a secure field or a sensitive area is kept as that area only (`zonetap`), once when entry starts and once when it ends. No key, position, label or keypad digit leaves the device. Touches elsewhere on the same screen are now recorded.
+- New `data-engage-secure` for custom PIN pads and `data-engage-visible` to show amounts. Page snapshots no longer carry `title`, `alt`, `aria-*`, `data-*` values, link addresses or comments, and hidden inputs and frames leave no box.
+- Replay masking: hidden values are replaced by placeholders in the shape of what was there, in place of dark boxes, and amounts of money are hidden unless the project switches them on. Needs a server that accepts `masks` and `zonetap` (deploy the server before shipping this).
+- Dates with times and number ranges are no longer covered.
 - Messages set to match your app are now drawn that way: the page's background, text, font and light or dark, your `--engage-*` CSS variables or `design`, alignment, columns, the window size, right-to-left, reduced motion and large text. Messages saved without this setting look as they did.
 - Slots: `mountSlot(engage, element, 'home_top')`, or `<EngageSlot engage={engage} id="home_top" />` from `@ft-engage/sdk/react`, puts a banner or carousel from the console inside your page. The slots you show are reported so the console can offer them.
 - `<EngageInApp />` for React on the web, from `@ft-engage/sdk/react`. React is an optional peer dependency.

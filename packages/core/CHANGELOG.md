@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Replay privacy: a touch on a PIN pad, a secure field or a sensitive area is kept as that area only (`zonetap`), once when entry starts and once when it ends. No key, position, label or keypad digit leaves the device. Touches elsewhere on the same screen are now recorded.
+- `PrivacyLevel.sensitive` rules add `amountSpans`, `amountLabel`, `maskShape` and `EngageClient.showAmounts`. `maskingVersion` is 3.
+- Replay masking: hidden values are replaced by placeholders in the shape of what was there, in place of dark boxes, and amounts of money are hidden unless the project switches them on. Needs a server that accepts `masks` and `zonetap` (deploy the server before shipping this).
+- Dates with times and number ranges are no longer covered.
 - Adaptive in-app designs: `resolveLook` works out colours, shape, size and rows from a design with `adapt: 1`, the app's theme and the window. `InAppDesign` now reads `adapt`, `style.dark` and each block's `align` and `row`.
 - `EngageClient.reportAppLook` sends the app's brand colours, type and shape to `POST /v1/app-look`: only when they change, at most once a day, within the consent gate, and not with `EngageConfig.shareDesign: false`.
 - Slots: `InAppMessage.slot`, and `InAppEngine.slotMessage`, `slotShown`, `slotTapped`, `slotClosed` and `onChange` for drawing them. A slot message is never offered on `due`.
