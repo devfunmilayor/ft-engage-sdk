@@ -652,8 +652,6 @@ class EngageClient {
     if (at != null && now.difference(at) < const Duration(days: 1)) {
       return false;
     }
-    await flush(force: true);
-    if (!canCollect) return false;
     final TransportResponse response;
     try {
       response = await _transport.post(_url('/v1/app-look'), _headers, encoded);
