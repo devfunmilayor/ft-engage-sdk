@@ -80,6 +80,9 @@ class FieldPolicy {
 
   static final _labelNoise = RegExp(r'\d{3,}|[£$€₦¥₹@#]|https?:|www\.');
 
+  /// A label of digits and marks only, such as a keypad key.
+  static final _keyOnly = RegExp(r'^(?=.*\d)[^\p{L}]*$', unicode: true);
+
   static const _uiWords = {
     'add',
     'back',
@@ -159,6 +162,7 @@ class FieldPolicy {
     final text = value.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (text.isEmpty || text.length > 32) return null;
     if (_labelNoise.hasMatch(text)) return null;
+    if (_keyOnly.hasMatch(text)) return null;
     if (_looksLikeName(text)) return null;
     return text;
   }

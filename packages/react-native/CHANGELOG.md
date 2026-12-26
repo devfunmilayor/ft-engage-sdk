@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Replay masking uses the same rules as the iOS and Android SDKs, including the full list of field names.
+- Replay masking: hidden values are replaced by placeholders in the shape of what was there, in place of dark boxes, and amounts of money are hidden unless the project switches them on. Needs a server that accepts `masks` and `zonetap` (deploy the server before shipping this).
+- Dates with times and number ranges are no longer covered.
 - Messages set to match your app are now drawn that way. Pass your React Navigation theme as `theme`, or colours and fonts as `design`; `insets` takes your safe areas. Messages saved without this setting look as they did.
 - `<EngageSlot engage={engage} id="home_top" />` puts a banner or carousel from the console inside your screen. The slots you show are reported so the console can offer them.
 - The app's brand colours, font names and shapes are reported for console previews. `shareDesign: false` turns the upload off.

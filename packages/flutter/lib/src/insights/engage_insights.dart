@@ -11,6 +11,7 @@ import 'form_watcher.dart';
 import 'frame_capture.dart';
 import 'screen_reader.dart';
 import 'response_watch.dart';
+import 'screen_masks.dart';
 import 'tap_label.dart';
 
 const _tapSlop = 18.0;
@@ -73,6 +74,7 @@ bool _handlesTouch(RenderObject target) =>
             target.onVerticalDragUpdate != null));
 
 TapReading readTap(HitTestResult result) {
+  var sensitive = false;
   var dead = true;
   var editable = false;
   String? target;
@@ -95,8 +97,9 @@ TapReading readTap(HitTestResult result) {
       }
     }
     if (object is RenderEngageMarker) {
-      if (object.kind == MarkerKind.sensitive) {
-        return const TapReading(sensitive: true);
+      if (object.kind == MarkerKind.sensitive ||
+          object.kind == MarkerKind.secure) {
+        sensitive = true;
       }
       target ??= object.id;
       if (object.interactive) dead = false;
@@ -105,6 +108,7 @@ TapReading readTap(HitTestResult result) {
       if (object is RenderEditable) editable = true;
     }
   }
+  if (sensitive) return const TapReading(sensitive: true);
   return TapReading(
     dead: dead,
     target: target,
@@ -181,6 +185,7 @@ class _EngageInsightsState extends State<EngageInsights> {
     for (final timer in _pending) {
       timer.cancel();
     }
+    _recorder?.dropZone();
     _forms?.stop();
     _errors?.uninstall();
     _content?.cancel();
@@ -221,6 +226,20 @@ class _EngageInsightsState extends State<EngageInsights> {
     if (_touches.isEmpty) _multi = false;
     if (touch == null || recorder == null || wasMulti) return;
     if (touch.moved) {
+      bool inside(Offset point) {
+        final zone = _zoneFor(point);
+        final box = _frameKey.currentContext?.findRenderObject();
+        if (zone == null || box is! RenderBox) return false;
+        final local = box.globalToLocal(point);
+        return Rect.fromLTWH(
+          zone.x.toDouble(),
+          zone.y.toDouble(),
+          zone.width.toDouble(),
+          zone.height.toDouble(),
+        ).inflate(1).contains(local);
+      }
+
+      if (inside(touch.start) || inside(event.position)) return;
       widget.engage.replay?.swiped(
         touch.start.dx,
         touch.start.dy,
@@ -240,6 +259,12 @@ class _EngageInsightsState extends State<EngageInsights> {
       View.of(context).viewId,
     );
     final reading = readTap(result);
+    final secure = _zoneFor(event.position, label: reading.label);
+    if (secure != null) {
+      if (reading.editable) widget.engage.replay?.mark('focus');
+      recorder.zoneTap(secure);
+      return;
+    }
     if (reading.sensitive) return;
     if (reading.editable) widget.engage.replay?.mark('focus');
     TapSample sample(bool dead) => TapSample(
@@ -257,6 +282,34 @@ class _EngageInsightsState extends State<EngageInsights> {
       return;
     }
     _confirmDead(recorder, sample, touch.baseline);
+  }
+
+  /// The secret area under [global]. A screen that cannot be read counts as
+  /// all secret, so no position is kept by mistake.
+  SecureZone? _zoneFor(Offset global, {String? label}) {
+    final context = _frameKey.currentContext;
+    final box = context?.findRenderObject();
+    if (context is! Element || box is! RenderBox || !box.hasSize) return null;
+    Rect? zone;
+    try {
+      final name = _recorder?.screen ?? '';
+      final masks = sensitiveMasks(
+        box,
+        hints: fieldHints(context),
+        elements: context,
+        secretName: secretText(name.replaceAll(RegExp(r'[_\-.]'), ' ')),
+      );
+      zone = zoneAt(masks, box.globalToLocal(global), box.size, label: label);
+    } on Object {
+      zone = Offset.zero & box.size;
+    }
+    if (zone == null) return null;
+    return SecureZone(
+      zone.left.round(),
+      zone.top.round(),
+      zone.width.round(),
+      zone.height.round(),
+    );
   }
 
   void _confirmDead(
@@ -319,7 +372,7 @@ class _EngageInsightsState extends State<EngageInsights> {
       boundary,
       config,
       elements: context is Element ? context : null,
-      onSecret: (secret) => widget.engage.replay?.secretScreen = secret,
+      showAmounts: widget.engage.client.showAmounts,
     );
   }
 

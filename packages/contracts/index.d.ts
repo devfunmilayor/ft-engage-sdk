@@ -137,10 +137,20 @@ export const MAX_BATCH_SIZE: number;
 export type ReplayNodeKind = 't' | 'i' | 'b' | 'f' | 'x' | 'm';
 export type ReplayNode = [ReplayNodeKind, number, number, number, number] | [ReplayNodeKind, number, number, number, number, number];
 
+export interface ReplayMask {
+  k: 'text' | 'amount' | 'field' | 'card' | 'otp' | 'keypad' | 'surface' | 'image';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  r?: number;
+}
+
 export type ReplayEvent =
   | { t: number; k: 'snap'; w: number; h: number; so?: number; n: ReplayNode[] }
   | { t: number; k: 'tap'; x: number; y: number; dead?: true; rage?: true }
   | { t: number; k: 'scroll'; so: number; ch?: number }
+  | { t: number; k: 'zonetap'; zone: [number, number, number, number] }
   | { t: number; k: 'swipe'; x: number; y: number; x2: number; y2: number; d: number }
   | {
       t: number;
@@ -154,6 +164,7 @@ export type ReplayEvent =
       ph?: string;
       kind?: 'image' | 'dom';
       err?: string;
+      masks?: ReplayMask[];
     }
   | { t: number; k: 'screen'; name: string }
   | { t: number; k: 'bg' | 'fg' | 'focus' };

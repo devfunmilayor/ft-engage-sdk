@@ -19,7 +19,7 @@ public enum FrameReason: String, Sendable {
 }
 
 /// The version of the masking rules, sent with every frame.
-public let maskingVersion = 2
+public let maskingVersion = 3
 
 /// How real-screen frames are taken and sent. Replay is off until you pass one in `EngageConfig.frames`.
 public struct FrameConfig: Sendable {
@@ -49,7 +49,10 @@ public struct CapturedFrame: Sendable {
     public let width: Int
     public let height: Int
     public let hash: String
-    public init(bytes: Data, mime: String, width: Int, height: Int, hash: String) {
+    /// Where placeholders were drawn, for replay to animate over them.
+    public let masks: [MaskShape]
+    public init(bytes: Data, mime: String, width: Int, height: Int, hash: String, masks: [MaskShape] = []) {
+        self.masks = masks
         self.bytes = bytes
         self.mime = mime
         self.width = width

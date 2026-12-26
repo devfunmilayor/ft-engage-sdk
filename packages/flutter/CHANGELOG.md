@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Replay privacy: a touch on a PIN pad, a secure field or a sensitive area is kept as that area only (`zonetap`), once when entry starts and once when it ends. No key, position, label or keypad digit leaves the device. Touches elsewhere on the same screen are now recorded.
+- New `EngageSecureEntry` for custom PIN pads. `EngageVisible` shows amounts but no longer reveals card, account, email or phone numbers in text. Screen sharing reads keyboard and autofill hints.
+- Hidden pages, tabs, offstage and scrolled-away widgets no longer leave boxes on the screen.
+- Replay masking: hidden values are replaced by placeholders in the shape of what was there, in place of dark boxes, and amounts of money are hidden unless the project switches them on. Needs a server that accepts `masks` and `zonetap` (deploy the server before shipping this).
+- Dates with times and number ranges are no longer covered.
 - In-app messages set to match your app take your `Theme` or `CupertinoTheme`, light or dark, and fit the window: alignment, columns, tablet and landscape sizes, right-to-left, text up to 200% and corrected contrast. Messages saved without the setting are drawn as before.
 - New `EngageInApp(design: EngageDesign(...))` for what `Theme` does not say.
 - The app's brand colours, type and shape are sent for console previews, never a setting of the person's. `FtEngage.init(shareDesign: false)` turns it off.

@@ -55,7 +55,7 @@ export const initEngage = async (config: RnConfig): Promise<BoundEngage> => {
     appState: AppState,
     linking: Linking,
     alert: Alert,
-    ...(NativeModules.FtEngageCapture ? { capture: (level: string, budget: number) => NativeModules.FtEngageCapture.capture(level, 360, budget) } : {}),
+    ...(NativeModules.FtEngageCapture ? { capture: (level: string, budget: number, showAmounts?: boolean) => NativeModules.FtEngageCapture.capture(level, 360, budget, showAmounts === true) } : {}),
     ...(NativeModules.FtEngageCapture?.integrityChecks
       ? {
           integrity: {

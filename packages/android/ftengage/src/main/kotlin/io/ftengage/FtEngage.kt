@@ -751,6 +751,7 @@ class FtEngage(
     @Synchronized fun screen(name: String) {
         val clean = name.trim().take(128)
         if (clean.isEmpty() || clean == screenName) return
+        endZone()
         val session = active()
         val from = screenName
         screenName = clean
@@ -777,6 +778,45 @@ class FtEngage(
         if (recordingFrames && kind in setOf("bg", "fg", "focus")) replay.add(JSONObject().put("k", kind), now())
     }
 
+    private var zone: List<Int>? = null
+    private var zoneEnd: java.util.TimerTask? = null
+    private val zoneTimer by lazy { java.util.Timer("ft-engage-zone", true) }
+
+    /** Whether a secret is being entered right now. No frame is taken meanwhile. */
+    val entering: Boolean @Synchronized get() = zone != null
+
+    /** A touch where a secret is entered. Only the area is kept, once when entry starts and once when it ends. */
+    @Synchronized fun zoneTap(x: Int, y: Int, width: Int, height: Int) {
+        if (screenName == null) return
+        active()
+        val next = listOf(x.coerceAtLeast(0), y.coerceAtLeast(0), width.coerceAtLeast(1), height.coerceAtLeast(1))
+        if (zone != next) {
+            endZone()
+            zone = next
+            taps.clear()
+            trail.add("secure entry")
+            addZone(next)
+        }
+        zoneEnd?.cancel()
+        zoneEnd = object : java.util.TimerTask() {
+            override fun run() = endZone()
+        }.also { zoneTimer.schedule(it, 2000) }
+    }
+
+    /** Ends secret entry, after a pause or on leaving the screen. */
+    @Synchronized fun endZone() {
+        zoneEnd?.cancel()
+        zoneEnd = null
+        val ended = zone ?: return
+        zone = null
+        addZone(ended)
+    }
+
+    private fun addZone(zone: List<Int>) {
+        if (!recordingFrames) return
+        replay.add(JSONObject().put("k", "zonetap").put("zone", org.json.JSONArray(zone)), now())
+    }
+
     /** Where a finger went, in frame pixels, so replay can show the movement. */
     @Synchronized fun touched(x: Int, y: Int, toX: Int? = null, toY: Int? = null, millis: Long = 0, dead: Boolean = false) {
         if (!recordingFrames) return
@@ -792,7 +832,7 @@ class FtEngage(
         val up = uploader ?: return
         val urgent = why == FrameReason.ERROR
         val (id, body, before) = synchronized(this) {
-            if (!recordingFrames) return
+            if (!recordingFrames || entering) return
             val t = now()
             if (!urgent) {
                 if (framesThisVisit >= config.maxPerVisit || t - lastFrameAt < config.minGapMs) return
@@ -802,6 +842,11 @@ class FtEngage(
             val event = JSONObject().put("k", "frame").put("id", id).put("w", shot.width).put("h", shot.height)
                 .put("why", (if (framesThisVisit == 0 && !urgent) FrameReason.SCREEN else why).wire)
                 .put("mv", MASKING_VERSION).put("pl", config.level.wire).put("ph", shot.hash).put("kind", "image")
+            if (shot.masks.isNotEmpty()) {
+                event.put("masks", org.json.JSONArray(shot.masks.take(100).map {
+                    JSONObject().put("k", it.kind.wire).put("x", it.x).put("y", it.y).put("w", it.width).put("h", it.height).put("r", it.radius)
+                }))
+            }
             if (urgent && !error.isNullOrEmpty()) event.put("err", error.take(120))
             if (!replay.add(event, t)) return
             framesThisVisit += 1
@@ -822,7 +867,7 @@ class FtEngage(
     }
 
     @Synchronized fun content(content: ScreenContent): ContentChange {
-        if (screenName == null) return ContentChange.None
+        if (screenName == null || entering) return ContentChange.None
         val n = content.normalised()
         if (n.empty || n.fingerprint == fingerprint || contentOnScreen >= 30) return ContentChange.None
         fingerprint = n.fingerprint
@@ -864,7 +909,7 @@ class FtEngage(
         val session = active()
         val cx = Math.round(x.coerceIn(0.0, 1.0) * 1000) / 1000.0
         val cy = Math.round(y.coerceIn(0.0, 1.0) * 1000) / 1000.0
-        val clean = label?.let { redactText(it, 32) }
+        val clean = label?.takeUnless(::keyLabel)?.let { redactText(it, 32) }
         trail.add(clean?.let { "tap $it" } ?: "tap")
         val props = buildMap<String, Any?> { put("sid", session); put("x", cx); put("y", cy); clean?.let { put("label", it) }; if (dead) put("dead", true) }
         enqueue("ui.tap", props)
@@ -1010,6 +1055,19 @@ class FtEngage(
         }
     }
 
+    /** The project's switch to show amounts in replay. Amounts are hidden until the server says otherwise. */
+    @Volatile var showAmounts = false
+        private set
+
+    /** Sends a replay chunk and reads the project's replay switches from the reply. */
+    private fun postReplay(body: String): Int {
+        val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
+        config.appId?.let { headers["x-engage-app"] = it }
+        val (status, reply) = transport.exchange(config.endpoint.trimEnd('/') + "/v1/replay", headers, body)
+        if (status == 200) showAmounts = runCatching { JSONObject(reply).optBoolean("showAmounts") }.getOrDefault(false)
+        return status
+    }
+
     private fun post(path: String, body: String): Int {
         val headers = mutableMapOf("content-type" to "application/json", "authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
         config.appId?.let { headers["x-engage-app"] = it }
@@ -1149,7 +1207,7 @@ class FtEngage(
         synchronized(this) { pendingIdentify }?.let { if (!sendIdentify(it)) return }
         while (recordingFrames) {
             val chunk = replay.take(installId, "android") ?: break
-            val status = runCatching { post("/v1/replay", chunk.toString()) }.getOrNull()
+            val status = runCatching { postReplay(chunk.toString()) }.getOrNull()
             if (status == 403) {
                 synchronized(this) { replayOff = true }
                 uploader?.clear()

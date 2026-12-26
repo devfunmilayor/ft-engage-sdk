@@ -6,6 +6,8 @@ import 'package:ft_engage_core/ft_engage_core.dart';
 
 import 'engage_marker.dart';
 import 'screen_masks.dart';
+import 'screen_walk.dart';
+import 'skeleton_paint.dart';
 
 final _space = RegExp(r'\s+');
 
@@ -30,11 +32,17 @@ bool _safeToShow(RenderEditable field) =>
 /// marked sensitive, platform views (web views, maps) and textures (video,
 /// camera) are always covered, and visible text that holds personal data is
 /// covered at the default level.
-List<Rect> maskRects(RenderObject root, PrivacyLevel level) {
-  if (level == PrivacyLevel.sensitive) return sensitiveMasks(root).rects;
+List<Rect> maskRects(
+  RenderObject root,
+  PrivacyLevel level, {
+  Element? elements,
+}) {
+  if (level == PrivacyLevel.sensitive) {
+    return sensitiveMasks(root, elements: elements).rects;
+  }
+  final walk = PaintedWalk(elements);
   final rects = <Rect>[];
   void visit(RenderObject object, [bool shown = false]) {
-    if (object is RenderOffstage && object.offstage) return;
     if (object is RenderBox && object.hasSize && object.attached) {
       final rect = MatrixUtils.transformRect(
         object.getTransformTo(root),
@@ -49,7 +57,7 @@ List<Rect> maskRects(RenderObject root, PrivacyLevel level) {
         return;
       }
       if (object is RenderEngageMarker && object.kind == MarkerKind.visible) {
-        object.visitChildren((child) => visit(child, true));
+        walk.children(object, (child) => visit(child, true));
         return;
       }
       if (object is RenderParagraph) {
@@ -61,7 +69,7 @@ List<Rect> maskRects(RenderObject root, PrivacyLevel level) {
         rects.add(rect);
       }
     }
-    object.visitChildren((child) => visit(child, shown));
+    walk.children(object, (child) => visit(child, shown));
   }
 
   visit(root);
@@ -74,23 +82,27 @@ Future<CapturedFrame?> captureFrame(
   RenderRepaintBoundary boundary,
   FrameConfig config, {
   Element? elements,
-  void Function(bool secret)? onSecret,
+  bool showAmounts = false,
 }) async {
   if (!boundary.attached || !boundary.hasSize || boundary.size.isEmpty) {
     return null;
   }
   final watch = Stopwatch()..start();
-  final List<Rect> masks;
+  final List<MaskArea> masks;
   try {
     if (config.level == PrivacyLevel.sensitive) {
       final found = sensitiveMasks(
         boundary,
         hints: elements == null ? const {} : fieldHints(elements),
+        elements: elements,
+        showAmounts: showAmounts,
       );
-      onSecret?.call(found.secret);
-      masks = found.rects;
+      masks = found.areas;
     } else {
-      masks = maskRects(boundary, config.level);
+      masks = [
+        for (final r in maskRects(boundary, config.level, elements: elements))
+          MaskArea(r, MaskKind.surface),
+      ];
     }
   } on Object {
     return null;
@@ -106,19 +118,16 @@ Future<CapturedFrame?> captureFrame(
     final height = raw.height;
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)..drawImage(raw, Offset.zero, Paint());
-    final ink = Paint()..color = const Color(0xFF15171C);
-    for (final r in masks) {
-      final scaled = Rect.fromLTRB(
-        r.left * ratio,
-        r.top * ratio,
-        r.right * ratio,
-        r.bottom * ratio,
-      ).inflate(1);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(scaled, const Radius.circular(4)),
-        ink,
-      );
-    }
+    final pixels = await raw.toByteData(format: ui.ImageByteFormat.rawRgba);
+    if (pixels == null) return null;
+    final shapes = paintSkeletons(
+      canvas,
+      masks,
+      pixels: pixels,
+      width: width,
+      height: height,
+      ratio: ratio,
+    );
     masked = await recorder.endRecording().toImage(width, height);
     final png = await masked.toByteData(format: ui.ImageByteFormat.png);
     if (png == null) return null;
@@ -145,6 +154,7 @@ Future<CapturedFrame?> captureFrame(
       width: width,
       height: height,
       hash: averageHash(grey),
+      masks: shapes,
     );
   } on Object {
     return null;

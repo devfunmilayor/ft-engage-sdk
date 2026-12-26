@@ -2,7 +2,7 @@ import type { KeyValueStorage } from './storage.ts';
 
 export type PrivacyLevel = 'sensitive' | 'inputs' | 'text' | 'structure';
 export type FrameReason = 'screen' | 'error' | 'before_error' | 'change';
-export const MASKING_VERSION = 2;
+export const MASKING_VERSION = 3;
 
 /** How real-screen frames are taken and sent. Replay is off until you pass `frames` to `FtEngage.init`. */
 export interface FrameConfig {
@@ -31,7 +31,12 @@ export interface CapturedFrame {
   height: number;
   hash: string;
   kind: 'image' | 'dom';
+  /** Where placeholders were drawn in an image frame, for replay to animate over them. */
+  masks?: Array<{ k: string; x: number; y: number; w: number; h: number; r: number }>;
 }
+
+/** An area as x, y, width and height. */
+export type Zone = [number, number, number, number];
 
 export const averageHash = (grey: number[]): string => {
   if (grey.length !== 64) throw new Error('needs 64 grey values');

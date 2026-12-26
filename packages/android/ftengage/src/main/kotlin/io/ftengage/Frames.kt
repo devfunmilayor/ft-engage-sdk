@@ -20,7 +20,7 @@ enum class PrivacyLevel(val wire: String) {
 /** Why a frame was taken. */
 enum class FrameReason(val wire: String) { SCREEN("screen"), ERROR("error"), BEFORE_ERROR("before_error"), CHANGE("change") }
 
-const val MASKING_VERSION = 2
+const val MASKING_VERSION = 3
 
 /** How real-screen frames are taken and sent. Replay is off until you set `EngageConfig.frames`. */
 data class FrameConfig(
@@ -34,7 +34,11 @@ data class FrameConfig(
 )
 
 /** A masked frame ready to send. */
-class CapturedFrame(val bytes: ByteArray, val mime: String, val width: Int, val height: Int, val hash: String)
+class CapturedFrame(
+    val bytes: ByteArray, val mime: String, val width: Int, val height: Int, val hash: String,
+    /** Where placeholders were drawn, for replay to animate over them. */
+    val masks: List<MaskShape> = emptyList(),
+)
 
 /** What reading a screen found. */
 sealed class ContentChange {

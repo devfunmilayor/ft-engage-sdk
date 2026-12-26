@@ -1,0 +1,17 @@
+{
+  "description": "What sensitiveSpans covers, the same on every platform. 'covered' lists the covered parts in order of appearance.",
+  "cases": [
+    { "in": "2026-12-26 14:30", "covered": [] },
+    { "in": "26/12/2026 09:05", "covered": [] },
+    { "in": "2026-12-20 - 2026-12-26", "covered": [] },
+    { "in": "50,000 - 100,000", "covered": [] },
+    { "in": "BVN 22345678901", "covered": ["22345678901"] },
+    { "in": "Acct 0123456789", "covered": ["0123456789"] },
+    { "in": "Card 4111 1111 1111 1111", "covered": ["4111 1111 1111 1111"] },
+    { "in": "Call +234 801 234 5678", "covered": ["+234 801 234 5678"] },
+    { "in": "Call 0801 - 234 - 5678", "covered": ["0801 - 234 - 5678"] },
+    { "in": "SSN 123-45-6789", "covered": ["123-45-6789"] },
+    { "in": "Sent to ada@example.com", "covered": ["ada@example.com"] },
+    { "in": "Seen 2026-12-26 08012345678", "covered": ["2026-12-26 08012345678"] }
+  ]
+}

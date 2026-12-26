@@ -17,7 +17,7 @@ import type { EngageAppLook, LookColors } from './app_look.ts';
 import { StruggleTracker, browserModel, explainError, loadModels, maskNames } from './edge_ai.ts';
 import type { EdgeModels, Explanation, OnDeviceModel } from './edge_ai.ts';
 import { FrameUploader, MASKING_VERSION, ReplayChunks, browserUnmetered, frameDefaults, hashDistance, newFrameId } from './frames.ts';
-import type { CapturedFrame, FrameConfig, FrameReason } from './frames.ts';
+import type { CapturedFrame, FrameConfig, FrameReason, Zone } from './frames.ts';
 import { bandOf, browserChecks, riskOf } from './integrity.ts';
 import type { IntegrityCheck, IntegrityResult, TokenProvider } from './integrity.ts';
 import { readLink } from './links.ts';
@@ -502,6 +502,7 @@ export class FtEngage {
     if (!clean || clean === this.screenName) return;
     const sid = this.active();
     const from = this.screenName;
+    this.endZone();
     this.screenName = clean;
     this.fingerprint = null;
     this.contentOnScreen = 0;
@@ -518,6 +519,13 @@ export class FtEngage {
     if (this.recordingFrames) this.replay.add({ k: 'screen', name: clean }, this.now());
   }
 
+  private amounts = false;
+
+  /** The project's switch to show amounts in replay. Amounts are hidden until the server says otherwise. */
+  get showAmounts(): boolean {
+    return this.amounts;
+  }
+
   /** Whether frames are being recorded: set in the config, consent given and replay allowed by the project. */
   get recordingFrames(): boolean {
     return Boolean(this.config.frames) && this.consent && !this.replayOff;
@@ -532,7 +540,7 @@ export class FtEngage {
   async frameTaken(shot: CapturedFrame, why: FrameReason, error?: string): Promise<void> {
     const config = this.config.frames ? frameDefaults(this.config.frames) : null;
     const uploader = this.uploader;
-    if (!config || !uploader || !this.recordingFrames) return;
+    if (!config || !uploader || !this.recordingFrames || this.entering) return;
     const urgent = why === 'error';
     const t = this.now().getTime();
     if (!urgent) {
@@ -552,6 +560,7 @@ export class FtEngage {
         ...(shot.kind === 'image' ? { ph: shot.hash } : {}),
         ...(urgent && error ? { err: error.slice(0, 120) } : {}),
         kind: shot.kind,
+        ...(shot.masks?.length ? { masks: shot.masks.slice(0, 100) } : {}),
       },
       new Date(t),
     );
@@ -568,7 +577,7 @@ export class FtEngage {
   }
 
   content(content: ScreenContent): ContentChange {
-    if (!this.screenName) return { kind: 'none' };
+    if (!this.screenName || this.entering) return { kind: 'none' };
     const n = normaliseContent(content);
     if (n.empty || n.fingerprint === this.fingerprint || this.contentOnScreen >= 30) return { kind: 'none' };
     this.fingerprint = n.fingerprint;
@@ -608,6 +617,46 @@ export class FtEngage {
     return newError === null ? { kind: 'changed' } : { kind: 'error', message: newError };
   }
 
+  private zone: string | null = null;
+  private zoneIdle: ReturnType<typeof setTimeout> | undefined;
+
+  /** Whether a secret is being entered right now. No frame is taken meanwhile. */
+  get entering(): boolean {
+    return this.zone !== null;
+  }
+
+  /** A touch where a secret is entered. Only the area is kept, once when entry starts and once when it ends. */
+  zoneTap(zone: Zone) {
+    if (!this.screenName) return;
+    this.active();
+    const key = zone.join(',');
+    if (this.zone !== key) {
+      this.endZone();
+      this.zone = key;
+      this.taps = [];
+      this.trail.add('secure entry');
+      this.addZone(key);
+    }
+    if (this.zoneIdle !== undefined) clearTimeout(this.zoneIdle);
+    this.zoneIdle = setTimeout(() => this.endZone(), 2000);
+    (this.zoneIdle as { unref?: () => void }).unref?.();
+  }
+
+  /** Ends secret entry, after a pause or on leaving the screen. */
+  endZone() {
+    if (this.zoneIdle !== undefined) clearTimeout(this.zoneIdle);
+    this.zoneIdle = undefined;
+    const key = this.zone;
+    this.zone = null;
+    if (key !== null) this.addZone(key);
+  }
+
+  private addZone(key: string) {
+    if (!this.recordingFrames) return;
+    const [x, y, w, h] = key.split(',').map(Number) as Zone;
+    this.replay.add({ k: 'zonetap', zone: [x, y, Math.max(1, w), Math.max(1, h)] }, this.now());
+  }
+
   /** Where the pointer went, in page pixels, so replay can show the movement. */
   touched(move: { k: 'tap'; x: number; y: number; dead?: true } | { k: 'swipe'; x: number; y: number; x2: number; y2: number; d: number }) {
     if (this.recordingFrames) this.replay.add(move, this.now());
@@ -618,7 +667,7 @@ export class FtEngage {
     const sid = this.active();
     const x = Math.round(Math.min(1, Math.max(0, tap.x)) * 1000) / 1000;
     const y = Math.round(Math.min(1, Math.max(0, tap.y)) * 1000) / 1000;
-    const label = tap.label ? redactText(tap.label, 32) : null;
+    const label = tap.label && !/^(?=.*\d)[^\p{L}]*$/u.test(tap.label) ? redactText(tap.label, 32) : null;
     this.trail.add(label ? `tap ${label}` : 'tap');
     this.enqueue('ui.tap', { sid, x, y, ...(label ? { label } : {}), ...(tap.dead ? { dead: true } : {}) });
     const now = this.now().getTime();
@@ -1170,11 +1219,19 @@ export class FtEngage {
     return { status: res.status, body: parsed };
   }
 
-  private async post(path: string, body: unknown) {
+  private async post(path: string, body: unknown, read?: (reply: { showAmounts?: unknown }) => void) {
     const url = `${this.config.endpoint.replace(/\/+$/, '')}${path}`;
     const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
     if (this.config.appId) headers['x-engage-app'] = this.config.appId;
-    return (await this.send(url, { method: 'POST', headers, body: JSON.stringify(body) })).status;
+    const response = await this.send(url, { method: 'POST', headers, body: JSON.stringify(body) });
+    if (read && response.status === 200 && response.text) {
+      try {
+        read(JSON.parse(await response.text()) as { showAmounts?: unknown });
+      } catch {
+        read({});
+      }
+    }
+    return response.status;
   }
 
   /** Drops a refused identify so it cannot hold back everything queued after it. */
@@ -1330,7 +1387,9 @@ export class FtEngage {
       if (!chunk) break;
       let status: number | null = null;
       try {
-        status = await this.post('/v1/replay', chunk);
+        status = await this.post('/v1/replay', chunk, (reply) => {
+          this.amounts = reply.showAmounts === true;
+        });
       } catch {
         status = null;
       }

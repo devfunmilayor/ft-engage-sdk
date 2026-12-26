@@ -174,8 +174,8 @@ void main() {
 
         expect(
           brightness(card.center),
-          lessThan(120),
-          reason: 'the amber sensitive card is painted over',
+          greaterThan(600),
+          reason: 'the amber sensitive card is replaced by a placeholder',
         );
         expect(
           brightness(Offset(plain.right - 4, plain.center.dy)),

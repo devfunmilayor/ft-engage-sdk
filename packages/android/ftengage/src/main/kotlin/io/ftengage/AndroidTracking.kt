@@ -97,18 +97,36 @@ private class TouchCallback(private val inner: Window.Callback, private val enga
     private fun moved(event: MotionEvent) {
         val root = window.get()?.decorView ?: return
         val width = engage.config.frames?.width ?: return
-        if (root.width <= 0 || secretScreen(root)) return
+        if (root.width <= 0) return
         fun frame(v: Float) = (v * width / root.width).toInt()
         val swiped = Math.hypot((event.rawX - downX).toDouble(), (event.rawY - downY).toDouble()) > 24 * root.resources.displayMetrics.density
+        if (swiped && (within(root, downX, downY) || within(root, event.rawX, event.rawY))) return
         if (swiped) engage.touched(frame(downX), frame(downY), frame(event.rawX), frame(event.rawY), event.eventTime - downAt)
         else engage.touched(frame(event.rawX), frame(event.rawY), dead = find(root, event.rawX.toInt(), event.rawY.toInt()) == null)
     }
 
-    /** No finger positions are kept where a password or PIN is being entered. */
-    private fun secretScreen(view: View): Boolean {
-        if (view.visibility != View.VISIBLE) return false
-        if (view is EditText && view.transformationMethod is PasswordTransformationMethod) return true
-        return view is ViewGroup && (0 until view.childCount).any { secretScreen(view.getChildAt(it)) }
+    /** A touch position in window pixels, from screen pixels. */
+    private fun inWindow(root: View, rawX: Float, rawY: Float): Pair<Int, Int> {
+        val screen = IntArray(2)
+        val window = IntArray(2)
+        root.getLocationOnScreen(screen)
+        root.getLocationInWindow(window)
+        return (rawX.toInt() - screen[0] + window[0]) to (rawY.toInt() - screen[1] + window[1])
+    }
+
+    private fun within(root: View, rawX: Float, rawY: Float): Boolean {
+        val (x, y) = inWindow(root, rawX, rawY)
+        return secureZone(root, x, y, null)?.contains(x, y) == true
+    }
+
+    /** Records a touch where a secret is entered as the area only. True when it was one. */
+    private fun zoned(root: View, event: MotionEvent): Boolean {
+        val (x, y) = inWindow(root, event.rawX, event.rawY)
+        val hit = find(root, event.rawX.toInt(), event.rawY.toInt())
+        val zone = secureZone(root, x, y, (hit as? TextView)?.text?.toString()) ?: return false
+        val scale = (engage.config.frames?.width ?: root.width).toFloat() / root.width
+        engage.zoneTap((zone.left * scale).toInt(), (zone.top * scale).toInt(), (zone.width() * scale).toInt(), (zone.height() * scale).toInt())
+        return true
     }
 
     override fun dispatchTouchEvent(event: MotionEvent?): Boolean {
@@ -118,11 +136,14 @@ private class TouchCallback(private val inner: Window.Callback, private val enga
             downAt = event.eventTime
         }
         if (event?.actionMasked == MotionEvent.ACTION_UP) {
-            runCatching { moved(event) }
             val root = window.get()?.decorView
             if (root != null && root.width > 0 && root.height > 0) {
-                val hit = find(root, event.rawX.toInt(), event.rawY.toInt())
-                if (hit?.engageSensitive != true) {
+                val swiped = Math.hypot((event.rawX - downX).toDouble(), (event.rawY - downY).toDouble()) > 24 * root.resources.displayMetrics.density
+                if (swiped) {
+                    runCatching { moved(event) }
+                } else if (!runCatching { zoned(root, event) }.getOrDefault(true)) {
+                    runCatching { moved(event) }
+                    val hit = find(root, event.rawX.toInt(), event.rawY.toInt())
                     val label = (hit as? TextView)?.text?.toString() ?: hit?.contentDescription?.toString()
                     engage.tap(event.rawX.toDouble() / root.width, event.rawY.toDouble() / root.height, label, dead = hit == null)
                 }
@@ -132,7 +153,7 @@ private class TouchCallback(private val inner: Window.Callback, private val enga
     }
 
     private fun find(view: View, x: Int, y: Int): View? {
-        if (view.visibility != View.VISIBLE || view.engageSensitive) return null
+        if (view.visibility != View.VISIBLE) return null
         val r = Rect()
         if (!view.getGlobalVisibleRect(r) || !r.contains(x, y)) return null
         if (view is ViewGroup) for (i in view.childCount - 1 downTo 0) find(view.getChildAt(i), x, y)?.let { return it }
@@ -207,7 +228,7 @@ object FtEngageAndroid {
     fun frame(engage: FtEngage, activity: Activity, why: FrameReason, error: String? = null) {
         val config = engage.config.frames ?: return
         if (!engage.recordingFrames) return
-        FrameCapture.take(activity, config) { shot -> shot?.let { engage.frameTaken(it, why, error) } }
+        FrameCapture.take(activity, config, engage.showAmounts) { shot -> shot?.let { engage.frameTaken(it, why, error) } }
     }
 
     /** Call from `onNewIntent` when an already open activity receives a link. */

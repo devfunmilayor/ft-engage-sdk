@@ -150,6 +150,19 @@ class ReplayBuffer {
     });
   }
 
+  /// Secret entry in an area, never a point inside it.
+  void zoneTap(int x, int y, int width, int height) {
+    _add({
+      'k': 'zonetap',
+      'zone': [
+        x < 0 ? 0 : x,
+        y < 0 ? 0 : y,
+        width < 1 ? 1 : width,
+        height < 1 ? 1 : height,
+      ],
+    });
+  }
+
   void scroll(int offset, {int? contentHeight}) {
     _add({'k': 'scroll', 'so': offset < 0 ? 0 : offset, 'ch': ?contentHeight});
   }

@@ -97,11 +97,17 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
         var node = hit
         var control: UIView?
         while let n = node, control == nil {
-            if n.engageSensitive { return }
             if n is UIControl || n is UITableViewCell || n is UICollectionViewCell || !(n.gestureRecognizers ?? []).isEmpty { control = n }
             node = n.superview
         }
         let label = (control as? UIButton)?.currentTitle ?? control?.accessibilityLabel
+        if let zone = secureZone(at: point, in: window, label: label) {
+            guard let width = engage.frameWidth, window.bounds.width > 0 else { return }
+            let scale = width / window.bounds.width
+            let area = zone.applying(CGAffineTransform(scaleX: scale, y: scale))
+            Task { await engage.zoneTap(x: Int(area.minX), y: Int(area.minY), width: Int(area.width), height: Int(area.height)) }
+            return
+        }
         if let at = framePoint(point, in: window, engage) {
             let dead = control == nil
             Task { await engage.touched(x: at.x, y: at.y, dead: dead) }
@@ -120,7 +126,10 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
             let now = g.location(in: window)
             began = (CGPoint(x: now.x - moved.x, y: now.y - moved.y), Date())
         }
-        guard g.state == .ended, let from = framePoint(began.point, in: window, engage),
+        guard g.state == .ended,
+              secureZone(at: began.point, in: window, label: nil)?.contains(began.point) != true,
+              secureZone(at: g.location(in: window), in: window, label: nil)?.contains(g.location(in: window)) != true,
+              let from = framePoint(began.point, in: window, engage),
               let to = framePoint(g.location(in: window), in: window, engage) else { return }
         let millis = Int(Date().timeIntervalSince(began.at) * 1000)
         Task {
@@ -129,17 +138,10 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    /// Nil on a password screen, where no finger positions are kept, and when frames are off.
     private func framePoint(_ point: CGPoint, in window: UIWindow, _ engage: FtEngage) -> (x: Int, y: Int)? {
-        guard let width = engage.frameWidth, window.bounds.width > 0, !secretScreen(window) else { return nil }
+        guard let width = engage.frameWidth, window.bounds.width > 0 else { return nil }
         let scale = width / window.bounds.width
         return (Int(point.x * scale), Int(point.y * scale))
-    }
-
-    private func secretScreen(_ view: UIView) -> Bool {
-        if view.isHidden { return false }
-        if let field = view as? UITextField, field.isSecureTextEntry { return true }
-        return view.subviews.contains(where: secretScreen)
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
@@ -199,7 +201,7 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
     static func frame(_ engage: FtEngage, _ why: FrameReason, error: String? = nil, delay: TimeInterval = 0) async {
         guard let config = engage.frameConfig, await engage.recordingFrames else { return }
         if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
-        guard let shot = await FrameCapture.take(config) else { return }
+        guard let shot = await FrameCapture.take(config, showAmounts: await engage.showAmounts) else { return }
         await engage.frameTaken(shot, why: why, error: error)
     }
 

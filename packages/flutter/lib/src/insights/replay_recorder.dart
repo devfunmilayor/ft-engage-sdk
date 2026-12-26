@@ -31,10 +31,7 @@ class ReplayRecorder extends InsightsListener {
   /// Takes a masked frame of the app. Set by `EngageInsights`.
   FrameTaker? takeFrame;
 
-  /// Set from the last frame: the screen asks for a secret, so tap positions
-  /// are not kept.
-  bool secretScreen = false;
-  bool _secretName = false;
+  bool _entering = false;
   final LayoutCapture _capture;
   int _framesThisVisit = 0;
   DateTime? _lastFrameAt;
@@ -57,8 +54,6 @@ class ReplayRecorder extends InsightsListener {
   void screenChanged(String name) {
     _offset = 0;
     _content = 0;
-    secretScreen = false;
-    _secretName = secretText(name.replaceAll(RegExp(r'[_\-.]'), ' '));
     _frameTimer?.cancel();
     _frameTimer = null;
     _sentOffset = -1000;
@@ -86,10 +81,31 @@ class ReplayRecorder extends InsightsListener {
     _frameTimer = Timer(after ?? settle, () => unawaited(frame(why)));
   }
 
+  @override
+  void zoneStarted(SecureZone zone) {
+    _entering = true;
+    _frameTimer?.cancel();
+    _frameTimer = null;
+    _timer?.cancel();
+    _zone(zone);
+  }
+
+  @override
+  void zoneEnded(SecureZone zone) {
+    _entering = false;
+    _zone(zone);
+    _scheduleFrame(FrameReason.change);
+  }
+
+  void _zone(SecureZone zone) {
+    if (!buffer.config.recordTouches) return;
+    buffer.zoneTap(zone.x, zone.y, zone.width, zone.height);
+  }
+
   /// A drag that ended, shown in replay as the finger moving.
   void swiped(double x, double y, double toX, double toY, Duration took) {
     _scheduleFrame(FrameReason.change);
-    if (!_keepTouches) return;
+    if (!buffer.config.recordTouches) return;
     buffer.swipe(
       x.round(),
       y.round(),
@@ -98,9 +114,6 @@ class ReplayRecorder extends InsightsListener {
       millis: took.inMilliseconds,
     );
   }
-
-  bool get _keepTouches =>
-      buffer.config.recordTouches && !secretScreen && !_secretName;
 
   /// Takes, masks and queues one frame. Error frames are sent at once.
   Future<void> frame(FrameReason why, {String? error}) async {
@@ -111,7 +124,7 @@ class ReplayRecorder extends InsightsListener {
     if (uploader == null || take == null || config == null || sid == null) {
       return;
     }
-    if (!buffer.recording) return;
+    if (!buffer.recording || _entering) return;
     if (_framing) return _scheduleFrame(why);
     final urgent = why == FrameReason.error;
     final now = DateTime.now();
@@ -141,6 +154,7 @@ class ReplayRecorder extends InsightsListener {
         why: _framesThisVisit == 0 && !urgent ? FrameReason.screen : why,
         level: config.level,
         hash: shot.hash,
+        masks: shot.masks,
         error: urgent ? error : null,
       );
       if (!placed) return;
@@ -162,7 +176,7 @@ class ReplayRecorder extends InsightsListener {
 
   @override
   void tapped(TapRecord tap) {
-    if (_keepTouches) {
+    if (buffer.config.recordTouches) {
       buffer.tap(tap.x.round(), tap.y.round(), dead: tap.dead, rage: tap.rage);
     }
     schedule(afterTap);
@@ -195,6 +209,7 @@ class ReplayRecorder extends InsightsListener {
   }
 
   void _take() {
+    if (_entering) return;
     if ((_offset - _sentOffset).abs() >= 1 && _content > 0) {
       _sentOffset = _offset;
       buffer.scroll(_offset.round(), contentHeight: _content.round());

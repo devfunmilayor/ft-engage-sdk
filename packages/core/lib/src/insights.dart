@@ -75,6 +75,13 @@ abstract class InsightsListener {
 
   void tapped(TapRecord tap) {}
 
+  /// Secret entry (a PIN pad, a secure field, a sensitive area) began inside
+  /// [zone]. No position inside it is ever kept.
+  void zoneStarted(SecureZone zone) {}
+
+  /// Secret entry inside [zone] ended.
+  void zoneEnded(SecureZone zone) {}
+
   void scrolled(double offset, double contentHeight) {}
 
   /// What is on screen changed meaningfully.
@@ -83,6 +90,30 @@ abstract class InsightsListener {
   /// An error was shown to the person, or the app hit one, with its masked
   /// message.
   void errorShown(String message) {}
+}
+
+/// An area where secrets are entered, as a whole. Touches in it are recorded
+/// as the area only, once when entry starts and once when it ends.
+class SecureZone {
+  const SecureZone(this.x, this.y, this.width, this.height);
+
+  final int x;
+  final int y;
+  final int width;
+  final int height;
+
+  List<int> get wire => [x, y, width, height];
+
+  @override
+  bool operator ==(Object other) =>
+      other is SecureZone &&
+      other.x == x &&
+      other.y == y &&
+      other.width == width &&
+      other.height == height;
+
+  @override
+  int get hashCode => Object.hash(x, y, width, height);
 }
 
 class TapSample {
@@ -191,6 +222,8 @@ class InsightsRecorder {
   String? _fingerprint;
   int _contentOnScreen = 0;
   final Set<String> _errorsShown = {};
+  SecureZone? _zone;
+  Timer? _zoneIdle;
   final Map<String, DateTime> _reported = {};
   int _reportedInSession = 0;
   bool _rageActive = false;
@@ -203,6 +236,42 @@ class InsightsRecorder {
 
   /// Called when Edge AI sees the person struggling, with the help to show.
   void Function(String code, HelpText help)? onHelp;
+
+  /// Whether a secret is being entered right now.
+  bool get entering => _zone != null;
+
+  /// A touch inside a secure zone. Its position is never passed in.
+  void zoneTap(SecureZone zone) {
+    if (!config.taps || !_hasScreen()) return;
+    _active();
+    if (_zone != zone) {
+      endZone();
+      _zone = zone;
+      _recent.clear();
+      trail.add('secure entry');
+      listener?.zoneStarted(zone);
+    }
+    _zoneIdle?.cancel();
+    _zoneIdle = Timer(zoneIdle, endZone);
+  }
+
+  /// Ends secret entry, after a pause or on leaving the screen.
+  void endZone() {
+    final zone = _zone;
+    _zone = null;
+    _zoneIdle?.cancel();
+    _zoneIdle = null;
+    if (zone != null) listener?.zoneEnded(zone);
+  }
+
+  /// Forgets an open secure zone without reporting it, when the SDK closes.
+  void dropZone() {
+    _zone = null;
+    _zoneIdle?.cancel();
+    _zoneIdle = null;
+  }
+
+  static const zoneIdle = Duration(seconds: 2);
 
   String? get screen => _screen;
   String? get sessionId => _sid;
@@ -286,7 +355,7 @@ class InsightsRecorder {
   /// time and whenever the screen meaningfully changes, and `ui.error_shown`
   /// for each error that newly appears.
   void content(ScreenDigest digest) {
-    if (digest.isEmpty || !_hasScreen() || !_sampled) return;
+    if (entering || digest.isEmpty || !_hasScreen() || !_sampled) return;
     final print = digest.fingerprint;
     if (print == _fingerprint || _contentOnScreen >= 30) return;
     _fingerprint = print;
@@ -544,6 +613,7 @@ class InsightsRecorder {
   }
 
   void leaveScreen() {
+    endZone();
     final depth = _maxScroll;
     _maxScroll = null;
     _persistedScroll = null;
