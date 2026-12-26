@@ -1,0 +1,20 @@
+{
+  "installId": "install_abcdefgh",
+  "sid": "s0123abcd",
+  "seq": 0,
+  "startedAt": "2026-12-26T10:00:00.000Z",
+  "events": [
+    {
+      "t": 20,
+      "k": "zonetap",
+      "zone": [
+        0,
+        0,
+        10,
+        10
+      ],
+      "x": 5,
+      "y": 5
+    }
+  ]
+}

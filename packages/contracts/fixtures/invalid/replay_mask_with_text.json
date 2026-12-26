@@ -1,0 +1,28 @@
+{
+  "installId": "install_abcdefgh",
+  "sid": "s0123abcd",
+  "seq": 0,
+  "startedAt": "2026-12-26T10:00:00.000Z",
+  "events": [
+    {
+      "t": 10,
+      "k": "frame",
+      "id": "f0123456789abcdef",
+      "w": 480,
+      "h": 1040,
+      "why": "screen",
+      "mv": 3,
+      "pl": "sensitive",
+      "masks": [
+        {
+          "k": "text",
+          "x": 1,
+          "y": 1,
+          "w": 10,
+          "h": 10,
+          "text": "secret"
+        }
+      ]
+    }
+  ]
+}
