@@ -18,7 +18,7 @@ private func holdsPersonalData(_ text: String) -> Bool {
 }
 
 @MainActor private func alwaysHidden(_ view: UIView, level: PrivacyLevel) -> Bool {
-    if view.engageSensitive { return true }
+    if view.engageSensitive || view.engageSecureEntry { return true }
     if let field = view as? UITextField {
         if level != .sensitive { return true }
         let label = [field.placeholder, field.accessibilityLabel].compactMap { $0 }.joined(separator: " ")
@@ -33,29 +33,49 @@ private func holdsPersonalData(_ text: String) -> Bool {
     return ["WKWebView", "AVPlayer", "MKMapView", "AVCaptureVideoPreview", "PreviewView"].contains { name.contains($0) }
 }
 
-/// The areas to paint over, in window points. Default-deny: inputs, sensitive views, web views, video, maps and
-/// cameras are always covered, and labels holding personal data are covered at the default level.
-@MainActor func maskRects(in window: UIWindow, level: PrivacyLevel) -> [CGRect] {
-    var rects: [CGRect] = []
-    func visit(_ view: UIView) {
+/// The areas to hide, in window points. Default-deny: inputs, sensitive views, web views, video, maps and cameras
+/// are always covered, and labels holding personal data or amounts are covered at the default level.
+@MainActor func maskAreas(in window: UIWindow, level: PrivacyLevel, showAmounts: Bool = false) -> [MaskArea] {
+    var areas: [MaskArea] = []
+    func visit(_ view: UIView, _ clip: CGRect, _ shown: Bool) {
         guard !view.isHidden, view.alpha > 0.01 else { return }
-        let frame = view.convert(view.bounds, to: window)
-        guard frame.intersects(window.bounds) else { return }
-        if alwaysHidden(view, level: level) {
-            rects.append(frame)
+        let frame = view.convert(view.bounds, to: window).intersection(clip)
+        let open = shown || view.engageVisible
+        let input = view is UITextField || view is UITextView
+        if !frame.isEmpty {
+            if alwaysHidden(view, level: level) {
+                areas.append(MaskArea(rect: frame, kind: view.engageSecureEntry ? .keypad : input ? .field : .surface, radius: view.layer.cornerRadius > 0 ? view.layer.cornerRadius : 8))
+                return
+            }
+            if level == .sensitive, !showAmounts, !open, let field = view as? UITextField, let value = field.text, !value.isEmpty,
+               amountLabel([field.placeholder, field.accessibilityLabel].compactMap { $0 }.joined(separator: " ")) || !amountSpans(value).isEmpty {
+                areas.append(MaskArea(rect: frame, kind: .field, radius: view.layer.cornerRadius > 0 ? view.layer.cornerRadius : 8))
+                return
+            }
+            if let label = view as? UILabel {
+                let text = label.text ?? ""
+                if level == .sensitive {
+                    if !sensitiveSpans(text).isEmpty { areas.append(MaskArea(rect: frame, kind: .text)) }
+                    else if !showAmounts, !open, !amountSpans(text).isEmpty { areas.append(MaskArea(rect: frame, kind: .amount)) }
+                } else if level != .inputs || holdsPersonalData(text) {
+                    areas.append(MaskArea(rect: frame, kind: .text))
+                }
+            } else if level == .structure, view is UIImageView {
+                areas.append(MaskArea(rect: frame, kind: .image))
+            }
+        } else if view.clipsToBounds {
             return
         }
-        if let label = view as? UILabel {
-            let text = label.text ?? ""
-            let hide = level == .sensitive ? !sensitiveSpans(text).isEmpty : level != .inputs || holdsPersonalData(text)
-            if hide { rects.append(frame) }
-        } else if level == .structure, view is UIImageView {
-            rects.append(frame)
-        }
-        view.subviews.forEach(visit)
+        let inner = view.clipsToBounds ? frame : clip
+        view.subviews.forEach { visit($0, inner, open) }
     }
-    window.subviews.forEach(visit)
-    return rects
+    window.subviews.forEach { visit($0, window.bounds, false) }
+    return areas
+}
+
+/// The rectangles of `maskAreas`.
+@MainActor func maskRects(in window: UIWindow, level: PrivacyLevel, showAmounts: Bool = false) -> [CGRect] {
+    maskAreas(in: window, level: level, showAmounts: showAmounts).map(\.rect)
 }
 
 /// A masked picture of the app's key window, masked exactly like replay frames. Used for screen sharing in chat.
@@ -65,11 +85,11 @@ public enum EngageFrames {
 
 enum FrameCapture {
     /// Takes a masked frame of the key window. Returns nil, and nothing is sent, when masking fails or runs late.
-    @MainActor static func take(_ config: FrameConfig) async -> CapturedFrame? {
+    @MainActor static func take(_ config: FrameConfig, showAmounts: Bool = false) async -> CapturedFrame? {
         guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.windows.first { $0.isKeyWindow } }).first,
               window.bounds.width > 0 else { return nil }
         let started = Date()
-        let masks = maskRects(in: window, level: config.level)
+        let masks = maskAreas(in: window, level: config.level, showAmounts: showAmounts)
         let scale = config.width / window.bounds.width
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
@@ -80,24 +100,25 @@ enum FrameCapture {
         let budget = config.maskBudget
         return await Task.detached(priority: .utility) { () -> CapturedFrame? in
             guard let cg = raw.cgImage else { return nil }
-            guard let found = textToHide(in: cg, level: level) else { return nil }
+            guard let found = textToHide(in: cg, level: level, showAmounts: showAmounts) else { return nil }
             let size = raw.size
-            let masked = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
-                raw.draw(at: .zero)
-                UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1).setFill()
-                for r in masks + found.map({ CGRect(x: $0.minX * size.width, y: (1 - $0.maxY) * size.height, width: $0.width * size.width, height: $0.height * size.height) }) {
-                    UIBezierPath(roundedRect: r.insetBy(dx: -1, dy: -1), cornerRadius: 4).fill()
+            var areas = masks
+            for found in found {
+                let r = found.box
+                let rect = CGRect(x: r.minX * size.width, y: (1 - r.maxY) * size.height, width: r.width * size.width, height: r.height * size.height)
+                if !masks.contains(where: { $0.rect.contains(CGPoint(x: rect.midX, y: rect.midY)) }) {
+                    areas.append(MaskArea(rect: rect, kind: found.kind))
                 }
-                _ = ctx
             }
-            guard Date().timeIntervalSince(started) <= budget, let jpeg = masked.jpegData(compressionQuality: 0.6),
-                  let hash = greyHash(masked) else { return nil }
-            return CapturedFrame(bytes: jpeg, mime: "image/jpeg", width: Int(size.width * scale), height: Int(size.height * scale), hash: hash)
+            guard let painted = paintSkeletons(raw, areas, scale: scale),
+                  Date().timeIntervalSince(started) <= budget, let jpeg = painted.image.jpegData(compressionQuality: 0.6),
+                  let hash = greyHash(painted.image) else { return nil }
+            return CapturedFrame(bytes: jpeg, mime: "image/jpeg", width: Int(painted.image.size.width), height: Int(painted.image.size.height), hash: hash, masks: painted.shapes)
         }.value
     }
 
     /// Normalised boxes of recognised text that must be hidden, or nil when recognition failed (the frame is dropped).
-    static func textToHide(in image: CGImage, level: PrivacyLevel) -> [CGRect]? {
+    static func textToHide(in image: CGImage, level: PrivacyLevel, showAmounts: Bool = false) -> [(box: CGRect, kind: MaskKind)]? {
         #if canImport(Vision)
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .fast
@@ -107,12 +128,16 @@ enum FrameCapture {
         } catch {
             return nil
         }
-        return (request.results ?? []).flatMap { o -> [CGRect] in
+        return (request.results ?? []).flatMap { o -> [(box: CGRect, kind: MaskKind)] in
             guard let top = o.topCandidates(1).first else { return [] }
             if level == .sensitive {
-                return sensitiveSpans(top.string).map { (try? top.boundingBox(for: $0))?.boundingBox ?? o.boundingBox }
+                let secrets = sensitiveSpans(top.string)
+                let money = showAmounts ? [] : amountSpans(top.string).filter { span in !secrets.contains { $0.overlaps(span) } }
+                return (secrets.map { ($0, MaskKind.text) } + money.map { ($0, MaskKind.amount) }).map { span, kind in
+                    ((try? top.boundingBox(for: span))?.boundingBox ?? o.boundingBox, kind)
+                }
             }
-            return level != .inputs || holdsPersonalData(top.string) ? [o.boundingBox] : []
+            return level != .inputs || holdsPersonalData(top.string) ? [(o.boundingBox, .text)] : []
         }
         #else
         return level == .inputs || level == .sensitive ? [] : nil

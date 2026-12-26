@@ -150,6 +150,8 @@ public actor FtEngage {
     private let uploader: FrameUploader?
     private let framePost = FramePost()
     private var replayOff = false
+    /// The project's switch to show amounts in replay. Amounts are hidden until the server says otherwise.
+    public private(set) var showAmounts = false
     private var framesThisVisit = 0
     private var lastFrameAt = Date.distantPast
     private var lastHash: String?
@@ -854,6 +856,7 @@ public actor FtEngage {
         var event: [String: Any] = ["k": "frame", "id": id, "w": shot.width, "h": shot.height,
                                     "why": (framesThisVisit == 0 && !urgent ? FrameReason.screen : why).rawValue,
                                     "mv": maskingVersion, "pl": config.level.rawValue, "ph": shot.hash, "kind": "image"]
+        if !shot.masks.isEmpty { event["masks"] = shot.masks.prefix(100).map(\.wire) }
         if urgent, let error, !error.isEmpty { event["err"] = String(error.prefix(120)) }
         guard replay.add(event, at: t) else { return }
         framesThisVisit += 1
@@ -1023,6 +1026,18 @@ public actor FtEngage {
         return try await transport.post(URL(string: base + path)!, headers: headers, body: try JSONSerialization.data(withJSONObject: body))
     }
 
+    /// Sends a replay chunk and reads the project's replay switches from the reply.
+    private func postReplay(_ chunk: [String: Any]) async throws -> Int {
+        guard let exchanger = transport as? EngageExchanger else { return try await post("/v1/replay", chunk) }
+        var base = config.endpoint.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        var headers = ["content-type": "application/json", "authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret]
+        headers["x-engage-app"] = config.appId
+        let (status, data) = try await exchanger.exchange(URL(string: base + "/v1/replay")!, headers: headers, body: try JSONSerialization.data(withJSONObject: chunk))
+        if status == 200 { showAmounts = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["showAmounts"] as? Bool == true }
+        return status
+    }
+
     /// Drops a refused identify so it cannot hold back everything queued after it.
     private func refuseIdentity(_ refused: [String: Any], _ reason: String) {
         guard Self.same(pendingIdentify, refused) else { return }
@@ -1181,7 +1196,7 @@ public actor FtEngage {
             storage.set("issues", Self.encode(pendingIssues))
         }
         while recordingFrames, let chunk = replay.take(installId: installId, platform: config.platform) {
-            let status = try? await post("/v1/replay", chunk)
+            let status = try? await postReplay(chunk)
             if status == 403 {
                 replayOff = true
                 await uploader?.clear()

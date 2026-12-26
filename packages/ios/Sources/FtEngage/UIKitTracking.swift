@@ -201,7 +201,7 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
     static func frame(_ engage: FtEngage, _ why: FrameReason, error: String? = nil, delay: TimeInterval = 0) async {
         guard let config = engage.frameConfig, await engage.recordingFrames else { return }
         if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
-        guard let shot = await FrameCapture.take(config) else { return }
+        guard let shot = await FrameCapture.take(config, showAmounts: await engage.showAmounts) else { return }
         await engage.frameTaken(shot, why: why, error: error)
     }
 

@@ -2,8 +2,16 @@
 import UIKit
 
 private var secureKey: UInt8 = 0
+private var visibleKey: UInt8 = 0
 
 public extension UIView {
+    /// Shows amounts inside this view in recordings. Passwords, card, account and identity numbers, email and phone
+    /// stay covered.
+    var engageVisible: Bool {
+        get { (objc_getAssociatedObject(self, &visibleKey) as? Bool) ?? false }
+        set { objc_setAssociatedObject(self, &visibleKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
+    }
+
     /// Marks a custom PIN pad or other secret keyboard. Recordings cover it as a whole and keep touches on it as
     /// the area only, never a key or a position.
     var engageSecureEntry: Bool {
