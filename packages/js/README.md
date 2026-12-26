@@ -117,6 +117,39 @@ autoTrack(engage, {
 - `app.opened` is reported at every session start and whenever the tab comes back, so the console's default trigger works.
 - Esc closes, Tab stays inside dialogs, arrow keys and swipes turn carousel pages, and animations stop under "reduce motion". Pass `style` in `inAppOptions` to match your brand.
 
+### Messages that match your site
+
+A message set to match your app takes your page's background, text colour, font and light or dark by itself. Your brand colour and shapes are one line of CSS:
+
+```css
+:root { --engage-primary: var(--brand); --engage-radius: 12px; }
+```
+
+The others are `--engage-on-primary`, `--engage-surface`, `--engage-on-surface`, `--engage-muted`, `--engage-outline`, `--engage-button-radius`, `--engage-button-height`, `--engage-font`, `--engage-heading-font`, `--engage-base-size` and `--engage-space`. They follow your own theme switch. In code, `inAppOptions: { design: { primary: '#0B7A5A', dark: { primary: '#7BD8C0' } } }` does the same and wins over CSS. A colour set on the campaign wins over both.
+
+So the console can preview messages in your look, these colours, font names, sizes and corner shapes are sent when they change, at most once a day. Never text size, contrast or other settings of the person, the window size or anything on the page. `shareDesign: false` turns it off; messages still match.
+
+### Slots
+
+A slot is a place inside your page that the console fills with a banner or a carousel. One line each, with an id of lower-case letters, numbers and underscores:
+
+```ts
+import { mountSlot } from '@ft-engage/sdk/web';
+
+const stop = mountSlot(engage, document.getElementById('home-top')!, 'home_top', { screen: 'Home' });
+```
+
+In React:
+
+```tsx
+import { EngageInApp, EngageSlot } from '@ft-engage/sdk/react';
+
+<EngageInApp engage={engage} />            {/* only if autoTrack is not drawing messages */}
+<EngageSlot engage={engage} id="home_top" />
+```
+
+An empty slot takes no space. What was fetched before shows at once, also offline. The highest priority message wins; when the person closes it, it stays closed and the next one takes the slot. The console lists a slot once your app has shown it.
+
 ## Deep links
 
 ```ts

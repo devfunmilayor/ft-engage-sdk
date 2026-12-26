@@ -1,6 +1,11 @@
 import { createElement as h, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, Animated, Image, Linking, Modal, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
-import type { ActionHandler, DesignLayout, FtEngage, InAppDesign, InAppMessage } from '@ft-engage/sdk';
+import { AccessibilityInfo, Animated, I18nManager, Image, Linking, Modal, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View, useColorScheme, useWindowDimensions } from 'react-native';
+import { resolveLook } from '@ft-engage/sdk';
+import type { ActionHandler, DesignLayout, EngageDesign, FtEngage, InAppDesign, InAppMessage } from '@ft-engage/sdk';
+import { AdaptiveCard } from './in_app_adaptive.ts';
+import type { CardActions, EngageInsets } from './in_app_adaptive.ts';
+import { rnAppLook, rnLookEnv } from './in_app_theme.ts';
+import type { EngageNavigationTheme, LookSources } from './in_app_theme.ts';
 import { Block } from './in_app_blocks.ts';
 import type { BlockContext, Look } from './in_app_blocks.ts';
 import { inAppController } from './in_app_controller.ts';
@@ -16,6 +21,12 @@ export interface InAppStyle {
 export interface EngageInAppProps {
   engage: FtEngage;
   style?: InAppStyle;
+  /** Your app's theme, for designs that match your app. A React Navigation theme is accepted as it is. */
+  theme?: EngageNavigationTheme;
+  /** What those designs should use where `theme` does not say: colours, radius, fonts. */
+  design?: EngageDesign;
+  /** The screen's safe areas, for example `useSafeAreaInsets()`. */
+  insets?: EngageInsets;
   /** Opens links your app does not handle in `onAction`. Defaults to `Linking.openURL`. */
   onOpenUrl?: (url: string) => void;
   /** Called for `openScreen`, `openUrl`, `deepLink`, `openChat` and `pushPermission`. Return true when your app handled it. */
@@ -83,14 +94,14 @@ const Frame = (p: { banner: boolean; position: 'top' | 'center' | 'bottom'; over
   );
 };
 
-const DesignCard = ({ message, design, look, controller }: { message: InAppMessage; design: InAppDesign; look: Look; controller: ReturnType<typeof inAppController> }) => {
+const DesignCard = ({ message, design, look, controller, inline }: { message: InAppMessage; design: InAppDesign; look: Look; controller: ReturnType<typeof inAppController>; inline?: boolean }) => {
   const [page, setPage] = useState(0);
   const last = design.pages.length - 1;
   const ui = useMemo(() => ({ page: (n: number) => setPage(Math.max(0, Math.min(last, n))) }), [last]);
   const swipe = useMemo(() => ({ x: 0 }), []);
   const ctx: BlockContext = {
     look,
-    press: (actions, label) => void controller.press(message, actions, label, ui),
+    press: (actions, label) => void (inline ? controller.pressInSlot(message, actions, label, ui) : controller.press(message, actions, label, ui)),
     rate: (event, value) => controller.rate(message, event, value),
     copy: (text) => controller.copy(message, text, ui),
   };
@@ -104,7 +115,7 @@ const DesignCard = ({ message, design, look, controller }: { message: InAppMessa
           accessibilityRole: 'button',
           accessibilityLabel: 'Close',
           hitSlop: 12,
-          onPress: () => controller.dismiss(message),
+          onPress: () => (inline ? controller.closeSlot(message) : controller.dismiss(message)),
           style: { position: 'absolute', top: 8, right: 12, ...(layout === 'image' ? { backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 16, width: 32, height: 32, alignItems: 'center', justifyContent: 'center', top: 8, right: 8 } : {}) },
         },
         h(Text, { style: { fontSize: 22, color: layout === 'image' ? '#fff' : look.text, opacity: layout === 'image' ? 1 : 0.6 } }, '×'),
@@ -125,14 +136,14 @@ const DesignCard = ({ message, design, look, controller }: { message: InAppMessa
   const fullscreen = layout === 'fullscreen';
   const cardStyle = {
     width: '100%',
-    maxWidth: fullscreen ? undefined : layout === 'sheet' || banner ? 560 : layout === 'image' ? 460 : 420,
+    maxWidth: fullscreen || inline ? undefined : layout === 'sheet' || banner ? 560 : layout === 'image' ? 460 : 420,
     backgroundColor: layout === 'image' ? 'transparent' : look.background,
     borderRadius: fullscreen ? 0 : layout === 'sheet' ? undefined : look.radius,
     ...(layout === 'sheet' ? { borderTopLeftRadius: look.radius, borderTopRightRadius: look.radius } : {}),
     padding: layout === 'image' ? 0 : banner ? 14 : 20,
     paddingRight: banner ? 44 : layout === 'image' ? 0 : 20,
     ...(fullscreen ? { flex: 1, justifyContent: 'center' } : {}),
-    ...(layout === 'image' ? {} : { shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 24, elevation: 12 }),
+    ...(inline ? { borderWidth: 1, borderColor: look.line } : layout === 'image' ? {} : { shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 24, elevation: 12 }),
   };
   const card = h(
     View,
@@ -151,6 +162,7 @@ const DesignCard = ({ message, design, look, controller }: { message: InAppMessa
     dots,
     close,
   );
+  if (inline) return card;
   const animation = design.style.animation ?? (layout === 'sheet' || banner ? 'slide' : fullscreen ? 'fade' : 'pop');
   return h(
     Frame,
@@ -193,12 +205,69 @@ const PlainCard = ({ message, look, controller }: { message: InAppMessage; look:
   return h(Frame, { banner, position: message.position, overlay: 0.45, fullscreen: false, sheet: false, dismissOutside: !banner, onDismiss: () => act('dismissed') }, card);
 };
 
+export interface LookProps extends LookSources {
+  insets?: EngageInsets | undefined;
+}
+
+/**
+ * The adaptive look of a design on this screen now, or null for one saved without `adapt` (or when it cannot be worked
+ * out), which draws as it always did.
+ */
+export const useAdaptiveLook = (design: InAppDesign | null | undefined, sources: LookSources) => {
+  const dark = useColorScheme() === 'dark';
+  const { width, height, fontScale } = useWindowDimensions();
+  const [reducedMotion, setReducedMotion] = useState(false);
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then(setReducedMotion)
+      .catch(() => undefined);
+  }, []);
+  if (design?.adapt !== 1) return null;
+  try {
+    return resolveLook(design, { ...rnLookEnv({ width, height, fontScale, dark, rtl: I18nManager.isRTL }, sources), reducedMotion });
+  } catch {
+    return null;
+  }
+};
+
+/** Says this app draws adaptive designs and slots, and reports its look when it has settled or changed. */
+export const useAnnounce = (engage: FtEngage, sources: LookSources) => {
+  const dark = useColorScheme() === 'dark';
+  let look: ReturnType<typeof rnAppLook> = null;
+  try {
+    look = rnAppLook(dark, sources);
+  } catch {
+    look = null;
+  }
+  const key = JSON.stringify(look);
+  useEffect(() => engage.drawsInApp(), [engage]);
+  useEffect(() => {
+    if (!look || engage.config.shareDesign === false) return;
+    const timer = setTimeout(() => void engage.reportAppLook(look), 2000);
+    return () => clearTimeout(timer);
+  }, [engage, key]);
+};
+
+/** A design in a slot: the same drawing as over the app, placed in your own layout. */
+export const SlotCard = ({ message, design, controller, style, sources }: { message: InAppMessage; design: InAppDesign; controller: ReturnType<typeof inAppController>; style: InAppStyle; sources: LookSources }) => {
+  const dark = useColorScheme() === 'dark';
+  const adaptive = useAdaptiveLook(design, sources);
+  if (!adaptive) return h(DesignCard, { key: message.id, message, design, look: looks(dark, style, design), controller, inline: true });
+  const actions: CardActions = {
+    press: (a, label, page) => void controller.pressInSlot(message, a, label, { page }),
+    copy: (text, page) => controller.copy(message, text, { page }),
+    rate: (event, value) => controller.rate(message, event, value),
+    dismiss: () => controller.closeSlot(message),
+  };
+  return h(AdaptiveCard, { key: message.id, message, design, look: adaptive, actions, inline: true });
+};
+
 /**
  * Draws in-app messages built in the console: cards, banners, sheets, full screens, carousels and image areas with
  * buttons that open your screens. Put it once near the root of your app. A banner floats over your app without
  * blocking touches around it.
  */
-export const EngageInApp = ({ engage, style = {}, onOpenUrl, onAction, onCustom, onCopy, onRequestPush }: EngageInAppProps) => {
+export const EngageInApp = ({ engage, style = {}, theme, design, insets, onOpenUrl, onAction, onCustom, onCopy, onRequestPush }: EngageInAppProps) => {
   const [message, setMessage] = useState<InAppMessage | null>(null);
   const dark = useColorScheme() === 'dark';
   const options: InAppControllerOptions = useMemo(
@@ -215,12 +284,25 @@ export const EngageInApp = ({ engage, style = {}, onOpenUrl, onAction, onCustom,
   );
   const controller = useMemo(() => inAppController(engage, onOpenUrl ?? ((url) => void Linking.openURL(url)), options), [engage, onOpenUrl, options]);
   useEffect(() => controller.watch(setMessage), [controller]);
+  const sources: LookSources = { design, style, theme };
+  useAnnounce(engage, sources);
+  const adaptive = useAdaptiveLook(message?.design, sources);
   const handsOff = message?.design?.layout === 'custom' && onCustom !== undefined;
   useEffect(() => {
     if (message && handsOff && onCustom) controller.custom(message, onCustom, setMessage);
   }, [message, handsOff, onCustom, controller]);
   if (!message || handsOff) return null;
   const look = looks(dark, style, message.design);
+  if (message.design && message.design.pages.length > 0 && adaptive) {
+    const shown = message;
+    const actions: CardActions = {
+      press: (a, label, page) => void controller.press(shown, a, label, { page }),
+      copy: (text, page) => controller.copy(shown, text, { page }),
+      rate: (event, value) => controller.rate(shown, event, value),
+      dismiss: () => controller.dismiss(shown),
+    };
+    return h(AdaptiveCard, { key: message.id, message, design: message.design, look: adaptive, actions, insets });
+  }
   if (message.design && message.design.pages.length > 0) {
     return h(DesignCard, { key: message.id, message, design: message.design, look, controller });
   }

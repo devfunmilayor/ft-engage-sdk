@@ -5,6 +5,9 @@ declare module 'react-native' {
   export const Alert: { alert: (title: string, message?: string, ...rest: unknown[]) => void };
   export const NativeModules: Record<string, any>;
   export const View: unknown;
+  export const ScrollView: unknown;
+  export const I18nManager: { isRTL: boolean };
+  export function useWindowDimensions(): { width: number; height: number; fontScale: number };
   export const Text: unknown;
   export const Image: unknown;
   export const Pressable: unknown;
@@ -21,7 +24,7 @@ declare module 'react-native' {
 }
 declare module 'react' {
   export function createElement(type: unknown, props?: Record<string, unknown> | null, ...children: unknown[]): unknown;
-  export function useState<T>(initial: T): [T, (next: T | ((previous: T) => T)) => void];
+  export function useState<T>(initial: T | (() => T)): [T, (next: T | ((previous: T) => T)) => void];
   export function useCallback<T>(callback: T, deps: unknown[]): T;
   export function useEffect(effect: () => void | (() => void), deps?: unknown[]): void;
   export function useMemo<T>(factory: () => T, deps: unknown[]): T;

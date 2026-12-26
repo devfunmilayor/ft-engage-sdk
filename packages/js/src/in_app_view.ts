@@ -1,9 +1,12 @@
 import type { FtEngage } from './client.ts';
+import { SLOT_ID } from './in_app.ts';
 import type { InAppMessage } from './in_app.ts';
 import { runActions, safeUrl } from './in_app_actions.ts';
 import type { ActionHandler } from './in_app_actions.ts';
 import { drawDesign } from './in_app_design_view.ts';
-import type { DrawnDesign } from './in_app_design_view.ts';
+import type { DesignEnv, DrawnDesign } from './in_app_design_view.ts';
+import type { EngageDesign } from './adapt/theme.ts';
+import { watchPage, webAppLook, webLookEnv } from './in_app_theme_web.ts';
 
 export interface InAppStyle {
   accent?: string;
@@ -82,6 +85,8 @@ export interface CustomInApp {
 export interface MountInAppOptions {
   document?: Document;
   style?: InAppStyle;
+  /** What messages designed to match your app should use where the page does not say. CSS variables work too. */
+  design?: EngageDesign;
   /** Deprecated: use `onAction`. Opens links when your app does not handle them. */
   open?: (url: string) => void;
   /** Called for `openScreen`, `openUrl`, `deepLink`, `openChat` and `pushPermission`. Return true when your app handled it. */
@@ -90,15 +95,7 @@ export interface MountInAppOptions {
   onCustom?: (info: CustomInApp) => void;
 }
 
-/**
- * Draws in-app messages on a web page, in a shadow root so your styles and theirs never mix. Works in any
- * framework; in React call it once in a `useEffect` and return the function it gives you.
- */
-export const mountInApp = (engage: FtEngage, options: MountInAppOptions = {}): (() => void) => {
-  const engine = engage.inApp;
-  if (!engine) return () => undefined;
-  const doc = options.document ?? globalThis.document;
-  const style: Required<InAppStyle> = { accent: '#5b5bf6', background: '#ffffff', text: '#14161c', radius: 16, font: 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif', ...options.style };
+const actionBase = (options: MountInAppOptions) => {
   const openUrl = (url: string) => {
     if (options.open) return options.open(url);
     const w = globalThis.window as Window | undefined;
@@ -109,13 +106,59 @@ export const mountInApp = (engage: FtEngage, options: MountInAppOptions = {}): (
       globalThis.location?.assign(url);
     }
   };
-  const base = {
+  return {
     onAction: options.onAction,
     openUrl,
     deepLink: (url: string) => (options.open ? options.open(url) : globalThis.location?.assign(url)),
     copy: (value: string) => globalThis.navigator?.clipboard?.writeText(value),
     pushPermission: () => (globalThis as { Notification?: { requestPermission?: () => Promise<unknown> } }).Notification?.requestPermission?.(),
   };
+};
+
+const adapting = (doc: Document, options: MountInAppOptions): Pick<DesignEnv, 'theme' | 'watch'> => ({
+  theme: () => webLookEnv(doc, options),
+  watch: (changed) => watchPage(doc, changed),
+});
+
+/**
+ * Says this page draws adaptive designs and slots, and reports its look once the theme has settled and again when it
+ * changes. Returns a function that stops.
+ */
+const announce = (engage: FtEngage, doc: Document, options: MountInAppOptions): (() => void) => {
+  engage.drawsInApp();
+  if (engage.config.shareDesign === false) return () => undefined;
+  let timer: ReturnType<typeof setTimeout>;
+  const soon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      try {
+        const look = webAppLook(doc, options);
+        if (look) void engage.reportAppLook(look);
+      } catch {
+        // Reading the page's look never gets in the way of the page.
+      }
+    }, 2000);
+    (timer as unknown as { unref?: () => void }).unref?.();
+  };
+  soon();
+  const unwatch = watchPage(doc, soon);
+  return () => {
+    clearTimeout(timer);
+    unwatch();
+  };
+};
+
+/**
+ * Draws in-app messages on a web page, in a shadow root so your styles and theirs never mix. Works in any
+ * framework; in React call it once in a `useEffect` and return the function it gives you.
+ */
+export const mountInApp = (engage: FtEngage, options: MountInAppOptions = {}): (() => void) => {
+  const engine = engage.inApp;
+  if (!engine) return () => undefined;
+  const doc = options.document ?? globalThis.document;
+  const style: Required<InAppStyle> = { accent: '#5b5bf6', background: '#ffffff', text: '#14161c', radius: 16, font: 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif', ...options.style };
+  const base = actionBase(options);
+  const stopAnnouncing = announce(engage, doc, options);
   let host: HTMLElement | null = null;
   let drawn: DrawnDesign | null = null;
   const remove = () => {
@@ -150,6 +193,7 @@ export const mountInApp = (engage: FtEngage, options: MountInAppOptions = {}): (
     }
     if (design && design.pages.length > 0) {
       drawn = drawDesign(doc, m, design, {
+        ...adapting(doc, options),
         look: options.style ?? {},
         base,
         track: (name, props) => engage.track(name, props),
@@ -161,6 +205,7 @@ export const mountInApp = (engage: FtEngage, options: MountInAppOptions = {}): (
         },
       });
       doc.body.appendChild(drawn.host);
+      drawn.measure();
       drawn.focus();
       void engine.shown(m);
       return;
@@ -191,7 +236,99 @@ export const mountInApp = (engage: FtEngage, options: MountInAppOptions = {}): (
     void engine.shown(m);
   });
   return () => {
+    stopAnnouncing();
     stop();
     remove();
+  };
+};
+
+export interface MountSlotOptions extends MountInAppOptions {
+  /** The screen the slot is on, as you want the console to name it. The screen being tracked by default. */
+  screen?: string;
+}
+
+/**
+ * Fills `target`, a place inside your own page, with the message the console put in the slot `id`: a banner or a
+ * carousel, the highest priority one first. An empty slot takes no space. The slot is reported so the console can
+ * offer it. Returns a function that takes it down. Use one line per slot:
+ *
+ *     mountSlot(engage, document.getElementById('home-top')!, 'home_top');
+ */
+export const mountSlot = (engage: FtEngage, target: HTMLElement, id: string, options: MountSlotOptions = {}): (() => void) => {
+  const engine = engage.inApp;
+  if (!engine || !SLOT_ID.test(id)) return () => undefined;
+  const doc = options.document ?? target.ownerDocument;
+  const stopAnnouncing = announce(engage, doc, options);
+  const before = target.style?.display ?? '';
+  let drawn: DrawnDesign | null = null;
+  let key = '';
+  let seeing: { disconnect(): void } | null = null;
+  const clear = () => {
+    seeing?.disconnect();
+    seeing = null;
+    drawn?.destroy(false);
+    drawn = null;
+  };
+  /** Counts the view once the card is on screen, where the browser can tell. */
+  const whenSeen = (m: InAppMessage, el: HTMLElement) => {
+    const Observer = (doc.defaultView as unknown as { IntersectionObserver?: typeof IntersectionObserver } | null)?.IntersectionObserver ?? globalThis.IntersectionObserver;
+    if (!Observer) return engine.slotShown(m);
+    const observer = new Observer(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        observer.disconnect();
+        engine.slotShown(m);
+      },
+      { threshold: 0.5 },
+    );
+    observer.observe(el);
+    seeing = observer;
+  };
+  const report = () => {
+    const box = target.getBoundingClientRect?.();
+    const width = box?.width || target.parentElement?.clientWidth || undefined;
+    void engage.slotSeen({ id, ...(options.screen ? { screen: options.screen } : {}), ...(width ? { width } : {}), ...(drawn && box?.height ? { height: box.height } : {}) });
+  };
+  const fill = () => {
+    const m = engine.slotMessage(id);
+    const next = m ? JSON.stringify([m.id, m.updatedAt, m.design]) : '';
+    if (next === key) return;
+    key = next;
+    clear();
+    if (!m?.design) {
+      if (target.style) target.style.display = 'none';
+      return;
+    }
+    const view = drawDesign(doc, m, m.design, {
+      ...adapting(doc, options),
+      inline: true,
+      look: options.style ?? {},
+      base: actionBase(options),
+      track: (name, props) => engage.track(name, props),
+      tapped: (props) => engine.tapped(m, props),
+      done: (tapped) => {
+        if (drawn === view) drawn = null;
+        engine.slotClosed(m, tapped);
+      },
+    });
+    drawn = view;
+    if (target.style) target.style.display = before;
+    target.appendChild(view.host);
+    view.measure();
+    whenSeen(m, view.host);
+    report();
+  };
+  const stop = engine.onChange(fill);
+  if (target.style) target.style.display = 'none';
+  fill();
+  // Reported after the page has laid out, so the slot has a width.
+  const first = setTimeout(report, 0);
+  void engine.refresh().catch(() => undefined);
+  return () => {
+    clearTimeout(first);
+    stop();
+    stopAnnouncing();
+    clear();
+    if (target.style) target.style.display = before;
   };
 };

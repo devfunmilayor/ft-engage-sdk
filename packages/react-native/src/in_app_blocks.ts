@@ -3,7 +3,34 @@ import { Image, Pressable, Text, View } from 'react-native';
 import { countdownText } from '@ft-engage/sdk';
 import type { DesignBlock, EngageAction } from '@ft-engage/sdk';
 
+/** What an adaptive design adds to a block's look. Saved designs have none of it and draw as before. */
+export interface AdaptiveStyle {
+  /** The app's body size against 14. */
+  scale: number;
+  family: string | null;
+  heading: string | null;
+  muted: string;
+  accentText: string;
+  buttonRadius: number;
+  buttonHeight: number;
+  primaryBorder: string | null;
+  textAlign: 'auto' | 'left' | 'center' | 'right' | 'justify';
+  /** Where a button sits when it does not take the full width, or null for full width. */
+  self: 'flex-start' | 'center' | 'flex-end' | null;
+  row: 'flex-start' | 'center' | 'flex-end';
+  /** Lines of text before "More", on a short screen. */
+  lines: number | null;
+}
+
+/** Text props and style of an adaptive block: the app's font and sizes, growing with the person's text up to twice. */
+const type = (look: Look, size: number, family: string | null, lineHeight?: number) => {
+  const a = look.adaptive!;
+  return { fontSize: size * a.scale, ...(lineHeight ? { lineHeight: lineHeight * a.scale } : {}), ...(family ? { fontFamily: family } : {}), textAlign: a.textAlign };
+};
+const grow = (look: Look) => (look.adaptive ? { maxFontSizeMultiplier: 2 } : {});
+
 export interface Look {
+  adaptive?: AdaptiveStyle;
   accent: string;
   background: string;
   text: string;
@@ -30,7 +57,7 @@ const Img = ({ block, ctx }: { block: Extract<DesignBlock, { type: 'image' }>; c
   const ratio = block.aspect === 'fit' ? 1 : ASPECT[block.aspect];
   return h(
     View,
-    { style: { width: '100%', ...(fit ? { height: 180 } : { aspectRatio: ratio }), borderRadius: Math.max(0, ctx.look.radius - 6), overflow: 'hidden', backgroundColor: ctx.look.line, marginBottom: 12 } },
+    { style: { width: '100%', ...(fit ? { height: 180 } : { aspectRatio: ratio }), borderRadius: Math.max(0, ctx.look.radius - 6), overflow: 'hidden', backgroundColor: ctx.look.line, marginBottom: ctx.look.adaptive ? 0 : 12 } },
     h(Image, { source: { uri: block.url }, accessibilityLabel: block.alt || undefined, accessibilityIgnoresInvertColors: true, resizeMode: fit ? 'contain' : 'cover', onError: () => setBroken(true), style: { width: '100%', height: '100%' } }),
     ...block.hotspots.map((s, i) =>
       h(Pressable, {
@@ -49,7 +76,7 @@ const Rating = ({ block, ctx }: { block: Extract<DesignBlock, { type: 'rating' }
   const emoji = block.kind === 'emoji';
   const row = h(
     View,
-    { accessibilityRole: 'radiogroup', accessibilityLabel: block.label || 'Rating', style: { flexDirection: 'row', justifyContent: 'center', marginBottom: 12 } },
+    { accessibilityRole: 'radiogroup', accessibilityLabel: block.label || 'Rating', style: { flexDirection: 'row', justifyContent: ctx.look.adaptive?.row ?? 'center', marginBottom: ctx.look.adaptive ? 0 : 12 } },
     ...[1, 2, 3, 4, 5].map((n) => {
       const on = emoji ? value === n : n <= value;
       return h(
@@ -70,7 +97,9 @@ const Rating = ({ block, ctx }: { block: Extract<DesignBlock, { type: 'rating' }
       );
     }),
   );
-  return block.label ? h(View, null, h(Text, { style: { fontSize: 13, opacity: 0.7, textAlign: 'center', color: ctx.look.text, marginBottom: 4 } }, block.label), row) : row;
+  const a = ctx.look.adaptive;
+  const label = { fontSize: 13, opacity: 0.7, textAlign: 'center', color: ctx.look.text, marginBottom: 4, ...(a ? { ...type(ctx.look, 13, a.family), opacity: 1, color: a.muted } : {}) };
+  return block.label ? h(View, null, h(Text, { ...grow(ctx.look), style: label }, block.label), row) : row;
 };
 
 const Countdown = ({ block, ctx }: { block: Extract<DesignBlock, { type: 'countdown' }>; ctx: BlockContext }) => {
@@ -81,9 +110,9 @@ const Countdown = ({ block, ctx }: { block: Extract<DesignBlock, { type: 'countd
   }, []);
   return h(
     View,
-    { accessible: true, accessibilityRole: 'timer', style: { alignItems: 'center', marginBottom: 12 } },
-    block.label ? h(Text, { style: { fontSize: 13, opacity: 0.7, color: ctx.look.text } }, block.label) : null,
-    h(Text, { style: { fontSize: 26, fontWeight: '700', color: ctx.look.text } }, countdownText(block.until - now)),
+    { accessible: true, accessibilityRole: 'timer', style: { alignItems: ctx.look.adaptive?.row ?? 'center', marginBottom: ctx.look.adaptive ? 0 : 12 } },
+    block.label ? h(Text, { ...grow(ctx.look), style: { fontSize: 13, opacity: 0.7, color: ctx.look.text, ...(ctx.look.adaptive ? { ...type(ctx.look, 13, ctx.look.adaptive.family), opacity: 1, color: ctx.look.adaptive.muted } : {}) } }, block.label) : null,
+    h(Text, { ...grow(ctx.look), style: { fontSize: 26, fontWeight: '700', color: ctx.look.text, ...(ctx.look.adaptive ? type(ctx.look, 26, ctx.look.adaptive.family) : {}) } }, countdownText(block.until - now)),
   );
 };
 
@@ -91,7 +120,7 @@ const Code = ({ block, ctx }: { block: Extract<DesignBlock, { type: 'code' }>; c
   const [copied, setCopied] = useState(false);
   return h(
     View,
-    { style: { marginBottom: 12 } },
+    { style: { marginBottom: ctx.look.adaptive ? 0 : 12 } },
     block.label ? h(Text, { style: { fontSize: 13, opacity: 0.7, textAlign: 'center', color: ctx.look.text, marginBottom: 4 } }, block.label) : null,
     h(
       View,
@@ -108,11 +137,36 @@ const Code = ({ block, ctx }: { block: Extract<DesignBlock, { type: 'code' }>; c
               setTimeout(() => setCopied(false), 1500);
             });
           },
-          style: { backgroundColor: ctx.look.accent, borderRadius: 8, paddingVertical: 6, paddingHorizontal: 10 },
+          style: { backgroundColor: ctx.look.accent, borderRadius: 8, paddingVertical: 6, paddingHorizontal: 10, ...(ctx.look.adaptive ? { minHeight: 44, minWidth: 44, justifyContent: 'center', borderRadius: ctx.look.adaptive.buttonRadius } : {}) },
         },
         h(Text, { style: { color: ctx.look.buttonText, fontSize: 13 } }, copied ? 'Copied' : 'Copy'),
       ),
     ),
+  );
+};
+
+/** Body or heading text of an adaptive design, cut with "More" where the screen is short. */
+const AdaptiveText = ({ text, header, look }: { text: string; header: boolean; look: Look }) => {
+  const [all, setAll] = useState(false);
+  const a = look.adaptive!;
+  // Roughly two lines of a phone's width; React Native cannot say beforehand whether text fits.
+  const cut = a.lines !== null && !all && text.length > a.lines * 36;
+  const node = h(
+    Text,
+    {
+      ...grow(look),
+      ...(header ? { accessibilityRole: 'header' } : {}),
+      ...(cut ? { numberOfLines: a.lines } : {}),
+      style: header ? { fontWeight: '700', color: look.text, ...type(look, 20, a.heading, 25) } : { color: a.muted, ...type(look, 14, a.family, 21) },
+    },
+    text,
+  );
+  if (!cut) return node;
+  return h(
+    View,
+    null,
+    node,
+    h(Pressable, { accessibilityRole: 'button', onPress: () => setAll(true), style: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' } }, h(Text, { style: { color: a.accentText, fontWeight: '600' } }, 'More')),
   );
 };
 
@@ -121,11 +175,13 @@ export const Block = ({ block, ctx, index }: { block: DesignBlock; ctx: BlockCon
   const { look } = ctx;
   switch (block.type) {
     case 'heading':
+      if (look.adaptive) return h(AdaptiveText, { key: index, text: block.text, header: true, look });
       return h(Text, { key: index, accessibilityRole: 'header', style: { fontSize: 20, fontWeight: '700', color: look.text, marginBottom: 8 } }, block.text);
     case 'text':
+      if (look.adaptive) return h(AdaptiveText, { key: index, text: block.text, header: false, look });
       return h(Text, { key: index, style: { fontSize: 14, lineHeight: 21, color: look.text, opacity: 0.85, marginBottom: 12 } }, block.text);
     case 'divider':
-      return h(View, { key: index, style: { height: 1, backgroundColor: look.line, marginVertical: 12 } });
+      return h(View, { key: index, style: { height: 1, backgroundColor: look.line, marginVertical: look.adaptive ? 0 : 12 } });
     case 'spacer':
       return h(View, { key: index, style: { height: block.size } });
     case 'image':
@@ -139,6 +195,30 @@ export const Block = ({ block, ctx, index }: { block: DesignBlock; ctx: BlockCon
     case 'button': {
       const primary = block.style === 'primary';
       const outline = block.style === 'secondary';
+      const a = look.adaptive;
+      if (a) {
+        return h(
+          Pressable,
+          {
+            key: index,
+            accessibilityRole: 'button',
+            onPress: () => ctx.press(block.actions, block.label),
+            style: {
+              backgroundColor: primary ? look.accent : 'transparent',
+              borderWidth: outline ? 1.5 : primary && a.primaryBorder ? 1 : 0,
+              borderColor: outline ? a.accentText : (a.primaryBorder ?? a.accentText),
+              borderRadius: a.buttonRadius,
+              minHeight: a.buttonHeight,
+              paddingVertical: 8,
+              paddingHorizontal: 16,
+              alignItems: 'center',
+              justifyContent: 'center',
+              ...(a.self ? { alignSelf: a.self } : {}),
+            },
+          },
+          h(Text, { ...grow(look), style: { fontWeight: '600', color: primary ? look.buttonText : a.accentText, ...type(look, 14, a.family), textAlign: 'center' } }, block.label),
+        );
+      }
       return h(
         Pressable,
         {

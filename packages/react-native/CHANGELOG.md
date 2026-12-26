@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Messages set to match your app are now drawn that way. Pass your React Navigation theme as `theme`, or colours and fonts as `design`; `insets` takes your safe areas. Messages saved without this setting look as they did.
+- `<EngageSlot engage={engage} id="home_top" />` puts a banner or carousel from the console inside your screen. The slots you show are reported so the console can offer them.
+- The app's brand colours, font names and shapes are reported for console previews. `shareDesign: false` turns the upload off.
+
 ## 0.37.0
 
 - Chat, calls and inbox are tied to this device: the SDK makes a secret, keeps it with the install id and sends it with its requests, so a key and an install id are no longer enough to read them. Comes with `@ft-engage/sdk`; nothing to change in your app.
