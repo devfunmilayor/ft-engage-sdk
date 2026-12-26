@@ -394,12 +394,12 @@ class InAppEngine {
               ? byPriority
               : (b.updatedAt ?? now).compareTo(a.updatedAt ?? now);
         });
-    if (candidates.isEmpty) return;
-    final pick = candidates.first;
-    if (pick.holdout) {
-      unawaited(_hold(pick));
-      return;
+    // A held-back message is reported and passed over for the next one.
+    for (final m in candidates) {
+      if (m.holdout) unawaited(_hold(m));
     }
+    final pick = candidates.where((m) => !m.holdout).firstOrNull;
+    if (pick == null) return;
     _waiting = true;
     Future<void>.delayed(pick.delay, () {
       _waiting = false;

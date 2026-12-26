@@ -234,6 +234,20 @@
       "priority": 50,
       "holdout": true,
       "updatedAt": "2026-11-27T12:00:00.000Z"
+    },
+    "behindheld": {
+      "id": "behindheld",
+      "trigger": {
+        "event": "hold.seen"
+      },
+      "layout": "modal",
+      "title": "Next",
+      "body": "Offered in place of the held one.",
+      "delaySeconds": 0,
+      "maxShows": 1,
+      "minHoursBetween": 0,
+      "priority": 10,
+      "updatedAt": "2026-11-27T11:00:00.000Z"
     }
   },
   "cases": [
@@ -430,6 +444,24 @@
         {
           "event": "promo.v2",
           "expect": "urgent"
+        }
+      ]
+    },
+    {
+      "name": "version 2: a held-back message is passed over for the next one",
+      "feed": [
+        "behindheld",
+        "heldback"
+      ],
+      "steps": [
+        {
+          "refresh": true,
+          "expect": null
+        },
+        {
+          "event": "hold.seen",
+          "expect": "behindheld",
+          "reportedHeld": "heldback"
         }
       ]
     },

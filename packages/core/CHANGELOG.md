@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A held-back (holdout) message no longer blocks the pop-ups behind it: it is reported `inapp.held` and the next matching message is offered, as on the other platforms.
 - Messages can set the font, weight, size, spacing and italic of each block (`InAppFont`). `InboxMessage` carries `titleFont` and `bodyFont`.
 - Replay privacy: a touch on a PIN pad, a secure field or a sensitive area is kept as that area only (`zonetap`), once when entry starts and once when it ends. No key, position, label or keypad digit leaves the device. Touches elsewhere on the same screen are now recorded.
 - `PrivacyLevel.sensitive` rules add `amountSpans`, `amountLabel`, `maskShape` and `EngageClient.showAmounts`. `maskingVersion` is 3.
