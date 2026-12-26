@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "installId": "inst_00000001",
+  "platform": "android",
+  "sdk": "flutter",
+  "sdkVersion": "0.40.0",
+  "appVersion": "3.2.0",
+  "build": "release",
+  "schemes": {},
+  "type": {
+    "family": "Inter",
+    "headingFamily": null,
+    "baseSize": 14
+  },
+  "shape": {
+    "card": 16,
+    "button": 10
+  },
+  "button": {
+    "fill": "filled",
+    "height": 48
+  },
+  "sources": {
+    "primary": "auto",
+    "card": "mapped"
+  }
+}

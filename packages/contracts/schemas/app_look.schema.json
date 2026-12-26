@@ -1,0 +1,278 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/app_look.schema.json",
+  "title": "App look: the brand-level colours, type and shape of one app, so the console can preview messages in it",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "installId",
+    "platform",
+    "sdk",
+    "sdkVersion",
+    "build",
+    "schemes"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "installId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,64}$"
+    },
+    "platform": {
+      "enum": [
+        "ios",
+        "android",
+        "web"
+      ]
+    },
+    "sdk": {
+      "type": "string",
+      "pattern": "^[a-z][a-z-]{1,19}$"
+    },
+    "sdkVersion": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._+-]{1,32}$"
+    },
+    "appVersion": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._+-]{1,32}$"
+    },
+    "build": {
+      "enum": [
+        "release",
+        "debug"
+      ]
+    },
+    "schemes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "light": {
+          "$ref": "#/$defs/scheme"
+        },
+        "dark": {
+          "$ref": "#/$defs/scheme"
+        }
+      },
+      "minProperties": 1
+    },
+    "type": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "family": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9 _-]{1,64}$"
+            }
+          ]
+        },
+        "headingFamily": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9 _-]{1,64}$"
+            }
+          ]
+        },
+        "baseSize": {
+          "type": "number",
+          "minimum": 8,
+          "maximum": 32
+        }
+      }
+    },
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "button": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 64
+        }
+      }
+    },
+    "button": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fill": {
+          "enum": [
+            "filled",
+            "outlined",
+            "text"
+          ]
+        },
+        "height": {
+          "type": "number",
+          "minimum": 24,
+          "maximum": 96
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "primary": {
+          "enum": [
+            "auto",
+            "mapped",
+            "default"
+          ]
+        },
+        "onPrimary": {
+          "enum": [
+            "auto",
+            "mapped",
+            "default"
+          ]
+        },
+        "surface": {
+          "enum": [
+            "auto",
+            "mapped",
+            "default"
+          ]
+        },
+        "onSurface": {
+          "enum": [
+            "auto",
+            "mapped",
+            "default"
+          ]
+        },
+        "onSurfaceMuted": {
+          "enum": [
+            "auto",
+            "mapped",
+            "default"
+          ]
+        },
+        "outline": {
+          "enum": [
+            "auto",
+            "mapped",
+            "default"
+          ]
+        },
+        "error": {
+          "enum": [
+            "auto",
+            "mapped",
+            "default"
+          ]
+        },
+        "family": {
+          "enum": [
+            "auto",
+            "mapped",
+            "default"
+          ]
+        },
+        "headingFamily": {
+          "enum": [
+            "auto",
+            "mapped",
+            "default"
+          ]
+        },
+        "baseSize": {
+          "enum": [
+            "auto",
+            "mapped",
+            "default"
+          ]
+        },
+        "card": {
+          "enum": [
+            "auto",
+            "mapped",
+            "default"
+          ]
+        },
+        "button": {
+          "enum": [
+            "auto",
+            "mapped",
+            "default"
+          ]
+        },
+        "fill": {
+          "enum": [
+            "auto",
+            "mapped",
+            "default"
+          ]
+        },
+        "height": {
+          "enum": [
+            "auto",
+            "mapped",
+            "default"
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "scheme": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "primary": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            "onPrimary": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            "surface": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            "onSurface": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            "onSurfaceMuted": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            "outline": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            "error": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            }
+          },
+          "minProperties": 1
+        }
+      ]
+    }
+  }
+}

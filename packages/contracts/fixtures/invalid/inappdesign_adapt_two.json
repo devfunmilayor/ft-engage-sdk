@@ -1,0 +1,54 @@
+{
+  "layout": "modal",
+  "position": "center",
+  "adapt": 2,
+  "pages": [
+    {
+      "blocks": [
+        {
+          "type": "heading",
+          "text": "Pay your bill",
+          "align": "center"
+        },
+        {
+          "type": "text",
+          "text": "Due on Friday.",
+          "align": "justify"
+        },
+        {
+          "type": "button",
+          "label": "Pay",
+          "actions": [
+            {
+              "type": "close"
+            }
+          ],
+          "row": 1
+        },
+        {
+          "type": "button",
+          "label": "Later",
+          "actions": [
+            {
+              "type": "close"
+            }
+          ],
+          "row": 1,
+          "style": "text"
+        }
+      ]
+    }
+  ],
+  "style": {
+    "background": "#FFFFFF",
+    "text": "#14161C",
+    "accent": "#0B7A5A",
+    "buttonText": "#FFFFFF",
+    "dark": {
+      "background": "#16181D",
+      "text": "#F2F3F5",
+      "accent": "#7BD8C0",
+      "buttonText": "#0A0B0E"
+    }
+  }
+}
