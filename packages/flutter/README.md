@@ -13,6 +13,22 @@ await engage.track('signup.completed', props: {'plan': 'free'});
 
 Built on `ft_engage_core`. See the repository docs for the API reference and privacy notes.
 
+## In-app messages that match your app
+
+A message set to match your app takes your `Theme` (or `CupertinoTheme`): colours, light or dark, font, and the card and button shapes you have set. A standard theme needs no code. Where `Theme` is not enough, say so once:
+
+```dart
+EngageInApp(
+  engage: engage,
+  design: const EngageDesign(primary: Color(0xFF0B7A5A), radius: 12),
+  child: child!,
+)
+```
+
+`EngageDesign(dark: EngageDesignColors(primary: ...))` gives a different colour in dark mode. A colour set on the campaign wins, then `design`, then `style: InAppStyle(...)`, then your theme. These messages also fit the window (phone, tablet, split screen, landscape), follow right-to-left and reduced motion, grow with text up to 200% and correct weak contrast. Messages saved without this setting look as they did before.
+
+So the console can preview messages in your app's look, `EngageInApp` sends those theme colours, font names, sizes and corner shapes when they change, at most once a day. It never sends text size, contrast or other settings of the person, the window size or anything on screen. Turn it off with `FtEngage.init(shareDesign: false)`; messages still match your app.
+
 ## What was bought
 
 Add a `sku` property to the event that carries the revenue, with the same code the product has in your catalogue. FT.Engage then shows which products sell, which are bought together and how demand is moving. See [the `sku` convention](../../docs/event-naming.md#what-was-bought-sku).

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Adaptive in-app designs: `resolveLook` works out colours, shape, size and rows from a design with `adapt: 1`, the app's theme and the window. `InAppDesign` now reads `adapt`, `style.dark` and each block's `align` and `row`. Nothing draws differently yet.
+- Adaptive in-app designs: `resolveLook` works out colours, shape, size and rows from a design with `adapt: 1`, the app's theme and the window. `InAppDesign` now reads `adapt`, `style.dark` and each block's `align` and `row`.
 - `EngageClient.reportAppLook` sends the app's brand colours, type and shape to `POST /v1/app-look`: only when they change, at most once a day, within the consent gate, and not with `EngageConfig.shareDesign: false`.
 - `EngageConfig.renderer` tells the server, with the in-app feed, what can be drawn.
 
