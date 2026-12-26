@@ -6,6 +6,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 
+import 'app_look.dart';
 import 'attribution.dart';
 import 'deep_link.dart';
 import 'clock.dart';
@@ -227,6 +228,7 @@ class EngageClient {
       await _store.delete(_registerKey);
       await _store.delete(_identifyKey);
       await _store.delete(_logoutKey);
+      await _store.delete(_appLookKey);
       _pendingIssues.clear();
       await _store.delete(_issuesKey);
     }
@@ -586,14 +588,89 @@ class EngageClient {
     final transport = _transport;
     if (transport is! ReadTransport || !canCollect) return null;
     try {
-      final url = _url(
-        '/v1/in-app',
-      ).replace(queryParameters: {'installId': _installId});
+      final url = _url('/v1/in-app').replace(
+        queryParameters: {
+          'installId': _installId,
+          'renderer': ?config.renderer?.toString(),
+        },
+      );
       final response = await (transport as ReadTransport).get(url, _headers);
       return response.status == 200 ? response.body : null;
     } on TransportException {
       return null;
     }
+  }
+
+  static const _appLookKey = 'ft_engage.app_look';
+  Future<bool>? _reportingLook;
+
+  /// Tells FT.Engage the app's brand colours, type and shape, so the console
+  /// can preview messages in them. Sent only when it changed, at most once a
+  /// day, and never without consent or with `shareDesign: false`. The last
+  /// light and dark colours seen are kept and sent together. Returns true when
+  /// the server took this report.
+  Future<bool> reportAppLook(EngageAppLook look) {
+    if (!config.shareDesign || !canCollect) return Future.value(false);
+    final before = _reportingLook ?? Future.value(false);
+    return _reportingLook = before.then(
+      (_) => _sendLook(look).catchError((Object _) => false),
+    );
+  }
+
+  Future<bool> _sendLook(EngageAppLook look) async {
+    Map<String, dynamic> kept = {};
+    try {
+      final raw = await _store.read(_appLookKey);
+      if (raw != null) kept = jsonDecode(raw) as Map<String, dynamic>;
+    } on Object {
+      kept = {};
+    }
+    Map<String, int>? scheme(String mode, Map<String, int>? seen) {
+      final saved = seen ?? (kept[mode] as Map?)?.cast<String, int>();
+      if (saved != null) kept[mode] = saved;
+      return saved;
+    }
+
+    final appVersion = config.appVersion;
+    final body = look.toJson(
+      installId: _installId,
+      sdkVersion: sdkVersion,
+      appVersion: appVersion,
+      light: scheme('light', look.light),
+      dark: scheme('dark', look.dark),
+    );
+    if (body == null) return false;
+    Future<void> keep() => _store.write(_appLookKey, jsonEncode(kept));
+    await keep();
+    final version = '$appVersion|$sdkVersion';
+    if (kept['stopped'] == version) return false;
+    final encoded = jsonEncode(body);
+    final digest = sha256.convert(utf8.encode(encoded)).toString();
+    if (kept['sent'] == digest) return false;
+    final now = _clock.now();
+    final at = DateTime.tryParse('${kept['at']}');
+    if (at != null && now.difference(at) < const Duration(days: 1)) {
+      return false;
+    }
+    await flush(force: true);
+    if (!canCollect) return false;
+    final TransportResponse response;
+    try {
+      response = await _transport.post(_url('/v1/app-look'), _headers, encoded);
+    } on TransportException {
+      return false;
+    }
+    final status = response.status;
+    if (status == 200 || status == 400 || status == 413 || status == 422) {
+      kept['sent'] = digest;
+      kept['at'] = now.toIso8601String();
+    } else if (status == 404 && !response.body.contains('unknown_install')) {
+      kept['stopped'] = version;
+    } else {
+      return false;
+    }
+    await keep();
+    return status == 200;
   }
 
   static const _screensKey = 'ft_engage.screens.sent';
@@ -1100,6 +1177,7 @@ class EngageClient {
       _integrityAtKey,
       _integrityBandKey,
       _consentsKey,
+      _appLookKey,
     ]) {
       await _store.delete(key);
     }

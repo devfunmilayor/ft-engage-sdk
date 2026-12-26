@@ -4,6 +4,7 @@ export 'src/adapt/color.dart' show contrastRatio, ensureContrast, hexColor;
 export 'src/adapt/env.dart';
 export 'src/adapt/look.dart';
 export 'src/adapt/resolve.dart';
+export 'src/app_look.dart';
 export 'src/attribution.dart';
 export 'src/client.dart';
 export 'src/clock.dart';
