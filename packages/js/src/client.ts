@@ -257,6 +257,7 @@ export class FtEngage {
         track: (name, props) => engage.track(name, props),
         fetch: () => engage.fetchInApp(),
         session: () => engage.sessionId,
+        consented: () => engage.consent,
       });
       await inApp.load();
       engage.inApp = inApp;
@@ -345,6 +346,7 @@ export class FtEngage {
       await this.clearQueue();
       await this.forgetReports();
     }
+    this.inApp?.changed();
   }
 
   /**
@@ -997,6 +999,8 @@ export class FtEngage {
     if (kept.stopped === version || (kept.sent === sent && kept.at !== undefined && now - kept.at < 86_400_000)) return false;
     const { appVersion } = this.config;
     const body = { v: 1, ...this.about(), ...(appVersion ? { appVersion: appVersion.slice(0, 32) } : {}), slots };
+    // The server refuses a report from an install it does not know yet.
+    if (this.pendingRegister) await this.flush(true);
     const outcome = await this.sendReport('/v1/slots', JSON.stringify(body));
     if (outcome === 'retry') return false;
     await this.storage.set('slots.report', JSON.stringify(outcome === 'unsupported' ? { stopped: version } : { sent, at: now }));

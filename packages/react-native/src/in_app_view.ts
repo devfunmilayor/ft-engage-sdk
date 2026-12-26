@@ -216,9 +216,15 @@ export interface LookProps extends LookSources {
 export const useAdaptiveLook = (design: InAppDesign | null | undefined, sources: LookSources) => {
   const dark = useColorScheme() === 'dark';
   const { width, height, fontScale } = useWindowDimensions();
+  const [reducedMotion, setReducedMotion] = useState(false);
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then(setReducedMotion)
+      .catch(() => undefined);
+  }, []);
   if (design?.adapt !== 1) return null;
   try {
-    return resolveLook(design, rnLookEnv({ width, height, fontScale, dark, rtl: I18nManager.isRTL }, sources));
+    return resolveLook(design, { ...rnLookEnv({ width, height, fontScale, dark, rtl: I18nManager.isRTL }, sources), reducedMotion });
   } catch {
     return null;
   }

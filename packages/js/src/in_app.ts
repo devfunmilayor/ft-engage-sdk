@@ -105,6 +105,8 @@ export interface InAppOptions {
   refreshEveryMs?: number;
   /** The current session, so a view of a message in a slot is reported once per session. */
   session?: () => string | null;
+  /** False when the person has not agreed or said no: a slot then draws nothing. */
+  consented?: () => boolean;
 }
 
 /**
@@ -228,6 +230,7 @@ export class InAppEngine {
    * recently updated. It has no trigger or show limit. Held-back messages are reported once and passed over.
    */
   slotMessage(slot: string): InAppMessage | null {
+    if (this.options.consented?.() === false) return null;
     const matching = this.list
       .filter((m) => m.slot === slot && m.design !== null && m.design.pages.length > 0 && (m.design.layout === 'banner' || m.design.layout === 'carousel') && !this.history[m.id]?.gone)
       .sort((a, b) => b.priority - a.priority || (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
@@ -255,7 +258,8 @@ export class InAppEngine {
     this.changed();
   }
 
-  private changed() {
+  /** Tells slots to look again, for example after consent changed. */
+  changed() {
     for (const listener of this.changes) listener();
   }
 

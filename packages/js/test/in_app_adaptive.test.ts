@@ -237,6 +237,17 @@ test('a slot draws the highest priority message inside the page, counts one view
   back();
 });
 
+test('a slot empties when the person says no to consent', async () => {
+  const r = await rig([slotted('a', 'Agreed')], { shareDesign: false, requireConsent: false });
+  const p = page(brand);
+  const target = p.document.querySelector('#slot') as unknown as HTMLElement;
+  const stop = mountSlot(r.engage, target, 'home_top');
+  assert.equal((target as any).children.length, 1);
+  await r.engage.setConsent(false);
+  assert.equal((target as any).children.length, 0);
+  stop();
+});
+
 test('cached slot content is there at once, and new content replaces it without an app change', async () => {
   const first = await rig([slotted('a', 'Cached')], { shareDesign: false });
   const offline = await rig([], { storage: first.storage, shareDesign: false, fetch: async () => ({ status: 503 }) });
