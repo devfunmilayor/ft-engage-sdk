@@ -196,7 +196,9 @@ class EngageClient {
           : Map<String, Object?>.from(jsonDecode(rawIdentify) as Map),
       await kv.read(_logoutKey) != null,
       _readIssues(rawIssues),
-    ).._deviceSecret = await keptDeviceSecret(kv);
+    )
+      .._deviceSecret = await keptDeviceSecret(kv)
+      .._showAmounts = await kv.read(_amountsKey) == 'show';
     final interval = config.flushInterval;
     if (interval != null) {
       client._timer = Timer.periodic(
@@ -1259,6 +1261,30 @@ class EngageClient {
     return next;
   }
 
+  static const _amountsKey = 'ft_engage.replay.amounts';
+
+  /// The project's switch to show amounts in replay. Amounts are hidden until
+  /// the server says otherwise.
+  bool get showAmounts => _showAmounts;
+  bool _showAmounts = false;
+
+  Future<void> _keepAmounts(String reply) async {
+    var show = false;
+    try {
+      final body = jsonDecode(reply);
+      show = body is Map && body['showAmounts'] == true;
+    } on FormatException {
+      show = false;
+    }
+    if (show == _showAmounts) return;
+    _showAmounts = show;
+    if (show) {
+      await _store.write(_amountsKey, 'show');
+    } else {
+      await _store.delete(_amountsKey);
+    }
+  }
+
   Future<ReplayDelivery> postReplay(Map<String, Object?> chunk) async {
     if (!canCollect) return ReplayDelivery.dropped;
     try {
@@ -1268,6 +1294,7 @@ class EngageClient {
         jsonEncode(chunk),
       );
       final status = response.status;
+      if (status == 200) await _keepAmounts(response.body);
       if (status == 200) return ReplayDelivery.sent;
       if (status == 403) return ReplayDelivery.disabled;
       if (status == 400 || status == 409 || status == 413 || status == 422) {

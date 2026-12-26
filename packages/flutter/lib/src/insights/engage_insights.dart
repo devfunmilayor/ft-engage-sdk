@@ -372,6 +372,7 @@ class _EngageInsightsState extends State<EngageInsights> {
       boundary,
       config,
       elements: context is Element ? context : null,
+      showAmounts: widget.engage.client.showAmounts,
     );
   }
 

@@ -154,6 +154,7 @@ class ReplayRecorder extends InsightsListener {
         why: _framesThisVisit == 0 && !urgent ? FrameReason.screen : why,
         level: config.level,
         hash: shot.hash,
+        masks: shot.masks,
         error: urgent ? error : null,
       );
       if (!placed) return;

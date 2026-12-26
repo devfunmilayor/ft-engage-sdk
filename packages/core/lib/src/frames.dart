@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'clock.dart';
 import 'replay.dart';
+import 'skeleton.dart';
 import 'storage.dart';
 
 /// What is painted over in a real-screen frame, before it leaves the device.
@@ -41,7 +42,7 @@ enum FrameReason {
 }
 
 /// The version of the masking rules. Sent with every frame for audit.
-const maskingVersion = 2;
+const maskingVersion = 3;
 
 /// How real-screen frames are taken and sent.
 class FrameConfig {
@@ -111,7 +112,11 @@ class CapturedFrame {
     required this.width,
     required this.height,
     required this.hash,
+    this.masks = const [],
   });
+
+  /// Where placeholders were drawn, for replay to animate over them.
+  final List<MaskShape> masks;
 
   final List<int> bytes;
   final String mime;
@@ -264,6 +269,7 @@ extension ReplayFrames on ReplayBuffer {
     String? hash,
     String? error,
     String kind = 'image',
+    List<MaskShape> masks = const [],
   }) => addEvent({
     'k': 'frame',
     'id': id,
@@ -276,5 +282,7 @@ extension ReplayFrames on ReplayBuffer {
     if (error != null && error.isNotEmpty)
       'err': error.length > 120 ? error.substring(0, 120) : error,
     'kind': kind,
+    if (masks.isNotEmpty)
+      'masks': [for (final m in masks.take(100)) m.toJson()],
   });
 }

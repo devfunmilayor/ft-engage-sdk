@@ -119,7 +119,9 @@ void main() {
         ),
       ),
     );
-    expect(_masks().rects, [tester.getRect(find.text('7'))]);
+    final rects = _masks().rects;
+    expect(rects, hasLength(1));
+    expect(rects.single.center, tester.getRect(find.text('7')).center);
   });
 }
 

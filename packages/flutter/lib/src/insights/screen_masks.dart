@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -5,6 +7,7 @@ import 'package:ft_engage_core/ft_engage_core.dart';
 
 import 'engage_marker.dart';
 import 'screen_walk.dart';
+import 'skeleton_paint.dart';
 
 /// What a text field asks for, read from its widgets.
 class FieldHint {
@@ -15,7 +18,11 @@ class FieldHint {
     this.box,
     this.entry = false,
     this.customKeys = false,
+    this.radius = 8,
   });
+
+  /// The corner radius of the field as the app draws it.
+  final double radius;
 
   /// The decorated box around the field, when the app draws one.
   final RenderBox? box;
@@ -71,6 +78,7 @@ Map<RenderEditable, FieldHint> fieldHints(Element root) {
     if (widget is EditableText) {
       final words = <String>[];
       RenderBox? around;
+      var radius = 8.0;
       void take(Element e) {
         final found = e.renderObject;
         if (found is RenderBox) around = found;
@@ -80,6 +88,13 @@ Map<RenderEditable, FieldHint> fieldHints(Element root) {
         final parent = above.widget;
         if (parent is InputDecorator) {
           take(above);
+          final border =
+              parent.decoration.border ??
+              parent.decoration.enabledBorder ??
+              Theme.of(above).inputDecorationTheme.border;
+          radius = border is OutlineInputBorder
+              ? border.borderRadius.topLeft.x
+              : 4;
           final d = parent.decoration;
           words.addAll([
             ?d.labelText,
@@ -109,6 +124,7 @@ Map<RenderEditable, FieldHint> fieldHints(Element root) {
           obscured: widget.obscureText,
           secret: _secretInput(widget),
           box: around,
+          radius: radius,
           entry: _entryInput(widget) || secretEntry(words.join(' ')),
           customKeys:
               widget.readOnly || widget.keyboardType == TextInputType.none,
@@ -124,14 +140,16 @@ Map<RenderEditable, FieldHint> fieldHints(Element root) {
 
 class ScreenMasks {
   const ScreenMasks(
-    this.rects, {
+    this.areas, {
     this.secret = false,
     this.zones = const [],
     this.marked = const [],
     this.keysUnknown = false,
   });
 
-  final List<Rect> rects;
+  final List<MaskArea> areas;
+
+  List<Rect> get rects => [for (final a in areas) a.rect];
 
   /// Where secrets are entered: secure fields, keypads and marked areas.
   final List<Rect> zones;
@@ -160,15 +178,19 @@ ScreenMasks sensitiveMasks(
   Map<RenderEditable, FieldHint> hints = const {},
   Element? elements,
   bool secretName = false,
+  bool showAmounts = false,
 }) {
   final walk = PaintedWalk(elements);
-  final rects = <Rect>[];
+  final areas = <MaskArea>[];
+  final visibleFields = <RenderEditable>{};
+  final fieldClips = <RenderEditable, Rect>{};
   final marked = <Rect>[];
   final zones = <Rect>[];
   final texts = <(RenderParagraph, Rect, String)>[];
   final pressable = <RenderParagraph>{};
   final fields = <(RenderEditable, Rect)>[];
-  void visit(RenderObject object, Rect? clip, bool tappable) {
+  void visit(RenderObject object, Rect? clip, bool tappable, bool shown) {
+    var open = shown;
     final pressed = tappable || _pressable(object);
     if (object is RenderBox && object.hasSize && object.attached) {
       Rect place(Rect local) {
@@ -184,33 +206,57 @@ ScreenMasks sensitiveMasks(
       if (object is RenderEngageMarker && !out) {
         if (object.kind == MarkerKind.sensitive ||
             object.kind == MarkerKind.secure) {
-          rects.add(rect);
+          areas.add(
+            MaskArea(
+              rect,
+              object.kind == MarkerKind.secure
+                  ? MaskKind.keypad
+                  : MaskKind.surface,
+            ),
+          );
           marked.add(rect);
           zones.add(rect);
           return;
         }
+        if (object.kind == MarkerKind.visible) open = true;
       }
       if (_outside(object) && !out) {
-        rects.add(rect);
+        areas.add(MaskArea(rect, MaskKind.surface));
         return;
       }
       if (object is RenderEditable && !out) {
         fields.add((object, rect));
+        if (clip != null) fieldClips[object] = clip;
+        if (open) visibleFields.add(object);
         return;
       }
       if (object is RenderParagraph && !out) {
         final text = object.text.toPlainText();
         texts.add((object, rect, text));
         if (pressed) pressable.add(object);
-        for (final (start, end) in sensitiveSpans(text)) {
+        void cover((int, int) span, MaskKind kind) {
+          final (start, end) = span;
           final boxes = object.getBoxesForSelection(
             TextSelection(baseOffset: start, extentOffset: end),
           );
-          rects.addAll(
+          areas.addAll(
             boxes
                 .map((b) => place(b.toRect()))
-                .where((r) => r.width > 0 && r.height > 0),
+                .where((r) => r.width > 0 && r.height > 0)
+                .map((r) => MaskArea(r, kind)),
           );
+        }
+
+        final secrets = sensitiveSpans(text);
+        for (final span in secrets) {
+          cover(span, _isCard(text, span) ? MaskKind.card : MaskKind.text);
+        }
+        if (!showAmounts && !open) {
+          for (final span in amountSpans(text)) {
+            if (!secrets.any((s) => span.$1 < s.$2 && s.$1 < span.$2)) {
+              cover(span, MaskKind.amount);
+            }
+          }
         }
       }
     }
@@ -220,11 +266,12 @@ ScreenMasks sensitiveMasks(
         child,
         own == null ? clip : (clip == null ? own : clip.intersect(own)),
         pressed,
+        open,
       );
     });
   }
 
-  visit(root, null, false);
+  visit(root, null, false, false);
   final secret = secretName || texts.any((t) => secretText(t.$3));
   var entryFound = false;
   for (final (field, rect) in fields) {
@@ -251,34 +298,61 @@ ScreenMasks sensitiveMasks(
       zones.add(outline);
       if (!hint.customKeys) entryFound = true;
     }
-    if (hideField(
-      value: field.text?.toPlainText() ?? '',
-      label: label,
-      obscured: hint.obscured || field.obscureText,
-      secretKind: hint.secret,
-    )) {
-      rects.add(rect);
+    final value = field.text?.toPlainText() ?? '';
+    final money =
+        !showAmounts &&
+        !visibleFields.contains(field) &&
+        value.trim().isNotEmpty &&
+        (amountLabel(label) || amountSpans(value).isNotEmpty);
+    if (money ||
+        hideField(
+          value: value,
+          label: label,
+          obscured: hint.obscured || field.obscureText,
+          secretKind: hint.secret,
+        )) {
+      var whole = outline.contains(rect.center)
+          ? Rect.fromLTRB(
+              outline.left,
+              outline.top,
+              outline.right,
+              min(outline.bottom, rect.bottom + 16),
+            ).expandToInclude(rect)
+          : rect;
+      final clip = fieldClips[field];
+      if (clip != null) whole = whole.intersect(clip);
+      areas.add(MaskArea(whole, MaskKind.field, hint.radius));
     }
   }
   final pad = _keypad(texts);
   if (pad != null) {
-    rects.add(pad);
+    areas.add(MaskArea(pad, MaskKind.keypad));
     zones.add(pad);
   }
   if (secret) {
     for (final (paragraph, rect, text) in texts) {
       if (!pressable.contains(paragraph) && _short.hasMatch(text)) {
-        rects.add(rect);
+        final dot = Rect.fromCenter(
+          center: rect.center,
+          width: rect.height,
+          height: rect.height,
+        );
+        areas.add(MaskArea(rect.expandToInclude(dot), MaskKind.text));
       }
     }
   }
   return ScreenMasks(
-    rects,
+    areas,
     secret: secret,
     zones: zones,
     marked: marked,
     keysUnknown: secret && pad == null && marked.isEmpty && !entryFound,
   );
+}
+
+bool _isCard(String text, (int, int) span) {
+  final digits = text.substring(span.$1, span.$2).replaceAll(RegExp(r'\D'), '');
+  return FieldPolicy.luhn(digits);
 }
 
 bool _pressable(RenderObject object) =>
