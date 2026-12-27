@@ -26,6 +26,7 @@ public struct InAppStyle: Sendable {
     private static var observer: NSObjectProtocol?
     static weak var overlay: InAppOverlay?
     static weak var adaptiveOverlay: InAppAdaptiveOverlay?
+    private static var overlayFor: String?
     private static var custom: (message: InAppMessage, engine: InAppEngine, timeout: DispatchWorkItem)?
 
     /// Starts drawing messages for `engage`. Call once, after `FtEngageUIKit.start`.
@@ -47,9 +48,13 @@ public struct InAppStyle: Sendable {
     ) {
         guard let engine = engage.inApp else { return }
         stop?()
-        stop = engine.subscribe { message in
+        let drawing = engine.subscribe { message in
             Task { @MainActor in present(message, engage: engage, engine: engine, style: style, open: open, onAction: onAction, onCustom: onCustom, mapped: design) }
         }
+        let withdrawing = engine.onWithdraw { message in
+            Task { @MainActor in withdraw(message.id) }
+        }
+        stop = { drawing(); withdrawing() }
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             Task { await engine.refresh() }
@@ -73,6 +78,14 @@ public struct InAppStyle: Sendable {
         custom = nil
         c.timeout.cancel()
         if clicked { c.engine.clicked(c.message) } else { c.engine.dismissed(c.message) }
+    }
+
+    /// Takes a message down without counting it as closed: the person reached a marked screen.
+    static func withdraw(_ id: String) {
+        guard overlayFor == id else { return }
+        overlayFor = nil
+        overlay?.removeFromSuperview()
+        adaptiveOverlay?.removeFromSuperview()
     }
 
     static func keyWindow() -> UIWindow? {
@@ -114,6 +127,7 @@ public struct InAppStyle: Sendable {
         guard let window = target ?? keyWindow() else { return }
         overlay?.removeFromSuperview()
         adaptiveOverlay?.removeFromSuperview()
+        overlayFor = m.id
         let runner = InAppRunner(message: m, engine: engine, engage: engage, handler: onAction, legacyOpen: open, plain: m.design == nil)
         if let host = InAppAdaptiveOverlay(design: design, window: window, mapped: mapped, style: style, runner: runner) {
             host.engageSensitive = true

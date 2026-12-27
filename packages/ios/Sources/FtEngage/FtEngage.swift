@@ -731,6 +731,7 @@ public actor FtEngage {
         requestId: String? = nil, attemptedEmail: String? = nil, attemptedPhone: String? = nil, props: [String: Any] = [:]
     ) async throws -> Bool {
         guard canCollect else { return false }
+        if kind == .paymentFailed { inApp?.paymentFailed() }
         let issue = try buildIssue(
             installId: installId, kind: kind, at: now(), code: code, message: message, screen: screen ?? screenName,
             httpStatus: httpStatus, requestId: requestId, attemptedEmail: attemptedEmail, attemptedPhone: attemptedPhone, props: props
@@ -761,6 +762,7 @@ public actor FtEngage {
         let session = active()
         let from = screenName
         screenName = clean
+        inApp?.screenChanged(clean)
         fingerprint = nil
         contentOnScreen = 0
         shownErrors.removeAll()

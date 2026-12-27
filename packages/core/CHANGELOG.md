@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `InAppEngine` keeps to the console's attention limits, also offline: a daily pop-up limit, `sensitiveScreens` and `screenChanged` for screens where nothing shows, `withdrawn` for a message that must come down, and promotions held after a failed payment.
+
 ## 0.40.0
 
 - A held-back (holdout) message no longer blocks the pop-ups behind it: it is reported `inapp.held` and the next matching message is offered, as on the other platforms.

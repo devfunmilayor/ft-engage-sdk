@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Attention limits from the console are kept on the device: the daily pop-up limit, screens where nothing shows (also `engage.inApp.sensitiveScreens`), and promotions held after a failed payment. Drawing your own UI: listen to `inApp.onWithdraw`.
+
 ## 0.38.0
 
 - In-app messages, banners and slots draw the font, weight, size, spacing and italic set in the console. A named font must be one your page loads. `InboxMessage` carries `titleFont` and `bodyFont` for your inbox screen.

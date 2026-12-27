@@ -93,6 +93,7 @@ class EngageInApp extends StatefulWidget {
 
 class _EngageInAppState extends State<EngageInApp> {
   StreamSubscription<InAppMessage>? _sub;
+  StreamSubscription<InAppMessage>? _gone;
   InAppMessage? _current;
   bool _selfDrawn = false;
   Timer? _lookTimer;
@@ -101,6 +102,9 @@ class _EngageInAppState extends State<EngageInApp> {
   void initState() {
     super.initState();
     _sub = widget.engage.inApp?.due.listen(_show);
+    _gone = widget.engage.inApp?.withdrawn.listen((m) {
+      if (mounted && _current?.id == m.id) setState(() => _current = null);
+    });
   }
 
   @override
@@ -216,6 +220,7 @@ class _EngageInAppState extends State<EngageInApp> {
   @override
   void dispose() {
     unawaited(_sub?.cancel());
+    unawaited(_gone?.cancel());
     _lookTimer?.cancel();
     super.dispose();
   }
