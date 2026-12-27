@@ -165,6 +165,19 @@ final class InAppImageBlock: UIView {
     private let picture = UIImageView()
     private let spots: [(InAppHotspot, UIButton)]
     private var ratio: NSLayoutConstraint?
+    private var chosenRatio = false
+
+    @MainActor static func show(in view: UIView, fit: String?, aspect: Double?) {
+        guard fit != nil || aspect != nil else { return }
+        if let block = view as? InAppImageBlock {
+            if let fit { block.picture.contentMode = fit == "contain" ? .scaleAspectFit : .scaleAspectFill }
+            if let aspect {
+                block.setRatio(CGFloat(1 / aspect))
+                block.chosenRatio = true
+            }
+        }
+        view.subviews.forEach { show(in: $0, fit: fit, aspect: aspect) }
+    }
 
     @MainActor init(url: URL, alt: String?, aspect: InAppImageAspect, spots: [InAppHotspot], look: InAppLook, runner: InAppRunner) {
         self.spots = spots.map { spot in
@@ -197,7 +210,7 @@ final class InAppImageBlock: UIView {
                 return
             }
             self.picture.image = image
-            if aspect == .fit { self.setRatio(image.size.height / max(1, image.size.width)) }
+            if aspect == .fit && !self.chosenRatio { self.setRatio(image.size.height / max(1, image.size.width)) }
         }
     }
 

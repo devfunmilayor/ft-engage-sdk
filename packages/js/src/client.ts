@@ -37,7 +37,7 @@ import type { EngageDeepLink } from './deep_link.ts';
 export const SDK_VERSION = '0.38.0';
 
 /** What this SDK draws, told to the server with the in-app feed: adaptive designs (1) and slots (2). */
-const RENDERER = 2;
+const RENDERER = 4;
 
 type SlotSeen = { id: string; screen?: string; width?: number; height?: number };
 

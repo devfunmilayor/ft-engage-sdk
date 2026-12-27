@@ -1,5 +1,6 @@
 import 'in_app_block_parse.dart';
 import 'in_app_blocks.dart';
+import 'in_app_size.dart';
 import 'in_app_style.dart';
 
 export 'in_app_blocks.dart';
@@ -24,6 +25,7 @@ class InAppDesign {
     this.custom,
     this.style = const InAppDesignStyle(),
     this.adapt,
+    this.size,
   });
 
   final InAppDesignLayout layout;
@@ -32,6 +34,7 @@ class InAppDesign {
   final Map<String, Object?>? custom;
   final InAppDesignStyle style;
   final int? adapt;
+  final InAppSize? size;
 
   static InAppDesign? tryParse(Object? raw) {
     try {
@@ -58,6 +61,7 @@ class InAppDesign {
             : null,
         style: parseInAppStyle(raw['style']),
         adapt: raw['adapt'] == 1 ? 1 : null,
+        size: InAppSize.tryParse(raw['size']),
       );
     } on Object {
       return null;

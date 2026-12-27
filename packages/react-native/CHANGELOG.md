@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Messages can be sized from the console: width and height as a share of the safe screen with limits in points, corner radius, padding, position and picture fit, with separate values for wide screens. Messages without a size draw as before. Slots follow it too.
 - `EngageInApp` and `EngageSlot` keep to the console's attention limits and take a pop-up down on a marked screen. Needs the matching `@ft-engage/sdk` release.
 - In-app messages set to show when the app opens now show at launch. Before, one that came due before the app drew its first screen was lost, and one that arrived just after opening waited for another start. Returning to the app also reads the messages again, at most every five minutes. Needs the matching `@ft-engage/sdk` release.
 - A failed read of the messages is tried again at the next chance instead of after five minutes.

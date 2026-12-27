@@ -1,7 +1,7 @@
 import Foundation
 
 /// What this SDK draws, told to the server with the in-app feed: adaptive designs (1) and slots (2).
-let inAppRenderer = 2
+let inAppRenderer = 4
 
 /// The brand-level colours, type and shape of one app, sent so the console can preview messages in them. It has no
 /// field for anything about the person, their settings, their screen's size or what is on it.

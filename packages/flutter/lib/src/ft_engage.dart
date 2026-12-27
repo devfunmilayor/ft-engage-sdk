@@ -92,7 +92,7 @@ class FtEngage with WidgetsBindingObserver {
         appVersion: appVersion,
         appId: appId,
         probableMatching: probableMatching,
-        renderer: inAppMessages ? 3 : null,
+        renderer: inAppMessages ? 4 : null,
         shareDesign: shareDesign,
         seal: SealPolicy(
           requireSealed: requireSealed,

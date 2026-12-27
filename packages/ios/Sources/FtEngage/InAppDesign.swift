@@ -220,6 +220,8 @@ public struct InAppDesign: Sendable, Equatable {
     public var adapt: Int?
     /// Alignment and columns, per page and block, in the order of `pages`.
     public var blockLayouts: [[InAppBlockLayout]] = []
+    /// The size chosen in the console. Nil draws the message at its usual size.
+    public var size: InAppSize?
 
     public func blockLayout(_ page: Int, _ block: Int) -> InAppBlockLayout {
         page < blockLayouts.count && block < blockLayouts[page].count ? blockLayouts[page][block] : InAppBlockLayout()
@@ -243,7 +245,7 @@ public struct InAppDesign: Sendable, Equatable {
         return InAppDesign(
             layout: layout, position: (j["position"] as? String).flatMap(InAppPosition.init(rawValue:)), pages: pages,
             style: InAppDesignStyle.parse(j["style"]), customJSON: custom,
-            adapt: EngageJSON.integer(j["adapt"]) == 1 ? 1 : nil, blockLayouts: read.map { $0.map(\.1) }
+            adapt: EngageJSON.integer(j["adapt"]) == 1 ? 1 : nil, blockLayouts: read.map { $0.map(\.1) }, size: InAppSize.parse(j["size"])
         )
     }
 }

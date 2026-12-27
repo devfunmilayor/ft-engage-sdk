@@ -1,3 +1,4 @@
+import { sizeOnScreen, sizedBody, sizedStyle } from './in_app_sized.ts';
 import { createElement as h, useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Animated, I18nManager, Image, Linking, Modal, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { resolveLook } from '@ft-engage/sdk';
@@ -79,9 +80,9 @@ const Entrance = ({ kind, children }: { kind: 'fade' | 'slide' | 'pop' | 'none';
 };
 
 /** Where a card sits: a banner floats over your app and lets touches through around it; everything else is a modal. */
-const Frame = (p: { banner: boolean; position: 'top' | 'center' | 'bottom'; overlay: number; fullscreen: boolean; sheet: boolean; dismissOutside: boolean; onDismiss: () => void; children: unknown }) => {
+const Frame = (p: { margin?: number | undefined; banner: boolean; position: 'top' | 'center' | 'bottom'; overlay: number; fullscreen: boolean; sheet: boolean; dismissOutside: boolean; onDismiss: () => void; children: unknown }) => {
   if (p.banner) {
-    return h(View, { pointerEvents: 'box-none', style: { ...StyleSheet.absoluteFillObject, padding: 12, justifyContent: JUSTIFY[p.position] } }, h(View, { pointerEvents: 'box-none', style: { alignItems: 'center' } }, p.children));
+    return h(View, { pointerEvents: 'box-none', style: { ...StyleSheet.absoluteFillObject, padding: p.margin ?? 12, justifyContent: JUSTIFY[p.position] } }, h(View, { pointerEvents: 'box-none', style: { alignItems: 'center' } }, p.children));
   }
   return h(
     Modal,
@@ -90,7 +91,7 @@ const Frame = (p: { banner: boolean; position: 'top' | 'center' | 'bottom'; over
       Pressable,
       {
         onPress: p.dismissOutside ? p.onDismiss : undefined,
-        style: { flex: 1, padding: p.fullscreen || p.sheet ? 0 : 16, justifyContent: p.fullscreen ? 'center' : JUSTIFY[p.position], alignItems: 'center', backgroundColor: p.fullscreen ? 'transparent' : `rgba(0,0,0,${p.overlay})` },
+        style: { flex: 1, padding: p.fullscreen || p.sheet ? 0 : (p.margin ?? 16), justifyContent: p.fullscreen ? 'center' : JUSTIFY[p.position], alignItems: 'center', backgroundColor: p.fullscreen ? 'transparent' : `rgba(0,0,0,${p.overlay})` },
       },
       h(Pressable, { onPress: () => undefined, style: { width: '100%', alignItems: 'center', ...(p.fullscreen ? { flex: 1 } : {}) } }, p.children),
     ),
@@ -102,8 +103,11 @@ const DesignCard = ({ message, design, look, controller, inline, fonts }: { mess
   const last = design.pages.length - 1;
   const ui = useMemo(() => ({ page: (n: number) => setPage(Math.max(0, Math.min(last, n))) }), [last]);
   const swipe = useMemo(() => ({ x: 0 }), []);
+  const screen = useWindowDimensions();
+  const bars = Platform.OS === 'ios' ? { top: 47, bottom: 34, left: 0, right: 0 } : { top: 24, bottom: 0, left: 0, right: 0 };
+  const sized = sizeOnScreen(design, inline ? { ...screen, width: screen.width - 32 } : screen, inline ? { top: 0, bottom: 0, left: 0, right: 0 } : bars);
   const ctx: BlockContext = {
-    look: { ...look, fonts },
+    look: { ...look, fonts, imageFit: sized?.fit, imageAspect: sized?.aspect },
     press: (actions, label) => void (inline ? controller.pressInSlot(message, actions, label, ui) : controller.press(message, actions, label, ui)),
     rate: (event, value) => controller.rate(message, event, value),
     copy: (text) => controller.copy(message, text, ui),
@@ -147,29 +151,32 @@ const DesignCard = ({ message, design, look, controller, inline, fonts }: { mess
     paddingRight: banner ? 44 : layout === 'image' ? 0 : 20,
     ...(fullscreen ? { flex: 1, justifyContent: 'center' } : {}),
     ...(inline ? { borderWidth: 1, borderColor: look.line } : layout === 'image' ? {} : { shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 24, elevation: 12 }),
+    ...(sized ? { paddingTop: close && layout !== 'image' ? 44 : (sized.padding ?? 0), ...sizedStyle(sized, layout) } : {}),
   };
   const card = h(
     View,
     { accessibilityViewIsModal: !banner, accessibilityLabel: heading && heading.type === 'heading' ? heading.text : undefined, style: cardStyle },
-    h(
-      View,
-      {
-        onTouchStart: (e: { nativeEvent: { pageX: number } }) => void (swipe.x = e.nativeEvent.pageX),
-        onTouchEnd: (e: { nativeEvent: { pageX: number } }) => {
-          const dx = e.nativeEvent.pageX - swipe.x;
-          if (design.pages.length > 1 && Math.abs(dx) > 50) ui.page(page + (dx < 0 ? 1 : -1));
+    ((content: unknown) => (sized ? sizedBody(sized, layout, content) : content))(
+      h(
+        View,
+        {
+          onTouchStart: (e: { nativeEvent: { pageX: number } }) => void (swipe.x = e.nativeEvent.pageX),
+          onTouchEnd: (e: { nativeEvent: { pageX: number } }) => {
+            const dx = e.nativeEvent.pageX - swipe.x;
+            if (design.pages.length > 1 && Math.abs(dx) > 50) ui.page(page + (dx < 0 ? 1 : -1));
+          },
         },
-      },
-      ...pages.map((b, i) => h(Block, { key: `${page}-${i}`, block: b, ctx, index: i })),
-    ),
+        ...pages.map((b, i) => h(Block, { key: `${page}-${i}`, block: b, ctx, index: i })),
+      ),
+    ) as never,
     dots,
     close,
   );
-  if (inline) return card;
+  if (inline) return sized ? h(View, { style: { alignItems: 'center' } }, card) : card;
   const animation = design.style.animation ?? (layout === 'sheet' || banner ? 'slide' : fullscreen ? 'fade' : 'pop');
   return h(
     Frame,
-    { banner, position: design.position, overlay: design.style.overlay ?? 0.45, fullscreen, sheet: layout === 'sheet', dismissOutside: design.style.dismissOnTapOutside !== false && OUTSIDE.includes(layout), onDismiss: () => controller.dismiss(message) },
+    { banner, position: sized?.position ?? design.position, margin: sized?.margin, overlay: design.style.overlay ?? 0.45, fullscreen, sheet: layout === 'sheet', dismissOutside: design.style.dismissOnTapOutside !== false && OUTSIDE.includes(layout), onDismiss: () => controller.dismiss(message) },
     h(Entrance, { kind: animation }, card),
   );
 };

@@ -50,6 +50,7 @@ internal class AspectImage(private val activity: Activity, private val look: Loo
     private val ratio = when (block.aspect) { "square" -> 1f; "tall" -> 4f / 3f; else -> 9f / 16f }
     private val fit = block.aspect == "fit"
     private var loadedRatio: Float? = null
+    private var chosenRatio: Float? = null
     private val spots = block.hotspots
 
     init {
@@ -93,9 +94,15 @@ internal class AspectImage(private val activity: Activity, private val look: Loo
         setOnClickListener { onTap(h.actions, h.label) }
     }
 
+    fun choose(scale: ImageView.ScaleType?, heightOverWidth: Float?) {
+        scale?.let { picture.scaleType = it }
+        chosenRatio = heightOverWidth
+        requestLayout()
+    }
+
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val w = MeasureSpec.getSize(widthSpec)
-        val r = if (fit) (loadedRatio ?: ratio) else ratio
+        val r = chosenRatio ?: if (fit) (loadedRatio ?: ratio) else ratio
         val h = (w * r).roundToInt()
         super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
     }

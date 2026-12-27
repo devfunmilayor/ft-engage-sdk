@@ -1,8 +1,9 @@
 // An adaptive design (`adapt: 1`) drawn from its resolved look. Saved designs without it never come here.
 import { createElement as h, useState } from 'react';
-import { I18nManager, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { I18nManager, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { DesignBlock, EngageLook, InAppDesign, InAppMessage } from '@ft-engage/sdk';
 import { Block } from './in_app_blocks.ts';
+import { sizeOnScreen, sizedBody, sizedStyle } from './in_app_sized.ts';
 import type { AdaptiveStyle, BlockContext, Look } from './in_app_blocks.ts';
 import type { inAppController } from './in_app_controller.ts';
 import type { EngageFonts } from './in_app_font.ts';
@@ -85,11 +86,13 @@ export const AdaptiveCard = ({
   const presentation = inline ? 'inline' : frame.presentation;
   const radius = banner ? Math.min(20, look.shape.card) : look.shape.card;
   const safe = insets ?? (Platform.OS === 'ios' ? { top: 47, bottom: 34, left: 0, right: 0 } : { top: 24, bottom: 0, left: 0, right: 0 });
-  const width = frame.width;
+  const screen = useWindowDimensions();
+  const sized = sizeOnScreen(design, inline ? { ...screen, width: screen.width - 32 } : screen, inline ? { top: 0, bottom: 0, left: 0, right: 0 } : safe);
+  const width = sized?.width ?? frame.width;
   const blocks = design.pages[page]?.blocks ?? [];
 
   const context = (b: DesignBlock): BlockContext => ({
-    look: { ...blockLook(design, look, b), fonts },
+    look: { ...blockLook(design, look, b), fonts, imageFit: sized?.fit, imageAspect: sized?.aspect },
     press: (a, label) => actions.press(a, label, goto),
     rate: (event, value) => actions.rate(event, value),
     copy: (text) => actions.copy(text, goto),
@@ -174,22 +177,25 @@ export const AdaptiveCard = ({
         paddingTop: full ? safe.top : 4,
         paddingBottom: side + (full || sheet ? safe.bottom : 0),
         ...(inline ? { borderWidth: 1, borderColor: c.outline } : full ? {} : { shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 24, elevation: 12 }),
+        ...(sized ? sizedStyle(sized, design.layout) : {}),
       },
     },
     close,
-    inline ? content : h(ScrollView, { key: 'scroll', style: { flexGrow: 0, flexShrink: 1 } }, content),
+    sized ? sizedBody(sized, design.layout, content) : inline ? content : h(ScrollView, { key: 'scroll', style: { flexGrow: 0, flexShrink: 1 } }, content),
     dots,
   );
 
-  if (inline) return card;
+  if (inline) return sized ? h(View, { style: { alignItems: 'center' } }, card) : card;
+  const place = sized?.position ?? frame.place;
+  const gutter = (inset: number) => (sized ? Math.max(sized.margin, inset) : Math.max(16, inset));
   if (presentation === 'banner') {
-    const bottom = frame.place === 'bottom' || frame.place === 'bottomEnd';
+    const bottom = place === 'bottom' || place === 'bottomEnd';
     const end = frame.place === 'topEnd' || frame.place === 'bottomEnd';
     return h(
       View,
       {
         pointerEvents: 'box-none',
-        style: { ...StyleSheet.absoluteFillObject, justifyContent: bottom ? 'flex-end' : 'flex-start', alignItems: end ? 'flex-end' : 'center', paddingTop: Math.max(16, safe.top), paddingBottom: Math.max(16, safe.bottom), paddingLeft: Math.max(16, safe.left), paddingRight: Math.max(16, safe.right) },
+        style: { ...StyleSheet.absoluteFillObject, justifyContent: bottom ? 'flex-end' : 'flex-start', alignItems: end ? 'flex-end' : 'center', paddingTop: gutter(safe.top), paddingBottom: gutter(safe.bottom), paddingLeft: gutter(safe.left), paddingRight: gutter(safe.right) },
       },
       card,
     );
@@ -208,8 +214,8 @@ export const AdaptiveCard = ({
           flex: 1,
           backgroundColor: overlay,
           alignItems: 'center',
-          justifyContent: sheet || frame.place === 'bottom' ? 'flex-end' : frame.place === 'top' ? 'flex-start' : 'center',
-          ...(full || sheet ? {} : { padding: 16, paddingTop: Math.max(16, safe.top), paddingBottom: Math.max(16, safe.bottom) }),
+          justifyContent: sheet || place === 'bottom' ? 'flex-end' : place === 'top' ? 'flex-start' : 'center',
+          ...(full || sheet ? {} : { padding: sized ? sized.margin : 16, paddingTop: gutter(safe.top), paddingBottom: gutter(safe.bottom) }),
         },
       },
       h(Pressable, { accessible: false, onPress: () => undefined, style: { width: '100%', alignItems: 'center', ...(full ? { flex: 1 } : { maxHeight: '100%' }) } }, card),

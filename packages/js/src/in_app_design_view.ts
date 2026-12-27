@@ -4,6 +4,7 @@ import { countsAsTap, runActions } from './in_app_actions.ts';
 import { adaptiveCss } from './in_app_adaptive_css.ts';
 import type { ActionEnv, EngageAction } from './in_app_actions.ts';
 import { countdownText } from './in_app_design.ts';
+import { sizeOnPage, sizedCss } from './in_app_size_css.ts';
 import { fontCss } from './in_app_font.ts';
 import type { DesignBlock, InAppDesign } from './in_app_design.ts';
 import type { InAppMessage } from './in_app.ts';
@@ -136,6 +137,7 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
     gone = true;
     timers.forEach((t) => t.clear());
     doc.removeEventListener('keydown', onKey);
+    if (d.size) doc.defaultView?.removeEventListener('resize', paint);
     unwatch?.();
     host.remove();
     try {
@@ -357,10 +359,14 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
       const clamp = adaptive.frame.maxLines !== null && !inline;
       for (const page of blockEls) for (const node of page) if (node.tagName === 'H2' || node.tagName === 'P') node.className = clamp ? 'clamp' : '';
     }
+    const sized = sizeOnPage(doc, d, inline, host);
+    if (sized) style.textContent += sizedCss(sized, d.layout, inline);
     arrange();
   };
   paint();
+  if (d.size) doc.defaultView?.addEventListener('resize', paint);
   const measure = () => {
+    if (inline && d.size) paint();
     if (!adaptive) return;
     for (const node of Array.from(card.querySelectorAll('.clamp')) as HTMLElement[]) {
       if (!(node.scrollHeight > node.clientHeight + 1)) continue;

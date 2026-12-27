@@ -252,7 +252,7 @@ object FtEngageInApp {
             if (handler != null && payload != null) {
                 custom[m.id] = c.engine to m
                 c.engine.shown(m)
-                handler(payload + ("messageId" to m.id))
+                handler(payload + ("messageId" to m.id) + listOfNotNull(design.size?.let { "engageSize" to it }))
                 return null
             }
             if (design.pages.isEmpty()) design = plainDesign(m)
@@ -293,19 +293,25 @@ object FtEngageInApp {
         }
         val bare = layout == "image"
         val full = layout == "fullscreen"
-        val holder = savedCard(activity, design, look, m.title, inline = false, onButton, { event, value -> c.track(event, mapOf("message" to m.id, "value" to value)) }, ::leave).also { pager = it.second }.first
+        val sized = design.size?.on(activity, layout)
+        val holder = savedCard(activity, design, look, m.title, inline = false, onButton, { event, value -> c.track(event, mapOf("message" to m.id, "value" to value)) }, ::leave, sized).also { pager = it.second }.first
+        sized?.let { showPictures(holder, it.fit, it.aspect) }
+        val tall = sized?.height?.let { look.dp(it.toFloat()) } ?: ViewGroup.LayoutParams.WRAP_CONTENT
         val shell = FrameLayout(activity)
         when {
             full -> {
                 shell.setBackgroundColor(look.background)
                 shell.isClickable = true
                 val scroll = ScrollView(activity).apply { isFillViewport = true; setPadding(look.dp(8f), look.dp(48f), look.dp(8f), look.dp(24f)) }
-                scroll.addView(holder, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+                val column = sized?.width?.let { look.dp(it.toFloat()) } ?: ViewGroup.LayoutParams.MATCH_PARENT
+                scroll.addView(holder, FrameLayout.LayoutParams(column, tall, Gravity.CENTER))
                 shell.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
             layout == "banner" -> {
                 shell.setPadding(look.dp(12f), look.dp(40f), look.dp(12f), look.dp(24f))
-                shell.addView(holder, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                val wide = sized?.width?.let { look.dp(it.toFloat()) } ?: ViewGroup.LayoutParams.MATCH_PARENT
+                sized?.let { val gap = look.dp(it.margin.toFloat()); shell.setPadding(gap, look.dp(40f), gap, look.dp(24f)) }
+                shell.addView(holder, FrameLayout.LayoutParams(wide, tall, Gravity.CENTER_HORIZONTAL))
             }
             else -> {
                 shell.setBackgroundColor(Color.argb((look.overlay * 255).toInt(), 0, 0, 0))
@@ -313,9 +319,16 @@ object FtEngageInApp {
                 if (look.dismissOnTapOutside != false) shell.setOnClickListener { leave() }
                 val sheet = layout == "sheet"
                 shell.setPadding(if (sheet) 0 else look.dp(16f), look.dp(40f), if (sheet) 0 else look.dp(16f), if (sheet) 0 else look.dp(24f))
-                val width = if (sheet) ViewGroup.LayoutParams.MATCH_PARENT else look.dp(420f).coerceAtMost(activity.resources.displayMetrics.widthPixels - look.dp(32f))
+                val usual = if (sheet) ViewGroup.LayoutParams.MATCH_PARENT else look.dp(420f).coerceAtMost(activity.resources.displayMetrics.widthPixels - look.dp(32f))
+                val width = sized?.width?.let { look.dp(it.toFloat()) } ?: usual
+                if (sized != null && !sheet) {
+                    val edges = safeEdges(activity)
+                    val gap = look.dp(sized.margin.toFloat())
+                    shell.setPadding(maxOf(gap, edges[0]), maxOf(gap, edges[1]), maxOf(gap, edges[2]), maxOf(gap, edges[3]))
+                }
                 val gravity = (if (sheet) Gravity.BOTTOM else when (position) { InAppPosition.TOP -> Gravity.TOP; InAppPosition.CENTER -> Gravity.CENTER_VERTICAL; InAppPosition.BOTTOM -> Gravity.BOTTOM }) or Gravity.CENTER_HORIZONTAL
-                shell.addView(holder, FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, gravity))
+                val placed = if (sheet) gravity else gravityFor(sized?.position, gravity and Gravity.VERTICAL_GRAVITY_MASK) or Gravity.CENTER_HORIZONTAL
+                shell.addView(holder, FrameLayout.LayoutParams(width, tall, placed))
             }
         }
         layer = shell
@@ -340,6 +353,7 @@ object FtEngageInApp {
     private fun savedCard(
         activity: Activity, design: InAppDesign, look: Look, title: String, inline: Boolean,
         onButton: (List<EngageAction>, String?) -> Unit, onRate: (String, Int) -> Unit, onClose: () -> Unit,
+        sized: FrameSize? = null,
     ): Pair<FrameLayout, Pager?> {
         val layout = if (design.layout == "custom") "modal" else design.layout
         val blocks = BlockViews(activity, look, onButton, onRate)
@@ -354,13 +368,15 @@ object FtEngageInApp {
 
         val bare = layout == "image"
         val full = layout == "fullscreen"
+        val corner = sized?.radius?.let { look.dp(it.toFloat()).toFloat() } ?: look.radiusPx
         val card = FrameLayout(activity).apply {
-            val pad = if (bare) 0 else look.dp(20f)
-            setPadding(pad, pad, pad, pad)
+            val pad = sized?.padding?.let { look.dp(it.toFloat()) } ?: if (bare) 0 else look.dp(20f)
+            val head = if (sized != null && !bare && look.closeButton != false) maxOf(pad, look.dp(48f)) else pad
+            setPadding(pad, head, pad, pad)
             background = when {
                 bare || full -> null
-                layout == "sheet" -> GradientDrawable().apply { setColor(look.background); val r = look.radiusPx; cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
-                else -> GradientDrawable().apply { setColor(look.background); cornerRadius = look.radiusPx }
+                layout == "sheet" -> GradientDrawable().apply { setColor(look.background); val r = corner; cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+                else -> GradientDrawable().apply { setColor(look.background); cornerRadius = corner }
             }
             if (inline) {
                 val line = if (night(activity)) Color.argb(46, 242, 243, 245) else Color.argb(41, 20, 22, 28)
@@ -371,7 +387,11 @@ object FtEngageInApp {
                 if (android.os.Build.VERSION.SDK_INT >= 28) accessibilityPaneTitle = title
             }
             isClickable = true
-            addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            val body = if (sized == null || full) content else ScrollView(activity).apply {
+                isVerticalScrollBarEnabled = false
+                addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            addView(body, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         val closeButton = TextView(activity).apply {
             text = "×"
@@ -389,7 +409,7 @@ object FtEngageInApp {
             setOnClickListener { onClose() }
         }
         val holder = FrameLayout(activity).apply {
-            addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (full) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (full || sized?.height != null) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT))
             if (look.closeButton != false) addView(closeButton, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.TOP))
         }
         return holder to pager

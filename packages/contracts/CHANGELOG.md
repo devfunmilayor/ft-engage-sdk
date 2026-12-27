@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Messages can be sized from the console: width and height as a share of the safe screen with limits in points, corner radius, padding, position and picture fit, with separate values for wide screens. Messages without a size draw as before. `size` in the in-app design schema and `in_app_size` fixtures.
 - `in_app_design`: an optional `font` (`family`, `weight`, `size`, `lineHeight`, `letterSpacing`, `italic`) on heading, text, button, rating, countdown and code blocks. Released SDKs ignore it.
 - `replay`: a `zonetap` event (the area where a secret was entered, never a point) and optional `masks` on a `frame` event (shapes and numbers only). Released SDKs send neither, so they are unaffected. Deploy the server with these before any SDK that sends them.
 - `fixtures/conformance/sensitive_spans.json`: the covered parts, the same on every platform.

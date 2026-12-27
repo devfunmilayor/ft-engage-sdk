@@ -6,7 +6,7 @@ import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 /** What this SDK draws, told to the server with the in-app feed: adaptive designs (1) and slots (2). */
-internal const val IN_APP_RENDERER = 2
+internal const val IN_APP_RENDERER = 4
 
 internal val delayed = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "ft-engage-reports").apply { isDaemon = true } }
 

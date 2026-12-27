@@ -190,7 +190,7 @@ test('a short banner cuts long text and offers More; a short modal puts the pict
 const banner = (title: string) => ({ layout: 'banner', adapt: 1, pages: [{ blocks: [{ type: 'heading', text: title }, { type: 'button', label: 'Go', actions: [{ type: 'openScreen', route: '/cards' }] }] }] });
 const slotted = (id: string, title: string, extra: Record<string, unknown> = {}) => feed(banner(title), { id, slot: 'home_top', trigger: { event: 'app.opened' }, layout: 'banner', ...extra });
 
-test('a slot message never shows over the app, and the feed is asked with renderer=2', async () => {
+test('a slot message never shows over the app, and the feed is asked with renderer=4', async () => {
   const r = await rig([slotted('s1', 'In a slot')], { shareDesign: false });
   const p = page(brand);
   const stop = mountInApp(r.engage, { document: p.document });
@@ -201,10 +201,10 @@ test('a slot message never shows over the app, and the feed is asked with render
   assert.equal(p.body.children.length, 1);
   const asked = r.of('/v1/in-app');
   assert.equal(asked[0]!.query.get('renderer'), null);
-  assert.equal(asked.at(-1)!.query.get('renderer'), '2');
+  assert.equal(asked.at(-1)!.query.get('renderer'), '4');
   stop();
   const again = await rig([], { storage: r.storage, shareDesign: false });
-  assert.equal(again.of('/v1/in-app')[0]!.query.get('renderer'), '2');
+  assert.equal(again.of('/v1/in-app')[0]!.query.get('renderer'), '4');
 });
 
 test('a slot draws the highest priority message inside the page, counts one view, and a close hands over to the next', async () => {

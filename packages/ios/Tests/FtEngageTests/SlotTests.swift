@@ -90,10 +90,10 @@ final class SlotTests: XCTestCase {
         _ = await engage.fetchInApp()
         XCTAssertFalse(server.feeds.last!.contains("renderer"))
         await engage.drawsInApp()
-        XCTAssertTrue(server.feeds.last!.hasSuffix("&renderer=2"), server.feeds.last!)
+        XCTAssertTrue(server.feeds.last!.hasSuffix("&renderer=4"), server.feeds.last!)
         let next = try make(server, Clock(), storage)
         _ = await next.fetchInApp()
-        XCTAssertTrue(server.feeds.last!.hasSuffix("&renderer=2"), "kept")
+        XCTAssertTrue(server.feeds.last!.hasSuffix("&renderer=4"), "kept")
     }
 
     func testTheAppLookIsSentWhenItChangesAtMostOnceADay() async throws {

@@ -40,6 +40,9 @@ export interface Look {
   radius: number;
   line: string;
   fonts?: EngageFonts | undefined;
+  /** How a sized message shows its pictures. */
+  imageFit?: 'cover' | 'contain' | null | undefined;
+  imageAspect?: number | null | undefined;
 }
 
 export interface BlockContext {
@@ -60,8 +63,8 @@ const Img = ({ block, ctx }: { block: Extract<DesignBlock, { type: 'image' }>; c
   const ratio = block.aspect === 'fit' ? 1 : ASPECT[block.aspect];
   return h(
     View,
-    { style: { width: '100%', ...(fit ? { height: 180 } : { aspectRatio: ratio }), borderRadius: Math.max(0, ctx.look.radius - 6), overflow: 'hidden', backgroundColor: ctx.look.line, marginBottom: ctx.look.adaptive ? 0 : 12 } },
-    h(Image, { source: { uri: block.url }, accessibilityLabel: block.alt || undefined, accessibilityIgnoresInvertColors: true, resizeMode: fit ? 'contain' : 'cover', onError: () => setBroken(true), style: { width: '100%', height: '100%' } }),
+    { style: { width: '100%', ...(ctx.look.imageAspect ? { aspectRatio: ctx.look.imageAspect } : fit ? { height: 180 } : { aspectRatio: ratio }), borderRadius: Math.max(0, ctx.look.radius - 6), overflow: 'hidden', backgroundColor: ctx.look.line, marginBottom: ctx.look.adaptive ? 0 : 12 } },
+    h(Image, { source: { uri: block.url }, accessibilityLabel: block.alt || undefined, accessibilityIgnoresInvertColors: true, resizeMode: ctx.look.imageFit ?? (fit ? 'contain' : 'cover'), onError: () => setBroken(true), style: { width: '100%', height: '100%' } }),
     ...block.hotspots.map((s, i) =>
       h(Pressable, {
         key: `hot${i}`,

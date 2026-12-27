@@ -95,7 +95,7 @@ test('an adaptive design is drawn in the app theme, aligned, with its row side b
   await view.settle();
   assert.equal(view.all((n) => n.type === 'Modal').length, 0);
   assert.deepEqual(await events(), [['inapp.shown', 'm1'], ['inapp.clicked', 'm1'], ['bill.pay', 'm1']]);
-  assert.equal(calls.filter((c) => c.path === '/v1/in-app').at(-1)!.search.includes('renderer=2'), true);
+  assert.equal(calls.filter((c) => c.path === '/v1/in-app').at(-1)!.search.includes('renderer=4'), true);
   view.unmount();
 });
 
