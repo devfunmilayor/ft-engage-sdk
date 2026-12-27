@@ -14,7 +14,13 @@ class MaskArea {
 }
 
 /// The colour around [area], read only from pixels outside every hidden area.
-int _surface(ByteData pixels, int width, int height, Rect area, List<Rect> all) {
+int _surface(
+  ByteData pixels,
+  int width,
+  int height,
+  Rect area,
+  List<Rect> all,
+) {
   final found = <int>[];
   void take(double x, double y) {
     final at = Offset(x, y);
@@ -134,10 +140,7 @@ void _draw(Canvas canvas, MaskShape shape, SkeletonInk ink, double scale) {
       for (var i = 0; i < 12; i++) {
         canvas.drawCircle(
           box.topLeft +
-              Offset(
-                (i % 3 + 0.5) * cell.width,
-                (i ~/ 3 + 0.5) * cell.height,
-              ),
+              Offset((i % 3 + 0.5) * cell.width, (i ~/ 3 + 0.5) * cell.height),
           dot,
           _fill(ink.base),
         );
@@ -146,18 +149,30 @@ void _draw(Canvas canvas, MaskShape shape, SkeletonInk ink, double scale) {
     case MaskKind.image:
       canvas.drawRRect(round(box, r), _fill(ink.light));
       if (box.height >= 56 * scale) {
-        pill(box.left + box.width * 0.2, box.center.dy - bar, box.width * 0.6,
-            bar * 0.8);
-        pill(box.left + box.width * 0.3, box.center.dy + bar * 0.4,
-            box.width * 0.4, bar * 0.8);
+        pill(
+          box.left + box.width * 0.2,
+          box.center.dy - bar,
+          box.width * 0.6,
+          bar * 0.8,
+        );
+        pill(
+          box.left + box.width * 0.3,
+          box.center.dy + bar * 0.4,
+          box.width * 0.4,
+          bar * 0.8,
+        );
       }
     case MaskKind.text:
     case MaskKind.amount:
       canvas.drawRRect(round(box, r), _fill(ink.base));
   }
   if (box.height >= 14 * scale && box.width >= 56 * scale) {
-    _lock(canvas, Offset(box.right - 10 * scale, box.top + 7 * scale), scale,
-        ink.mark);
+    _lock(
+      canvas,
+      Offset(box.right - 10 * scale, box.top + 7 * scale),
+      scale,
+      ink.mark,
+    );
   }
 }
 

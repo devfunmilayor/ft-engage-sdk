@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.40.0
 
 - A design saved without `adapt: 1` is now drawn in a slot as saved, as on web, React Native and Flutter, not adapted to the app.
 - In-app messages, banners and slots draw the font, weight, size, spacing and italic set in the console (`InAppFont`), with the system text size. A named font is a `res/font` name. `InboxMessage` carries `titleFont` and `bodyFont`.

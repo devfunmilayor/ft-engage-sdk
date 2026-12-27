@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.40.0
 
 - A held-back (holdout) message no longer blocks the pop-ups behind it on the same event. Needs the core release with this change.
 - In-app messages, banners and slots draw the font, weight, size, spacing and italic set in the console, and `EngageInbox` draws the inbox ones. A named font must be one your app ships. Sizes still follow the person's text size. Needs the core release that has `InAppFont`.

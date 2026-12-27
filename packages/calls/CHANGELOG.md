@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.40.0
+
+- Works with `ft_engage_core` and `ft_engage_flutter` 0.40.0.
+
 ## 0.39.0
 
 - Chat, calls and inbox are tied to this device: the SDK makes a secret, keeps it with the install id and sends it with its requests, so a key and an install id are no longer enough to read them. Upgrade this package together with the core: an older one cannot signal a call once the device has a secret.

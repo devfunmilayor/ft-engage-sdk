@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.38.0
 
 - In-app messages, banners and slots draw the font, weight, size, spacing and italic set in the console. List your own fonts in the new `fonts` prop of `EngageInApp` and `EngageSlot`. Needs the matching `@ft-engage/sdk` release.
 - Replay masking uses the same rules as the iOS and Android SDKs, including the full list of field names.

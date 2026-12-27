@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.38.0
 
 - In-app messages, banners and slots draw the font, weight, size, spacing and italic set in the console. A named font must be one your page loads. `InboxMessage` carries `titleFont` and `bodyFont` for your inbox screen.
 - Replay privacy: a touch on a PIN pad, a secure field or a sensitive area is kept as that area only (`zonetap`), once when entry starts and once when it ends. No key, position, label or keypad digit leaves the device. Touches elsewhere on the same screen are now recorded.

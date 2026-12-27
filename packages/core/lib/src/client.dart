@@ -178,27 +178,28 @@ class EngageClient {
     final rawRegister = await kv.read(_registerKey);
     final rawIdentify = await kv.read(_identifyKey);
     final rawIssues = await kv.read(_issuesKey);
-    final client = EngageClient._(
-      config,
-      kv,
-      _sealedWhenRequired(config, transport),
-      clock,
-      generator,
-      queue,
-      installId,
-      await kv.read(_userKey),
-      consent,
-      rawRegister == null
-          ? null
-          : Map<String, Object?>.from(jsonDecode(rawRegister) as Map),
-      rawIdentify == null
-          ? null
-          : Map<String, Object?>.from(jsonDecode(rawIdentify) as Map),
-      await kv.read(_logoutKey) != null,
-      _readIssues(rawIssues),
-    )
-      .._deviceSecret = await keptDeviceSecret(kv)
-      .._showAmounts = await kv.read(_amountsKey) == 'show';
+    final client =
+        EngageClient._(
+            config,
+            kv,
+            _sealedWhenRequired(config, transport),
+            clock,
+            generator,
+            queue,
+            installId,
+            await kv.read(_userKey),
+            consent,
+            rawRegister == null
+                ? null
+                : Map<String, Object?>.from(jsonDecode(rawRegister) as Map),
+            rawIdentify == null
+                ? null
+                : Map<String, Object?>.from(jsonDecode(rawIdentify) as Map),
+            await kv.read(_logoutKey) != null,
+            _readIssues(rawIssues),
+          )
+          .._deviceSecret = await keptDeviceSecret(kv)
+          .._showAmounts = await kv.read(_amountsKey) == 'show';
     final interval = config.flushInterval;
     if (interval != null) {
       client._timer = Timer.periodic(
