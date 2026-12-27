@@ -34,6 +34,17 @@ class InboxTest {
         assertNull(Inbox.parse("not json"))
     }
 
+    @Test fun aCardKeepsItsButtonsCategoryPinAndExpiry() {
+        val card = Inbox.parse("""{"messages":[{"id":"m1","title":"Offer","category":"Offers","pinned":true,"expiresAt":"2026-12-04T10:00:00Z","buttons":[{"label":"Pay","link":"/pay"},{"link":"/nameless"},{"label":"Later"}]},{"id":"m2","title":"Old"}]}""")!!.messages
+        assertEquals(listOf(InboxButton("Pay", "/pay"), InboxButton("Later", null)), card[0].buttons)
+        assertEquals("Offers", card[0].category)
+        assertTrue(card[0].pinned)
+        assertEquals("2026-12-04T10:00:00Z", card[0].expiresAt)
+        assertTrue(card[1].buttons.isEmpty())
+        assertNull(card[1].category)
+        assertFalse(card[1].pinned)
+    }
+
     @Test fun aTappedPushGivesBackItsDeepLink() {
         val e = FtEngage(EngageConfig("pk_test_android", "https://api.example.com"), MemoryStorage(), FakeTransport(), { 1_796_000_000_000L }, Executor { it.run() })
         assertEquals("kudi://cards", e.pushOpened(mapOf("stepId" to "s1", "deepLink" to "kudi://cards")))

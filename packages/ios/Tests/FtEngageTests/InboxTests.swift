@@ -34,6 +34,17 @@ final class InboxTests: XCTestCase {
         XCTAssertNil(Inbox.parse(Data("nope".utf8)))
     }
 
+    func testACardKeepsItsButtonsCategoryPinAndExpiry() throws {
+        let feed = #"{"messages":[{"id":"m1","title":"Offer","category":"Offers","pinned":true,"expiresAt":"2026-12-04T10:00:00Z","buttons":[{"label":"Pay","link":"/pay"},{"link":"/nameless"},{"label":"Later"}]},{"id":"m2","title":"Old"}]}"#
+        let messages = try XCTUnwrap(Inbox.parse(Data(feed.utf8))).messages
+        XCTAssertEqual(messages[0].buttons, [InboxButton(label: "Pay", link: "/pay"), InboxButton(label: "Later", link: nil)])
+        XCTAssertEqual(messages[0].category, "Offers")
+        XCTAssertTrue(messages[0].pinned)
+        XCTAssertNotNil(messages[0].expiresAt)
+        XCTAssertTrue(messages[1].buttons.isEmpty)
+        XCTAssertFalse(messages[1].pinned)
+    }
+
     func testATappedPushGivesBackItsDeepLink() async throws {
         let engage = try FtEngage(config: EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com")!), storage: MemoryStorage(), transport: FakeTransport())
         let link = await engage.pushOpened(["stepId": "s1", "deepLink": "kudi://cards"])

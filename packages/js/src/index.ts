@@ -23,7 +23,7 @@ export type { ChatAttachment, ChatConversation, ChatMessage, ChatMeta, ChatSnaps
 export { mergeMessages } from './chat/merge.ts';
 export { LiveLink } from './live_link.ts';
 export type { SealPolicy } from './seal_policy.ts';
-export type { Inbox, InboxMessage } from './inbox.ts';
+export type { Inbox, InboxButton, InboxMessage } from './inbox.ts';
 export { createInboxStore } from './inbox_store.ts';
 export type { InboxState, InboxStore } from './inbox_store.ts';
 export { InAppEngine, parseInApp } from './in_app.ts';

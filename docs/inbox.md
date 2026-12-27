@@ -1,8 +1,10 @@
 # App Inbox
 
-The App Inbox keeps messages in the app until the person reads or removes them, like a notification centre. Send an **inbox** campaign from the console: it costs nothing, needs no push permission, and reaches each person once, on every device they use. Messages expire after 30 days.
+The App Inbox keeps messages in the app until the person reads or removes them, like a notification centre. Send an **inbox** campaign from the console: it costs nothing, needs no push permission, and reaches each person once, on every device they use. Messages expire after 30 days unless the campaign says otherwise (1 to 90 days).
 
 Each message has a title, a body, an optional image and an optional deep link. Reading a message counts as read on the campaign.
+
+A campaign can make the message a card: up to two buttons (each with a label and a link), a category, a pin and an expiry. `EngageInbox` draws the card. A tapped button calls `onOpen` with the message carrying the button's link as its `deepLink`, so code that follows `deepLink` needs no change. On other platforms read `buttons`, `category`, `pinned` and `expiresAt` from the message and draw them in your own screen. SDKs released before cards show the title, body, picture and link.
 
 | Platform | Read the inbox | Mark read | Remove |
 |---|---|---|---|
