@@ -34,7 +34,7 @@ import { SupportCall } from './support_call.ts';
 import { DeepLinkHub, deepLinkFromBody } from './deep_link.ts';
 import type { EngageDeepLink } from './deep_link.ts';
 
-export const SDK_VERSION = '0.38.0';
+export const SDK_VERSION = '0.39.0';
 
 /** What this SDK draws, told to the server with the in-app feed: adaptive designs (1) and slots (2). */
 const RENDERER = 4;

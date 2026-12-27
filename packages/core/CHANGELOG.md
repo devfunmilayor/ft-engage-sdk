@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.41.0
 
 - Messages can be sized from the console: width and height as a share of the safe screen with limits in points, corner radius, padding, position and picture fit, with separate values for wide screens. Messages without a size draw as before. `InAppSize` and `resolveInAppSize`.
 - `InAppEngine` keeps to the console's attention limits, also offline: a daily pop-up limit, `sensitiveScreens` and `screenChanged` for screens where nothing shows, `withdrawn` for a message that must come down, and promotions held after a failed payment.

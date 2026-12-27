@@ -83,10 +83,7 @@ void main() {
   });
 
   test('what is not a promotion passes the limit and is not counted', () async {
-    body = feed(
-      {'popupDailyCap': 1},
-      [message('note', essential: true)],
-    );
+    body = feed({'popupDailyCap': 1}, [message('note', essential: true)]);
     final engine = make();
     await engine.load();
     await engine.refresh();
@@ -99,10 +96,7 @@ void main() {
       {
         'sensitiveScreens': ['otp'],
       },
-      [
-        message('a'),
-        message('reply', essential: true, direct: true),
-      ],
+      [message('a'), message('reply', essential: true, direct: true)],
     );
     final engine = make();
     await engine.load();

@@ -105,10 +105,7 @@ class InAppCalm {
 
   Future<void> popupShown() async {
     final now = _clock.now();
-    _popups = [
-      ..._popups.where((t) => t.isAfter(now.subtract(_day))),
-      now,
-    ];
+    _popups = [..._popups.where((t) => t.isAfter(now.subtract(_day))), now];
     await _save();
   }
 

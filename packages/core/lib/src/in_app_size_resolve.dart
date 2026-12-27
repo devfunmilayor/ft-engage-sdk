@@ -69,9 +69,11 @@ InAppFrameSize? resolveInAppSize(
 ) {
   final box = size?.boxFor(window.width);
   if (box == null || box.isEmpty) return null;
-  final roomW = math.max(0, (window.width - window.safeLeft - window.safeRight))
+  final roomW = math
+      .max(0, (window.width - window.safeLeft - window.safeRight))
       .floor();
-  final roomH = math.max(0, (window.height - window.safeTop - window.safeBottom))
+  final roomH = math
+      .max(0, (window.height - window.safeTop - window.safeBottom))
       .floor();
   final share = layout == 'banner'
       ? 0.5

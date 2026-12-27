@@ -202,7 +202,8 @@ class InAppEngine {
   static const closedKey = 'ft_engage.in_app.closed';
 
   final InAppCalm _calm;
-  final StreamController<InAppMessage> _withdrawn = StreamController.broadcast();
+  final StreamController<InAppMessage> _withdrawn =
+      StreamController.broadcast();
   InAppMessage? _showing;
 
   final KeyValueStore _store;
@@ -454,10 +455,7 @@ class InAppEngine {
   /// the device so it works offline. Each kind of help shows at most once a
   /// day.
   void offerHelp(String code, ({String title, String body}) help) {
-    if (_onScreen != null ||
-        _waiting ||
-        !_due.hasListener ||
-        _calm.sensitive) {
+    if (_onScreen != null || _waiting || !_due.hasListener || _calm.sensitive) {
       return;
     }
     final id = 'help_$code';

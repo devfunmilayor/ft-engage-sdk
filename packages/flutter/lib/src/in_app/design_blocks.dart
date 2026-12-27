@@ -197,12 +197,14 @@ class DesignImage extends StatelessWidget {
         ],
       );
     }
-    final ratio = chosen?.aspect ?? switch (block.aspect) {
-      InAppImageAspect.wide => 16 / 9,
-      InAppImageAspect.square => 1.0,
-      InAppImageAspect.tall => 3 / 4,
-      InAppImageAspect.fit => null,
-    };
+    final ratio =
+        chosen?.aspect ??
+        switch (block.aspect) {
+          InAppImageAspect.wide => 16 / 9,
+          InAppImageAspect.square => 1.0,
+          InAppImageAspect.tall => 3 / 4,
+          InAppImageAspect.fit => null,
+        };
     return ClipRRect(
       key: const Key('ft-in-app-image'),
       borderRadius: BorderRadius.circular(radius.clamp(0, 16)),

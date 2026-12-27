@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.39.0
 
 - Messages can be sized from the console: width and height as a share of the safe screen with limits in points, corner radius, padding, position and picture fit, with separate values for wide screens. Messages without a size draw as before. Slots follow it too.
 - `EngageInApp` and `EngageSlot` keep to the console's attention limits and take a pop-up down on a marked screen. Needs the matching `@ft-engage/sdk` release.

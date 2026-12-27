@@ -71,7 +71,7 @@ class MySource implements PushSource, PushChanges, PushPermission {
 
 ## Report deliveries and opens
 
-With `FirebasePushSource`, `FtEngage.init` itself reports arrivals while the app is open and taps that bring it back from the background (from the release after 0.40.0). Still start a `PushTracker`, which also reports the tap that launched a closed app, the most common open, and hands you links and buttons. On 0.40.0 and earlier nothing is reported without it:
+With `FirebasePushSource`, `FtEngage.init` itself reports arrivals while the app is open and taps that bring it back from the background (from 0.41.0). Still start a `PushTracker`, which also reports the tap that launched a closed app, the most common open, and hands you links and buttons. On 0.40.0 and earlier nothing is reported without it:
 
 ```dart
 final tracker = PushTracker(track: engage.track);

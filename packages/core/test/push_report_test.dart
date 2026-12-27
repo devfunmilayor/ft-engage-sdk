@@ -39,7 +39,10 @@ void main() {
     final transport = ScriptedTransport();
     final client = await makeClient(transport: transport);
     await client.pushOpened({'stepId': 'send-1'});
-    await client.track('push.opened', props: {'send': 'send-1', 'button': 'b1'});
+    await client.track(
+      'push.opened',
+      props: {'send': 'send-1', 'button': 'b1'},
+    );
     await client.flush();
     expect(await sent(transport), hasLength(2));
   });

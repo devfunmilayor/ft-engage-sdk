@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.41.0
+
+- Works with `ft_engage_core` and `ft_engage_flutter` 0.41.0.
+
 ## 0.40.0
 
 - Works with `ft_engage_core` and `ft_engage_flutter` 0.40.0.

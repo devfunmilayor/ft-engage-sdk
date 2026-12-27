@@ -94,7 +94,8 @@ class AdaptiveDesignView extends StatelessWidget {
       banner ? look.cardRadius.clamp(0, 20).toDouble() : theme.radius,
     );
     final sized = inline ? null : frameSizeOf(context, design);
-    final side = sized?.padding?.toDouble() ?? look.space * (_banner ? 1.5 : 2.5);
+    final side =
+        sized?.padding?.toDouble() ?? look.space * (_banner ? 1.5 : 2.5);
     final corner = sized?.radius == null
         ? radius
         : Radius.circular(sized!.radius!.toDouble());
@@ -116,7 +117,9 @@ class AdaptiveDesignView extends StatelessWidget {
       ),
     );
     if (full && sized != null) {
-      content = Center(child: SizedMessage(size: sized, child: content));
+      content = Center(
+        child: SizedMessage(size: sized, child: content),
+      );
     }
     content = PictureSizing(size: sized, child: content);
     if (full) content = SafeArea(child: content);
@@ -142,9 +145,7 @@ class AdaptiveDesignView extends StatelessWidget {
             bottom: !sheet,
             child: LayoutBuilder(
               builder: (context, box) {
-                final margin = sheet
-                    ? 0.0
-                    : sized?.margin.toDouble() ?? 16.0;
+                final margin = sheet ? 0.0 : sized?.margin.toDouble() ?? 16.0;
                 final room = max(0.0, box.maxHeight - margin * 2);
                 final height = MediaQuery.sizeOf(context).height;
                 return Align(

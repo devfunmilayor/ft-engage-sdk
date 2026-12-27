@@ -225,15 +225,8 @@ class _InAppDesignViewState extends State<InAppDesignView> {
           )
         : const SizedBox(height: 8);
 
-    Widget framed(InAppFrameSize? sized) => _card(
-      context,
-      theme,
-      background,
-      close,
-      page,
-      position,
-      sized,
-    );
+    Widget framed(InAppFrameSize? sized) =>
+        _card(context, theme, background, close, page, position, sized);
     if (!inline) return framed(frameSizeOf(context, _d));
     if (_d.size == null) return framed(null);
     return LayoutBuilder(
@@ -295,7 +288,9 @@ class _InAppDesignViewState extends State<InAppDesignView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               close,
-              Flexible(child: SingleChildScrollView(primary: false, child: page)),
+              Flexible(
+                child: SingleChildScrollView(primary: false, child: page),
+              ),
             ],
           );
     final card = Material(
