@@ -49,6 +49,7 @@ class FtEngage with WidgetsBindingObserver {
   final InAppEngine? inApp;
   PushState? _lastPush;
   StreamSubscription<void>? _pushChanges;
+  final List<StreamSubscription<Map<String, Object?>>> _pushReceipts = [];
   bool _observing = false;
 
   static Future<FtEngage> init({
@@ -173,6 +174,22 @@ class FtEngage with WidgetsBindingObserver {
         (_) => unawaited(instance._syncRegistration()),
         onError: (Object _) {},
       );
+    }
+    if (pushSource is PushReceipts) {
+      final receipts = pushSource as PushReceipts;
+      instance._pushReceipts
+        ..add(
+          receipts.received.listen(
+            (data) => unawaited(client.pushReceived(data)),
+            onError: (Object _) {},
+          ),
+        )
+        ..add(
+          receipts.opened.listen(
+            (data) => unawaited(client.pushOpened(data)),
+            onError: (Object _) {},
+          ),
+        );
     }
     await instance._syncRegistration();
     final inApp = instance.inApp;
@@ -451,6 +468,10 @@ class FtEngage with WidgetsBindingObserver {
     _observing = false;
     unawaited(_pushChanges?.cancel());
     _pushChanges = null;
+    for (final subscription in _pushReceipts) {
+      unawaited(subscription.cancel());
+    }
+    _pushReceipts.clear();
     insights?.dropZone();
     replay?.dispose();
     unawaited(inApp?.dispose() ?? Future<void>.value());

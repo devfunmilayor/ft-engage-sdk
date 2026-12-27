@@ -71,7 +71,7 @@ class MySource implements PushSource, PushChanges, PushPermission {
 
 ## Report deliveries and opens
 
-Start a `PushTracker` after `FtEngage.init` so the console can show how many people received and opened each push campaign, the way it does for email:
+With `FirebasePushSource`, `FtEngage.init` itself reports arrivals while the app is open and taps that bring it back from the background (from the release after 0.40.0). Still start a `PushTracker`, which also reports the tap that launched a closed app, the most common open, and hands you links and buttons. On 0.40.0 and earlier nothing is reported without it:
 
 ```dart
 final tracker = PushTracker(track: engage.track);

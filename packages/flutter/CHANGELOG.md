@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A push source that implements `PushReceipts` is listened to from `FtEngage.init`, so arrivals and taps are reported without starting a tracker. Needs the core release with `pushReceived`.
+
 ## 0.40.0
 
 - A held-back (holdout) message no longer blocks the pop-ups behind it on the same event. Needs the core release with this change.
