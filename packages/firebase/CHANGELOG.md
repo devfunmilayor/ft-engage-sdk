@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.41.0
+
+- Works with `ft_engage_core` and `ft_engage_flutter` 0.41.0.
+- `FirebasePushSource` reports notifications that arrive while the app is open and taps that bring it back from the background. Keep `PushTracker` for the tap that launches a closed app, and for links and buttons. Nothing is counted twice.
+
 ## 0.40.0
 
 - Works with `ft_engage_core` and `ft_engage_flutter` 0.40.0.

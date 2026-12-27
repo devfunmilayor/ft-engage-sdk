@@ -34,10 +34,10 @@ import { SupportCall } from './support_call.ts';
 import { DeepLinkHub, deepLinkFromBody } from './deep_link.ts';
 import type { EngageDeepLink } from './deep_link.ts';
 
-export const SDK_VERSION = '0.38.0';
+export const SDK_VERSION = '0.39.0';
 
 /** What this SDK draws, told to the server with the in-app feed: adaptive designs (1) and slots (2). */
-const RENDERER = 2;
+const RENDERER = 4;
 
 type SlotSeen = { id: string; screen?: string; width?: number; height?: number };
 
@@ -427,6 +427,7 @@ export class FtEngage {
     await this.storage.set('issues', JSON.stringify(this.pendingIssues));
     await this.flush(true);
     const delivered = !this.pendingIssues.includes(issue);
+    if (kind === 'payment_failed') this.inApp?.paymentFailed();
     if (delivered) await this.inApp?.refresh(true);
     return delivered;
   }
@@ -504,6 +505,7 @@ export class FtEngage {
     const from = this.screenName;
     this.endZone();
     this.screenName = clean;
+    this.inApp?.screenChanged(clean);
     this.fingerprint = null;
     this.contentOnScreen = 0;
     this.shownErrors.clear();
@@ -934,7 +936,7 @@ export class FtEngage {
     if (!this.consent) return null;
     await this.flush(true);
     const renderer = this.renderer === null ? '' : `&renderer=${this.renderer}`;
-    const url = `${this.config.endpoint.replace(/\/+$/, '')}/v1/in-app?installId=${encodeURIComponent(this.installId)}${renderer}`;
+    const url = `${this.config.endpoint.replace(/\/+$/, '')}/v1/in-app?installId=${encodeURIComponent(this.installId)}${renderer}&opens=1`;
     const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
     if (this.config.appId) headers['x-engage-app'] = this.config.appId;
     try {

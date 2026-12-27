@@ -64,6 +64,7 @@ internal static partial class Program
             var register = api.To("/v1/register").Single();
             Check(register.Headers["authorization"] == "Bearer pk_test_abc" && register.Headers["x-engage-app"] == "com.example.game", "headers");
             Check((string)register.Body["installId"] == client.InstallId && client.InstallId.Length == 29, "install id");
+            Check(register.Headers["x-engage-device-secret"].Length == 64, "device secret");
             var event_ = api.Events().Single(e => (string)e["name"] == "purchase.completed");
             var money = (Dictionary<string, object>)event_["revenue"];
             Check((long)money["amount"] == 150000 && (string)money["currency"] == "NGN", "revenue");

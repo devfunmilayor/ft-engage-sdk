@@ -38,6 +38,12 @@ test('the inbox lists messages, and reading or removing one tells the server', a
   assert.deepEqual(parseInbox(null), { unread: 0, messages: [] });
 });
 
+test('a card keeps its buttons, category, pin and expiry, and a plain message gains nothing', () => {
+  const [card, plain] = parseInbox({ messages: [{ id: 'm1', title: 'Offer', category: 'Offers', pinned: true, expiresAt: '2026-12-04T10:00:00Z', buttons: [{ label: 'Pay', link: '/pay' }, { link: '/nameless' }, { label: 'Later' }] }, { id: 'm2', title: 'Old' }] }).messages;
+  assert.deepEqual([card?.buttons, card?.category, card?.pinned, card?.expiresAt], [[{ label: 'Pay', link: '/pay' }, { label: 'Later', link: null }], 'Offers', true, '2026-12-04T10:00:00Z']);
+  assert.deepEqual(['buttons', 'category', 'pinned', 'expiresAt'].filter((k) => k in plain!), []);
+});
+
 test('a tapped push gives back its deep link, and the service worker opens a web link from it', async () => {
   const r = await rig();
   assert.equal(r.engage.pushOpened({ stepId: 's1', deepLink: 'kudi://cards/new' }), 'kudi://cards/new');

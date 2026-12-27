@@ -1,3 +1,4 @@
+import { InAppCalm } from './in_app_calm.ts';
 import { parseDesign } from './in_app_design.ts';
 import type { InAppDesign } from './in_app_design.ts';
 import type { KeyValueStorage } from './storage.ts';
@@ -32,7 +33,11 @@ export interface InAppMessage {
   holdout: boolean;
   /** The place inside your screens this message fills, instead of showing over the app. */
   slot?: string;
+  /** Not a promotion: never held back, and not counted towards the daily pop-up limit. */
+  essential?: boolean;
 }
+
+const ANSWER_WITHIN_MS = 30_000;
 
 /** An id a slot can have. */
 export const SLOT_ID = /^[a-z][a-z0-9_]{0,39}$/;
@@ -84,6 +89,7 @@ export const parseInApp = (raw: unknown): InAppMessage | null => {
     priority: clamp(j.priority, 0, 100, 50),
     holdout: j.holdout === true,
     ...(typeof j.slot === 'string' && SLOT_ID.test(j.slot) ? { slot: j.slot } : {}),
+    ...(j.essential === true ? { essential: true } : {}),
   };
 };
 
@@ -122,12 +128,43 @@ export class InAppEngine {
   private readonly viewed = new Map<string, string | null>();
   private onScreen: string | null = null;
   private waiting = false;
+  /** A message that came due before anything could draw it, as at launch. */
+  private parked: InAppMessage | null = null;
+  /** Events that matched nothing, so a message that arrives moments later can still answer them. */
+  private readonly unanswered = new Map<string, { screen: string | null; at: number }>();
   private fetchedAt = 0;
   private readonly listeners = new Set<(m: InAppMessage) => void>();
   private readonly options: InAppOptions;
 
+  private readonly calm: InAppCalm;
+  private readonly withdrawals = new Set<(m: InAppMessage) => void>();
+  private showing: InAppMessage | null = null;
+
   constructor(options: InAppOptions) {
     this.options = options;
+    this.calm = new InAppCalm(options.storage, options.now);
+  }
+
+  /** Screens where nothing shows, besides those marked in the console. Use the names you report as screens. */
+  set sensitiveScreens(screens: Iterable<string>) {
+    this.quieten(() => (this.calm.appScreens = new Set(screens)));
+  }
+
+  /** The person is now on `screen`. */
+  screenChanged(screen: string) {
+    this.quieten(() => (this.calm.screen = screen));
+  }
+
+  /** A payment just failed: promotions wait if the console says so. */
+  paymentFailed() {
+    this.calm.paymentFailed();
+    this.changed();
+  }
+
+  /** Listen for a message on screen that must be taken down, because the person reached a marked screen. */
+  onWithdraw(listener: (m: InAppMessage) => void): () => void {
+    this.withdrawals.add(listener);
+    return () => this.withdrawals.delete(listener);
   }
 
   get messages(): readonly InAppMessage[] {
@@ -137,6 +174,8 @@ export class InAppEngine {
   async load() {
     this.raw = (await this.options.storage.get('inapp.messages')) ?? '{"messages":[]}';
     this.list = parseFeed(this.raw) ?? [];
+    this.calm.read(this.raw);
+    await this.calm.load();
     try {
       this.history = JSON.parse((await this.options.storage.get('inapp.history')) ?? '{}');
     } catch {
@@ -148,32 +187,55 @@ export class InAppEngine {
   async refresh(force = false) {
     const now = this.options.now().getTime();
     if (!force && this.fetchedAt && now - this.fetchedAt < (this.options.refreshEveryMs ?? 300_000)) return;
+    const before = this.fetchedAt;
     this.fetchedAt = now;
     const turn = ++this.turn;
     const body = await this.options.fetch().catch(() => null);
     const parsed = parseFeed(body);
     // An answer that arrives after a newer request's is out of date.
-    if (parsed === null || turn !== this.turn) return;
+    if (turn !== this.turn) return;
+    if (parsed === null) {
+      // Nothing was learned, so the next call may try again at once.
+      this.fetchedAt = before;
+      return;
+    }
     this.list = parsed;
+    this.calm.read(body);
     await this.options.storage.set('inapp.messages', body!);
     this.changed();
     this.offerDirect();
+    this.answerRecent();
   }
 
   /** Called with every tracked event. Offers at most one matching message. */
   onEvent(name: string, screen: string | null) {
-    if (name.startsWith('inapp.') || this.onScreen !== null || this.waiting) return;
+    if (screen !== null) this.screenChanged(screen);
+    if (name.startsWith('inapp.')) return;
+    if (this.calm.note(name)) this.changed();
+    this.match(name, screen, this.options.now().getTime());
+  }
+
+  /**
+   * Offers a message for an event that happened `at`. Kept apart from `onEvent` so an event answered late does not
+   * move the screen back or start a payment hold again.
+   */
+  private match(name: string, screen: string | null, at: number) {
+    if (this.onScreen !== null || this.waiting) return;
     const now = this.options.now().getTime();
     const matching = this.list.filter((m) => !m.slot && m.triggerEvent === name && (m.triggerScreen === null || m.triggerScreen === screen) && this.allowed(m, now));
     for (const m of matching) if (m.holdout && !this.history[m.id]?.held) this.hold(m);
     const pick = matching
       .filter((m) => !m.holdout)
       .sort((a, b) => b.priority - a.priority || (b.updatedAt ?? now) - (a.updatedAt ?? now))[0];
-    if (!pick) return;
+    if (!pick) {
+      if (this.unanswered.size < 50 || this.unanswered.has(name)) this.unanswered.set(name, { screen, at });
+      return;
+    }
+    this.unanswered.delete(name);
     this.waiting = true;
     setTimeout(() => {
       this.waiting = false;
-      if (this.onScreen !== null) return;
+      if (this.onScreen !== null || !this.calm.allowsPopup(pick.essential === true)) return;
       this.offer(pick);
     }, pick.delayMs);
   }
@@ -181,10 +243,12 @@ export class InAppEngine {
   /** Listen for messages to draw. Returns a function that stops listening. */
   subscribe(listener: (m: InAppMessage) => void): () => void {
     this.listeners.add(listener);
+    if (this.parked) queueMicrotask(() => this.offerParked());
     return () => this.listeners.delete(listener);
   }
 
   async shown(m: InAppMessage) {
+    if (!m.essential && !m.slot) this.calm.popupShown();
     const seen = this.history[m.id];
     this.history[m.id] = { shows: (seen?.shows ?? 0) + 1, last: this.options.now().getTime(), ...(seen?.held ? { held: true } : {}) };
     await this.options.storage.set('inapp.history', JSON.stringify(this.history));
@@ -202,7 +266,7 @@ export class InAppEngine {
 
   /** The message left the screen after a tap was already reported. */
   release(m: InAppMessage) {
-    if (this.onScreen === m.id) this.onScreen = null;
+    this.free(m);
   }
 
   dismissed(m: InAppMessage) {
@@ -213,6 +277,10 @@ export class InAppEngine {
     this.list = [];
     this.history = {};
     this.onScreen = null;
+    this.showing = null;
+    this.parked = null;
+    this.unanswered.clear();
+    await this.calm.forget();
     this.viewed.clear();
     await this.options.storage.remove('inapp.messages');
     await this.options.storage.remove('inapp.history');
@@ -232,7 +300,7 @@ export class InAppEngine {
   slotMessage(slot: string): InAppMessage | null {
     if (this.options.consented?.() === false) return null;
     const matching = this.list
-      .filter((m) => m.slot === slot && m.design !== null && m.design.pages.length > 0 && (m.design.layout === 'banner' || m.design.layout === 'carousel') && !this.history[m.id]?.gone)
+      .filter((m) => m.slot === slot && m.design !== null && m.design.pages.length > 0 && (m.design.layout === 'banner' || m.design.layout === 'carousel') && !this.history[m.id]?.gone && this.calm.allowsSlot(m.essential === true))
       .sort((a, b) => b.priority - a.priority || (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
     for (const m of matching) {
       if (!m.holdout) return m;
@@ -264,7 +332,7 @@ export class InAppEngine {
   }
 
   private close(name: string, m: InAppMessage, props: Record<string, string> = {}) {
-    if (this.onScreen === m.id) this.onScreen = null;
+    this.free(m);
     this.options.track(name, { message: m.id, ...props });
   }
 
@@ -275,7 +343,27 @@ export class InAppEngine {
     this.options.track('inapp.held', { message: m.id });
   }
 
+  private free(m: InAppMessage) {
+    if (this.onScreen !== m.id) return;
+    this.onScreen = null;
+    this.showing = null;
+  }
+
+  private quieten(change: () => void) {
+    const was = this.calm.sensitive;
+    change();
+    if (was === this.calm.sensitive) return;
+    const showing = this.showing;
+    if (this.calm.sensitive && showing) {
+      this.showing = null;
+      this.onScreen = null;
+      for (const listener of this.withdrawals) listener(showing);
+    }
+    this.changed();
+  }
+
   private allowed(m: InAppMessage, now: number): boolean {
+    if (!m.slot && !this.calm.allowsPopup(m.essential === true)) return false;
     const seen = this.history[m.id];
     if (!seen) return true;
     if (seen.shows >= m.maxShows) return false;
@@ -287,8 +375,9 @@ export class InAppEngine {
    * kind of help shows at most once a day.
    */
   offerHelp(code: string, help: { title: string; body: string }) {
-    if (this.onScreen !== null || this.waiting) return;
+    if (this.onScreen !== null || this.waiting || this.calm.sensitive) return;
     const m: InAppMessage = {
+      essential: true,
       id: `help_${code}`,
       triggerEvent: 'ui.struggle',
       triggerScreen: null,
@@ -311,7 +400,7 @@ export class InAppEngine {
     };
     const seen = this.history[m.id];
     if (seen && this.options.now().getTime() - seen.last < 24 * 3_600_000) return;
-    this.offer(m);
+    if (this.listeners.size > 0) this.offer(m);
   }
 
   private offerDirect() {
@@ -321,9 +410,30 @@ export class InAppEngine {
     if (pick) this.offer(pick);
   }
 
+  private offerParked() {
+    const kept = this.parked;
+    if (!kept || this.onScreen !== null || this.waiting || this.listeners.size === 0) return;
+    this.parked = null;
+    // It may have been paused or changed since.
+    const m = this.list.find((x) => x.id === kept.id);
+    if (m && this.allowed(m, this.options.now().getTime())) this.offer(m);
+  }
+
+  private answerRecent() {
+    const now = this.options.now().getTime();
+    for (const [name, e] of [...this.unanswered]) {
+      if (now - e.at > ANSWER_WITHIN_MS) this.unanswered.delete(name);
+      else this.match(name, e.screen, e.at);
+    }
+  }
+
   private offer(m: InAppMessage) {
-    if (this.listeners.size === 0) return;
+    if (this.listeners.size === 0) {
+      if (!this.parked || m.priority > this.parked.priority) this.parked = m;
+      return;
+    }
     this.onScreen = m.id;
+    this.showing = m;
     for (const listener of this.listeners) listener(m);
   }
 }

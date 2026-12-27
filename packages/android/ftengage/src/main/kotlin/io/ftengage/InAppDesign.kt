@@ -105,6 +105,8 @@ class InAppDesign internal constructor(
     internal val adapt: Int? = null,
     /** Alignment and columns, per page and block, in the order of [pages]. */
     internal val layouts: List<List<BlockLayout>> = emptyList(),
+    /** The size chosen in the console; null draws it at its usual size. */
+    val size: InAppSize? = null,
 ) {
     internal fun blockLayout(page: Int, block: Int): BlockLayout = layouts.getOrNull(page)?.getOrNull(block) ?: BlockLayout()
 
@@ -207,6 +209,7 @@ class InAppDesign internal constructor(
             )
             return InAppDesign(layout, InAppPosition.entries.firstOrNull { it.wire == j.opt("position") }, pages, j.optJSONObject("custom")?.let(::map), style,
                 if (j.opt("adapt") == 1) 1 else null, read.map { page -> page.map { it.second } },
+                InAppSize.parse(j.optJSONObject("size")),
             )
         }
     }

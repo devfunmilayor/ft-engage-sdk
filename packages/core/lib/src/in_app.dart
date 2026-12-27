@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'clock.dart';
 import 'engage_action.dart';
+import 'in_app_calm.dart';
 import 'in_app_design.dart';
 import 'storage.dart';
 
@@ -40,6 +41,7 @@ class InAppMessage {
     this.priority = 50,
     this.holdout = false,
     this.slot,
+    this.essential = false,
   }) : _position = position,
        _parts = parts;
 
@@ -81,6 +83,10 @@ class InAppMessage {
   /// The place inside your screens this message fills, instead of showing
   /// over the app.
   final String? slot;
+
+  /// Not a promotion: never held back, and not counted towards the daily
+  /// pop-up limit.
+  final bool essential;
 
   /// What tapping a plain message's button does.
   EngageAction? get plainAction => EngageAction.fromLink(actionUrl);
@@ -154,6 +160,7 @@ class InAppMessage {
         priority: (j['priority'] as int? ?? 50).clamp(0, 100),
         holdout: j['holdout'] == true,
         slot: _slot(j['slot']),
+        essential: j['essential'] == true,
       );
     } on Object {
       return null;
@@ -186,12 +193,18 @@ class InAppEngine {
        _store = store,
        _clock = clock,
        _track = track,
-       _fetch = fetch;
+       _fetch = fetch,
+       _calm = InAppCalm(store, clock);
 
   static const messagesKey = 'ft_engage.in_app.messages';
   static const historyKey = 'ft_engage.in_app.history';
   static const heldKey = 'ft_engage.in_app.held';
   static const closedKey = 'ft_engage.in_app.closed';
+
+  final InAppCalm _calm;
+  final StreamController<InAppMessage> _withdrawn =
+      StreamController.broadcast();
+  InAppMessage? _showing;
 
   final KeyValueStore _store;
   final Clock _clock;
@@ -210,7 +223,9 @@ class InAppEngine {
   final Map<String, Object?> _viewed = {};
   Set<String> _closed = {};
   int _turn = 0;
-  final StreamController<InAppMessage> _due = StreamController.broadcast();
+  late final StreamController<InAppMessage> _due = StreamController.broadcast(
+    onListen: () => scheduleMicrotask(_offerParked),
+  );
 
   List<InAppMessage> _messages = const [];
   Map<String, ({int shows, DateTime last})> _history = {};
@@ -219,12 +234,55 @@ class InAppEngine {
   String? _onScreen;
   bool _waiting = false;
 
+  /// A message that came due before anything could draw it. An app starts the
+  /// SDK before its first screen, so this is common at launch.
+  InAppMessage? _parked;
+
+  /// Events that matched nothing, with their screen and time, so a message
+  /// that arrives moments later can still answer them.
+  final Map<String, ({String? screen, DateTime at})> _unanswered = {};
+  static const _answerWithin = Duration(seconds: 30);
+
   Stream<InAppMessage> get due => _due.stream;
   List<InAppMessage> get messages => List.unmodifiable(_messages);
 
+  /// A message on screen that must be taken down, because the person reached
+  /// a marked screen.
+  Stream<InAppMessage> get withdrawn => _withdrawn.stream;
+
+  /// Screens where nothing shows, besides those marked in the console. Use
+  /// the names your app reports as screens.
+  set sensitiveScreens(Set<String> screens) =>
+      _quieten(() => _calm.appScreens = {...screens});
+
+  /// The person is now on [screen].
+  void screenChanged(String screen) => _quieten(() => _calm.screen = screen);
+
+  /// A payment just failed: promotions wait if the console says so.
+  Future<void> paymentFailed() async {
+    await _calm.paymentFailed();
+    changed();
+  }
+
+  void _quieten(void Function() change) {
+    final was = _calm.sensitive;
+    change();
+    if (was == _calm.sensitive) return;
+    final showing = _showing;
+    if (_calm.sensitive && showing != null) {
+      _showing = null;
+      _onScreen = null;
+      if (!_withdrawn.isClosed) _withdrawn.add(showing);
+    }
+    scheduleMicrotask(changed);
+  }
+
   /// Reads the messages and history kept from earlier runs.
   Future<void> load() async {
-    _messages = _parse(await _store.read(messagesKey)) ?? const [];
+    final kept = await _store.read(messagesKey);
+    _messages = _parse(kept) ?? const [];
+    _calm.read(kept);
+    await _calm.load();
     try {
       final raw = await _store.read(historyKey);
       final Map<String, dynamic> json = raw == null
@@ -267,14 +325,22 @@ class InAppEngine {
     final body = await _fetch();
     final parsed = _parse(body);
     // An answer that arrives after a newer request's is out of date.
-    if (parsed == null || turn != _turn) return;
+    if (turn != _turn) return;
+    if (parsed == null) {
+      // Nothing was learned, so the next call may try again at once.
+      _fetchedAt = last;
+      return;
+    }
     _messages = parsed;
+    _calm.read(body);
+    final feed = jsonDecode(body!) as Map<String, dynamic>;
     await _store.write(
       messagesKey,
-      jsonEncode({'messages': jsonDecode(body!)['messages']}),
+      jsonEncode({'messages': feed['messages'], 'calm': ?feed['calm']}),
     );
     changed();
     _offerDirect();
+    _answerRecent();
   }
 
   /// Called when the messages change, for what stays on screen such as a
@@ -304,7 +370,8 @@ class InAppEngine {
             if (m.slot == slot &&
                 (m.design?.layout == InAppDesignLayout.banner ||
                     m.design?.layout == InAppDesignLayout.carousel) &&
-                !_closed.contains(m.id))
+                !_closed.contains(m.id) &&
+                _calm.allowsSlot(essential: m.essential))
               m,
         ]..sort((a, b) {
           final byPriority = b.priority.compareTo(a.priority);
@@ -346,26 +413,61 @@ class InAppEngine {
     final pick = _messages
         .where((m) => m.direct && m.slot == null && _allowed(m, now))
         .firstOrNull;
-    if (pick == null) return;
-    _onScreen = pick.id;
-    _due.add(pick);
+    if (pick != null) _offer(pick);
+  }
+
+  /// Hands [m] to whatever draws messages, or keeps it until something does.
+  /// The screen counts as taken only when the message was handed over.
+  void _offer(InAppMessage m) {
+    if (_due.hasListener) {
+      _onScreen = m.id;
+      _showing = m;
+      _due.add(m);
+      return;
+    }
+    final kept = _parked;
+    if (kept == null || m.priority > kept.priority) _parked = m;
+  }
+
+  void _offerParked() {
+    final kept = _parked;
+    if (kept == null || _onScreen != null || _waiting || !_due.hasListener) {
+      return;
+    }
+    _parked = null;
+    // It may have been paused or changed since.
+    final m = _messages.where((m) => m.id == kept.id).firstOrNull;
+    if (m != null && _allowed(m, _clock.now())) _offer(m);
+  }
+
+  void _answerRecent() {
+    final now = _clock.now();
+    for (final e in {..._unanswered}.entries) {
+      if (now.difference(e.value.at) > _answerWithin) {
+        _unanswered.remove(e.key);
+      } else {
+        _match(e.key, e.value.screen, e.value.at);
+      }
+    }
   }
 
   /// Shows Edge AI help for the error the person keeps hitting, built on
   /// the device so it works offline. Each kind of help shows at most once a
   /// day.
   void offerHelp(String code, ({String title, String body}) help) {
-    if (_onScreen != null || _waiting || _due.isClosed) return;
+    if (_onScreen != null || _waiting || !_due.hasListener || _calm.sensitive) {
+      return;
+    }
     final id = 'help_$code';
     final seen = _history[id];
     if (seen != null &&
         _clock.now().difference(seen.last) < const Duration(hours: 24)) {
       return;
     }
-    _onScreen = id;
-    _due.add(
+    _offer(
       InAppMessage(
         id: id,
+        essential: true,
         triggerEvent: 'ui.struggle',
         layout: InAppLayout.banner,
         position: InAppPosition.bottom,
@@ -378,7 +480,21 @@ class InAppEngine {
 
   /// Call for every tracked event. Offers at most one matching message.
   void onEvent(String name, String? screen) {
-    if (name.startsWith('inapp.') || _onScreen != null || _waiting) return;
+    if (screen != null) screenChanged(screen);
+    if (name.startsWith('inapp.')) return;
+    unawaited(
+      _calm.note(name).then((moved) {
+        if (moved) changed();
+      }),
+    );
+    _match(name, screen, _clock.now());
+  }
+
+  /// Offers a message for an event that happened [at]. Kept apart from
+  /// [onEvent] so an event answered late does not move the screen back or
+  /// start a payment hold again.
+  void _match(String name, String? screen, DateTime at) {
+    if (_onScreen != null || _waiting) return;
     final now = _clock.now();
     final candidates =
         [
@@ -399,13 +515,18 @@ class InAppEngine {
       if (m.holdout) unawaited(_hold(m));
     }
     final pick = candidates.where((m) => !m.holdout).firstOrNull;
-    if (pick == null) return;
+    if (pick == null) {
+      if (_unanswered.length < 50 || _unanswered.containsKey(name)) {
+        _unanswered[name] = (screen: screen, at: at);
+      }
+      return;
+    }
+    _unanswered.remove(name);
     _waiting = true;
     Future<void>.delayed(pick.delay, () {
       _waiting = false;
-      if (_onScreen != null || _due.isClosed) return;
-      _onScreen = pick.id;
-      _due.add(pick);
+      if (_onScreen != null || _due.isClosed || !_popupAllowed(pick)) return;
+      _offer(pick);
     });
   }
 
@@ -417,7 +538,11 @@ class InAppEngine {
     await _report('inapp.held', m);
   }
 
+  bool _popupAllowed(InAppMessage m) =>
+      _calm.allowsPopup(essential: m.essential);
+
   bool _allowed(InAppMessage m, DateTime now) {
+    if (m.slot == null && !_popupAllowed(m)) return false;
     final seen = _history[m.id];
     if (seen == null) return true;
     if (seen.shows >= m.maxShows) return false;
@@ -426,6 +551,7 @@ class InAppEngine {
 
   /// The person saw [m]. Counts towards its limits.
   Future<void> shown(InAppMessage m) async {
+    if (!m.essential && m.slot == null) await _calm.popupShown();
     final seen = _history[m.id];
     _history[m.id] = (shows: (seen?.shows ?? 0) + 1, last: _clock.now());
     await _store.write(
@@ -444,11 +570,22 @@ class InAppEngine {
   /// The person tapped the button of [m]. Frees the screen for the next one.
   Future<void> clicked(InAppMessage m) => _close('inapp.clicked', m);
 
+  /// What drew [m] went away before the person answered. Frees the screen
+  /// without reporting anything.
+  void release(InAppMessage m) {
+    if (_onScreen != m.id) return;
+    _onScreen = null;
+    _showing = null;
+  }
+
   /// The person closed [m] without tapping. Frees the screen.
   Future<void> dismissed(InAppMessage m) => _close('inapp.dismissed', m);
 
   Future<void> _close(String name, InAppMessage m) async {
-    if (_onScreen == m.id) _onScreen = null;
+    if (_onScreen == m.id) {
+      _onScreen = null;
+      _showing = null;
+    }
     await _report(name, m);
   }
 
@@ -469,6 +606,10 @@ class InAppEngine {
     _history = {};
     _held = {};
     _onScreen = null;
+    _showing = null;
+    _parked = null;
+    _unanswered.clear();
+    await _calm.forget();
     _closed = {};
     _viewed.clear();
     _turn++;
@@ -479,7 +620,10 @@ class InAppEngine {
     await _store.delete(closedKey);
   }
 
-  Future<void> dispose() => _due.close();
+  Future<void> dispose() async {
+    await _withdrawn.close();
+    await _due.close();
+  }
 
   List<InAppMessage>? _parse(String? body) {
     if (body == null) return null;

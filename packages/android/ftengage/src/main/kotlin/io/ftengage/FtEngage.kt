@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.min
 
-const val SDK_VERSION = "0.40.0"
+const val SDK_VERSION = "0.41.0"
 private val APP_ID = Regex("^[A-Za-z0-9._-]{1,150}$")
 
 interface EngageTransport {
@@ -562,6 +562,7 @@ class FtEngage(
         props: Map<String, Any?> = emptyMap(),
     ) {
         if (!canCollect) return
+        if (kind == IssueKind.PAYMENT_FAILED) inApp?.paymentFailed()
         pendingIssues += buildIssue(installId, kind, Date(now()), code, message, screen ?: screenName, httpStatus, requestId, attemptedEmail, attemptedPhone, props)
         while (pendingIssues.size > 20) pendingIssues.removeAt(0)
         storage.set("issues", JSONArray(pendingIssues).toString())
@@ -755,6 +756,7 @@ class FtEngage(
         val session = active()
         val from = screenName
         screenName = clean
+        inApp?.screenChanged(clean)
         fingerprint = null
         contentOnScreen = 0
         shownErrors.clear()

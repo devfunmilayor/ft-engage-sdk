@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.39.0
+
+- Messages can be sized from the console: width and height as a share of the safe screen with limits in points, corner radius, padding, position and picture fit, with separate values for wide screens. Messages without a size draw as before. `resolveSize`; slots follow it too.
+- Attention limits from the console are kept on the device: the daily pop-up limit, screens where nothing shows (also `engage.inApp.sensitiveScreens`), and promotions held after a failed payment. Drawing your own UI: listen to `inApp.onWithdraw`.
+- In-app messages set to show when the app opens now show at launch. Before, one that came due before the app drew its first screen was lost, and one that arrived just after opening waited for another start. Returning to the page also reads the messages again, at most every five minutes.
+- A failed read of the messages is tried again at the next chance instead of after five minutes.
+
 ## 0.38.0
 
 - In-app messages, banners and slots draw the font, weight, size, spacing and italic set in the console. A named font must be one your page loads. `InboxMessage` carries `titleFont` and `bodyFont` for your inbox screen.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.41.0
+
+- Messages can be sized from the console: width and height as a share of the safe screen with limits in points, corner radius, padding, position and picture fit, with separate values for wide screens. Messages without a size draw as before. `InAppSize` and `resolveInAppSize`.
+- `InAppEngine` keeps to the console's attention limits, also offline: a daily pop-up limit, `sensitiveScreens` and `screenChanged` for screens where nothing shows, `withdrawn` for a message that must come down, and promotions held after a failed payment.
+- In-app messages set to show when the app opens now show at launch. Before, one that came due before the app drew its first screen was lost, and one that arrived just after opening waited for another start. On Flutter the lost message also held the screen, so no other in-app message showed until the app was started again. New `InAppEngine.release`.
+- A failed read of the messages is tried again at the next chance instead of after five minutes.
+- `EngageClient.pushReceived` and `pushOpened` report a notification from its payload data.
+- `push.received` and `push.opened` for the same send (and button) are queued once, however many callers report them.
+
 ## 0.40.0
 
 - A held-back (holdout) message no longer blocks the pop-ups behind it: it is reported `inapp.held` and the next matching message is offered, as on the other platforms.

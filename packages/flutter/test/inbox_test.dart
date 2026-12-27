@@ -60,6 +60,56 @@ void main() {
     },
   );
 
+  testWidgets('a card shows its parts, a button opens its own link and an '
+      'expired one is gone', (tester) async {
+    final opened = <String?>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EngageInbox(
+            load: () async => Inbox([
+              InboxMessage(
+                id: 'c1',
+                title: 'Offer',
+                body: 'Cashback today',
+                read: false,
+                deepLink: 'kudi://offers',
+                category: 'Offers',
+                pinned: true,
+                expiresAt: DateTime.now().add(const Duration(days: 2)),
+                buttons: const [
+                  InboxButton(label: 'Pay now', link: 'kudi://pay'),
+                  InboxButton(label: 'Later'),
+                ],
+              ),
+              InboxMessage(
+                id: 'c2',
+                title: 'Old offer',
+                body: '',
+                read: true,
+                expiresAt: DateTime(2020),
+              ),
+            ]),
+            markRead: (_) async => true,
+            remove: (_) async => true,
+            onOpen: (m) => opened.add(m.deepLink),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Offers'), findsOneWidget);
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.push_pin)).semanticLabel,
+      'Pinned',
+    );
+    expect(find.textContaining('Until '), findsOneWidget);
+    expect(find.text('Old offer'), findsNothing);
+    await tester.tap(find.text('Pay now'));
+    await tester.tap(find.text('Later'));
+    expect(opened, ['kudi://pay', 'kudi://offers']);
+  });
+
   testWidgets('an empty inbox says so', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

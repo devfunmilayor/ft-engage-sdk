@@ -57,6 +57,9 @@ internal class AdaptiveCard(
 
     fun go(page: Int) { pager?.go(page) }
 
+    /** The size the console chose for this window, or null. */
+    val chosen: FrameSize? = if (inline) null else design.size?.on(activity, design.layout)
+
     init {
         orientation = VERTICAL
         layoutDirection = if (look.rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
@@ -66,7 +69,8 @@ internal class AdaptiveCard(
         val content: View = if (pages.size > 1) Pager(activity, plain, pages).also { pager = it } else pages.first()
         val top = if (bare) 0 else dp(4.0)
         val edge = if (bare) 0 else side
-        setPadding(edge, top, edge, edge)
+        val inner = chosen?.padding?.let { dp(it.toDouble()) } ?: edge
+        setPadding(inner, top, inner, inner)
         val close = onClose?.takeIf { design.style.closeButton != false }?.let { closer(it, bare) }
         val body: View = if (inline) content else ScrollView(activity).apply {
             isVerticalScrollBarEnabled = false
@@ -93,7 +97,7 @@ internal class AdaptiveCard(
     /** Never taller than 90% of the window it is in, unless the window is short. */
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val room = MeasureSpec.getSize(heightSpec)
-        val capped = if (!inline && look.frame.presentation != "full" && !look.frame.short && room > 0) {
+        val capped = if (chosen == null && !inline && look.frame.presentation != "full" && !look.frame.short && room > 0) {
             MeasureSpec.makeMeasureSpec((room * 0.9).toInt(), MeasureSpec.AT_MOST)
         } else heightSpec
         super.onMeasure(widthSpec, capped)
@@ -379,7 +383,9 @@ internal class AdaptiveShell(private val activity: Activity, private val build: 
         @Suppress("DEPRECATION")
         val insets = activity.window?.decorView?.rootWindowInsets?.let { intArrayOf(it.systemWindowInsetLeft, it.systemWindowInsetTop, it.systemWindowInsetRight, it.systemWindowInsetBottom) } ?: IntArray(4)
         layoutDirection = if (look.rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-        val radius = card.radiusPx
+        val chosen = card.chosen
+        val radius = chosen?.radius?.let { dp(it.toDouble()).toFloat() } ?: card.radiusPx
+        chosen?.let { showPictures(card, it.fit, it.aspect) }
         card.background = GradientDrawable().apply {
             setColor(Color.parseColor(look.colors.surface))
             when (frame.presentation) {
@@ -395,7 +401,7 @@ internal class AdaptiveShell(private val activity: Activity, private val build: 
             frame.place.startsWith("bottom") -> Gravity.BOTTOM
             else -> Gravity.CENTER_VERTICAL
         }
-        val horizontal = if (frame.place.endsWith("End")) Gravity.END else Gravity.CENTER_HORIZONTAL
+        val horizontal = if (chosen == null && frame.place.endsWith("End")) Gravity.END else Gravity.CENTER_HORIZONTAL
         val modal = frame.presentation == "dialog" || frame.presentation == "sheet"
         if (modal) {
             setBackgroundColor(Color.argb(((design.style.overlay ?: 0.45f) * 255).toInt(), 0, 0, 0))
@@ -413,10 +419,16 @@ internal class AdaptiveShell(private val activity: Activity, private val build: 
                 card.setPadding(card.paddingLeft, card.paddingTop, card.paddingRight, maxOf(card.paddingBottom, insets[3]))
                 setPadding(insets[0], maxOf(dp(16.0), insets[1]), insets[2], 0)
             }
-            else -> setPadding(maxOf(dp(16.0), insets[0]), maxOf(dp(16.0), insets[1]), maxOf(dp(16.0), insets[2]), maxOf(dp(16.0), insets[3]))
+            else -> {
+                val gap = dp(chosen?.margin?.toDouble() ?: 16.0)
+                setPadding(maxOf(gap, insets[0]), maxOf(gap, insets[1]), maxOf(gap, insets[2]), maxOf(gap, insets[3]))
+            }
         }
         val full = frame.presentation == "full"
-        val width = if (full || (frame.presentation == "sheet" && frame.window == "compact")) ViewGroup.LayoutParams.MATCH_PARENT else dp(frame.width)
-        addView(card, LayoutParams(width, if (full) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT, vertical or horizontal))
+        val usual = if (full || (frame.presentation == "sheet" && frame.window == "compact")) ViewGroup.LayoutParams.MATCH_PARENT else dp(frame.width)
+        val width = if (full) usual else chosen?.width?.let { dp(it.toDouble()) } ?: usual
+        val height = if (full) ViewGroup.LayoutParams.MATCH_PARENT else chosen?.height?.let { dp(it.toDouble()) } ?: ViewGroup.LayoutParams.WRAP_CONTENT
+        val anchored = if (frame.presentation == "sheet") vertical else gravityFor(chosen?.position, vertical)
+        addView(card, LayoutParams(width, height, anchored or horizontal))
     }
 }

@@ -30,6 +30,8 @@ public struct InAppMessage: Sendable, Equatable {
     public let design: InAppDesign?
     /// The place inside your screens this message fills, instead of showing over the app.
     public var slot: String?
+    /// Not a promotion: never held back, and not counted towards the daily pop-up limit.
+    public var essential: Bool = false
 
     /// Reads one message from the feed, or nil when it is not well formed.
     public static func parse(_ raw: Any) -> InAppMessage? {
@@ -45,13 +47,15 @@ public struct InAppMessage: Sendable, Equatable {
         func int(_ k: String, _ lo: Int, _ hi: Int, _ fallback: Int) -> Int { (j[k] as? Int).map { min(hi, max(lo, $0)) } ?? fallback }
         let updated = (j["updatedAt"] as? String).flatMap { ISO8601DateFormatter.engage.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
         let slot = (j["slot"] as? String).flatMap { InAppEngine.isSlotId($0) ? $0 : nil }
-        return InAppMessage(
+        var message = InAppMessage(
             id: id, triggerEvent: event, triggerScreen: trigger["screen"] as? String, layout: layout, position: position, parts: parts,
             title: title, body: body, buttonLabel: label, actionUrl: j["actionUrl"] as? String, imageUrl: image,
             delay: TimeInterval(int("delaySeconds", 0, 60, 0)), maxShows: int("maxShows", 1, 20, 1), minHoursBetween: int("minHoursBetween", 0, 720, 24),
             updatedAt: updated, direct: j["direct"] as? Bool == true,
             priority: int("priority", 0, 100, 50), holdout: j["holdout"] as? Bool == true, design: InAppDesign.parse(j["design"]), slot: slot
         )
+        message.essential = j["essential"] as? Bool == true
+        return message
     }
 }
 
@@ -81,11 +85,15 @@ public final class InAppEngine: @unchecked Sendable {
     private var session: String?
     private var consented = true
     private var turn = 0
+    private var calm: InAppCalm
+    private var showing: InAppMessage?
+    private var withdrawals: [UUID: @Sendable (InAppMessage) -> Void] = [:]
 
     public init(storage: EngageStorage, now: @escaping @Sendable () -> Date, deliver: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = { work in DispatchQueue.main.async(execute: work) }) {
         self.storage = storage
         self.now = now
         self.deliver = deliver
+        self.calm = InAppCalm(storage: storage, now: now)
         load()
     }
 
@@ -127,6 +135,7 @@ public final class InAppEngine: @unchecked Sendable {
         let current = lock.withLock {
             guard mine == turn else { return false }
             list = parsed
+            calm.read(body)
             return true
         }
         guard current else { return }
@@ -139,8 +148,11 @@ public final class InAppEngine: @unchecked Sendable {
     /// recently updated. A message the person is held back from is reported once and never shown.
     public func onEvent(_ name: String, screen: String?) {
         var newlyHeld: [(id: String, send: @Sendable (String, [String: String]) -> Void)] = []
+        if let screen { screenChanged(screen) }
+        if name.hasPrefix("inapp.") { return }
+        if lock.withLock({ calm.note(name) }) { changed() }
         let pick: InAppMessage? = lock.withLock {
-            guard !name.hasPrefix("inapp."), onScreen == nil, !waiting else { return nil }
+            guard onScreen == nil, !waiting else { return nil }
             let t = now()
             let found = list.filter { $0.slot == nil && $0.triggerEvent == name && ($0.triggerScreen == nil || $0.triggerScreen == screen) && allowed($0, t) }
                 .sorted { $0.priority != $1.priority ? $0.priority > $1.priority : ($0.updatedAt ?? t) > ($1.updatedAt ?? t) }
@@ -163,7 +175,7 @@ public final class InAppEngine: @unchecked Sendable {
             guard let self else { return }
             let ready = self.lock.withLock { () -> Bool in
                 self.waiting = false
-                return self.onScreen == nil
+                return self.onScreen == nil && self.calm.allowsPopup(essential: pick.essential)
             }
             if ready { self.offer(pick) }
         }
@@ -178,8 +190,52 @@ public final class InAppEngine: @unchecked Sendable {
         return { [weak self] in self?.lock.withLock { self?.listeners[id] = nil } }
     }
 
+    /// Screens where nothing shows, besides those marked in the console. Use the names you report as screens.
+    public func setSensitiveScreens(_ screens: Set<String>) {
+        quieten { $0.appScreens = screens }
+    }
+
+    /// The person is now on `name`.
+    public func screenChanged(_ name: String) {
+        quieten { $0.screen = name }
+    }
+
+    /// A payment just failed: promotions wait if the console says so.
+    public func paymentFailed() {
+        lock.withLock { calm.paymentFailed() }
+        changed()
+    }
+
+    /// Listen for a message on screen that must be taken down, because the person reached a marked screen.
+    @discardableResult
+    public func onWithdraw(_ listener: @escaping @Sendable (InAppMessage) -> Void) -> () -> Void {
+        let id = UUID()
+        lock.withLock { withdrawals[id] = listener }
+        return { [weak self] in self?.lock.withLock { self?.withdrawals[id] = nil } }
+    }
+
+    private func quieten(_ change: (inout InAppCalm) -> Void) {
+        let (flipped, gone, targets) = lock.withLock { () -> (Bool, InAppMessage?, [@Sendable (InAppMessage) -> Void]) in
+            let was = calm.sensitive
+            change(&calm)
+            var gone: InAppMessage?
+            if calm.sensitive && !was {
+                gone = showing
+                if gone != nil {
+                    showing = nil
+                    onScreen = nil
+                    clickedOnScreen = false
+                }
+            }
+            return (was != calm.sensitive, gone, Array(withdrawals.values))
+        }
+        if let gone { for listener in targets { deliver { listener(gone) } } }
+        if flipped { changed() }
+    }
+
     public func shown(_ m: InAppMessage) {
         let (saved, send) = lock.withLock { () -> (String, @Sendable (String, [String: String]) -> Void) in
+            if !m.essential && m.slot == nil { calm.popupShown() }
             let seen = history[m.id]
             history[m.id] = ((seen?.shows ?? 0) + 1, now())
             let plain = history.mapValues { ["shows": Double($0.shows), "last": $0.last.timeIntervalSince1970] }
@@ -209,7 +265,7 @@ public final class InAppEngine: @unchecked Sendable {
 
     /// The message left the screen after its click was already counted.
     public func released(_ m: InAppMessage) {
-        lock.withLock { if onScreen == m.id { onScreen = nil; clickedOnScreen = false } }
+        lock.withLock { if onScreen == m.id { onScreen = nil; showing = nil; clickedOnScreen = false } }
     }
 
     /// Records something the person did inside a message, such as a rating or a button's event.
@@ -226,7 +282,9 @@ public final class InAppEngine: @unchecked Sendable {
             gone = []
             viewed = [:]
             onScreen = nil
+            showing = nil
             clickedOnScreen = false
+            calm.forget()
         }
         storage.set("inapp.gone", nil)
         storage.set("inapp.held", nil)
@@ -257,7 +315,7 @@ public final class InAppEngine: @unchecked Sendable {
             guard consented else { return (nil, report) }
             let matching = list
                 .filter { m in
-                    m.slot == slot && !gone.contains(m.id) && (m.design.map { !$0.pages.isEmpty && ($0.layout == .banner || $0.layout == .carousel) } ?? false)
+                    m.slot == slot && !gone.contains(m.id) && calm.allowsSlot(essential: m.essential) && (m.design.map { !$0.pages.isEmpty && ($0.layout == .banner || $0.layout == .carousel) } ?? false)
                 }
                 .sorted { $0.priority != $1.priority ? $0.priority > $1.priority : ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
             for m in matching {
@@ -327,6 +385,7 @@ public final class InAppEngine: @unchecked Sendable {
             let counted = clickedOnScreen && onScreen == m.id
             if onScreen == m.id {
                 onScreen = nil
+                showing = nil
                 clickedOnScreen = false
             }
             return (report, counted)
@@ -335,6 +394,7 @@ public final class InAppEngine: @unchecked Sendable {
     }
 
     private func allowed(_ m: InAppMessage, _ t: Date) -> Bool {
+        if m.slot == nil && !calm.allowsPopup(essential: m.essential) { return false }
         guard let seen = history[m.id] else { return true }
         if seen.shows >= m.maxShows { return false }
         return t.timeIntervalSince(seen.last) >= Double(m.minHoursBetween) * 3600
@@ -345,16 +405,18 @@ public final class InAppEngine: @unchecked Sendable {
     public func offerHelp(code: String, help: HelpText) {
         let id = "help_\(code)"
         let ok: Bool = lock.withLock {
-            guard onScreen == nil, !waiting else { return false }
+            guard onScreen == nil, !waiting, !calm.sensitive else { return false }
             if let seen = history[id], now().timeIntervalSince(seen.last) < 24 * 3600 { return false }
             return true
         }
         guard ok else { return }
-        offer(InAppMessage(
+        var note = InAppMessage(
             id: id, triggerEvent: "ui.struggle", triggerScreen: nil, layout: .banner, position: .bottom, parts: [.title, .body],
             title: help.title, body: help.body, buttonLabel: nil, actionUrl: nil, imageUrl: nil, delay: 0, maxShows: 1,
             minHoursBetween: 24, updatedAt: nil, direct: false, priority: 50, holdout: false, design: nil
-        ))
+        )
+        note.essential = true
+        offer(note)
     }
 
     private func offerDirect() {
@@ -370,6 +432,7 @@ public final class InAppEngine: @unchecked Sendable {
         let targets: [@Sendable (InAppMessage) -> Void] = lock.withLock {
             guard !listeners.isEmpty else { return [] }
             onScreen = m.id
+            showing = m
             clickedOnScreen = false
             return Array(listeners.values)
         }

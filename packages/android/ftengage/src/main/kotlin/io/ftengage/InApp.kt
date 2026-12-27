@@ -39,6 +39,8 @@ data class InAppMessage(
     val design: InAppDesign? = null,
     /** The place inside your screens this message fills, instead of showing over the app. */
     val slot: String? = null,
+    /** Not a promotion: never held back, and not counted towards the daily pop-up limit. */
+    val essential: Boolean = false,
 ) {
     val designPages: Int get() = design?.pages?.size ?: 0
 
@@ -74,7 +76,7 @@ data class InAppMessage(
                 int("delaySeconds", 0, 60, 0) * 1000L, int("maxShows", 1, 20, 1), int("minHoursBetween", 0, 720, 24),
                 (j.opt("updatedAt") as? String)?.let(::time), j.optBoolean("direct", false),
                 int("priority", 0, 100, 50), j.optBoolean("holdout", false), InAppDesign.parse(j.optJSONObject("design")),
-                (j.opt("slot") as? String)?.takeIf(::isSlotId),
+                (j.opt("slot") as? String)?.takeIf(::isSlotId), j.optBoolean("essential", false),
             )
         }
 
@@ -124,6 +126,9 @@ class InAppEngine(
     /** The session in which each slot message was last counted as shown. */
     private val viewed = HashMap<String, String>()
     private var turn = 0
+    private val calm = InAppCalm(storage, now)
+    private var showing: InAppMessage? = null
+    private val withdrawals = LinkedHashMap<Int, (InAppMessage) -> Unit>()
     internal var session: String? = null
         @Synchronized set
     /** False while consent is required and not granted: a slot then draws nothing. */
@@ -157,6 +162,7 @@ class InAppEngine(
         synchronized(this) {
             if (mine != turn) return
             list = parsed
+            calm.read(body)
         }
         storage.set("inapp.messages", body)
         changed()
@@ -169,8 +175,11 @@ class InAppEngine(
      */
     fun onEvent(name: String, screen: String?) {
         var heldNow: List<String> = emptyList()
+        screen?.let { screenChanged(it) }
+        if (name.startsWith("inapp.")) return
+        if (synchronized(this) { calm.note(name) }) changed()
         val pick = synchronized(this) {
-            if (name.startsWith("inapp.") || onScreen != null || waiting) return
+            if (onScreen != null || waiting) return
             val t = now()
             val ordered = list.filter { it.slot == null && it.triggerEvent == name && (it.triggerScreen == null || it.triggerScreen == screen) && allowed(it, t) }
                 .sortedWith(compareByDescending<InAppMessage> { it.priority }.thenByDescending { it.updatedAt ?: t })
@@ -181,7 +190,7 @@ class InAppEngine(
         for (id in heldNow) report("inapp.held", mapOf("message" to id))
         if (pick == null) return
         val go = {
-            val ready = synchronized(this) { waiting = false; onScreen == null }
+            val ready = synchronized(this) { waiting = false; onScreen == null && calm.allowsPopup(pick.essential) }
             if (ready) offer(pick)
         }
         if (pick.delayMs > 0) schedule(pick.delayMs, go) else go()
@@ -194,8 +203,48 @@ class InAppEngine(
         return { synchronized(this) { listeners.remove(id) } }
     }
 
+    /** Screens where nothing shows, besides those marked in the console. Use the names you report as screens. */
+    var sensitiveScreens: Set<String>
+        get() = synchronized(this) { calm.appScreens }
+        set(value) = quieten { calm.appScreens = value.toSet() }
+
+    /** The person is now on [name]. */
+    fun screenChanged(name: String) = quieten { calm.screen = name }
+
+    /** A payment just failed: promotions wait if the console says so. */
+    fun paymentFailed() {
+        synchronized(this) { calm.paymentFailed() }
+        changed()
+    }
+
+    /** Listen for a message on screen that must be taken down, because the person reached a marked screen. */
+    @Synchronized fun onWithdraw(listener: (InAppMessage) -> Unit): () -> Unit {
+        val id = nextListener++
+        withdrawals[id] = listener
+        return { synchronized(this) { withdrawals.remove(id) } }
+    }
+
+    private fun quieten(change: () -> Unit) {
+        var gone: InAppMessage? = null
+        val (flipped, targets) = synchronized(this) {
+            val was = calm.sensitive
+            change()
+            if (calm.sensitive && !was) {
+                gone = showing
+                if (gone != null) {
+                    showing = null
+                    onScreen = null
+                }
+            }
+            (was != calm.sensitive) to withdrawals.values.toList()
+        }
+        gone?.let { m -> for (listener in targets) deliver { listener(m) } }
+        if (flipped) changed()
+    }
+
     fun shown(m: InAppMessage) {
         val saved = synchronized(this) {
+            if (!m.essential && m.slot == null) calm.popupShown()
             val seen = history[m.id]
             history[m.id] = ((seen?.first ?: 0) + 1) to now()
             JSONObject().also { j -> history.forEach { (k, v) -> j.put(k, JSONObject().put("shows", v.first).put("last", v.second)) } }.toString()
@@ -208,7 +257,7 @@ class InAppEngine(
     fun tapped(m: InAppMessage) = report("inapp.clicked", mapOf("message" to m.id))
 
     /** The message closed after it was already reported as tapped. */
-    fun finished(m: InAppMessage) = synchronized(this) { if (onScreen == m.id) onScreen = null }
+    fun finished(m: InAppMessage) = synchronized(this) { free(m) }
 
     fun clicked(m: InAppMessage) = close("inapp.clicked", m)
     fun dismissed(m: InAppMessage) = close("inapp.dismissed", m)
@@ -221,6 +270,8 @@ class InAppEngine(
             gone.clear()
             viewed.clear()
             onScreen = null
+            showing = null
+            calm.forget()
         }
         storage.set("inapp.gone", null)
         storage.set("inapp.held", null)
@@ -245,7 +296,7 @@ class InAppEngine(
         val found = synchronized(this) {
             if (!consented) return null
             val matching = list.filter { m ->
-                m.slot == slot && m.id !in gone && m.design?.let { it.pages.isNotEmpty() && (it.layout == "banner" || it.layout == "carousel") } == true
+                m.slot == slot && m.id !in gone && calm.allowsSlot(m.essential) && m.design?.let { it.pages.isNotEmpty() && (it.layout == "banner" || it.layout == "carousel") } == true
             }.sortedWith(compareByDescending<InAppMessage> { it.priority }.thenByDescending { it.updatedAt ?: 0L })
             val pick = matching.firstOrNull { m ->
                 if (m.holdout && held.add(m.id)) heldNow += m.id
@@ -288,11 +339,18 @@ class InAppEngine(
     }
 
     private fun close(name: String, m: InAppMessage) {
-        synchronized(this) { if (onScreen == m.id) onScreen = null }
+        synchronized(this) { free(m) }
         report(name, mapOf("message" to m.id))
     }
 
+    private fun free(m: InAppMessage) {
+        if (onScreen != m.id) return
+        onScreen = null
+        showing = null
+    }
+
     private fun allowed(m: InAppMessage, t: Long): Boolean {
+        if (m.slot == null && !calm.allowsPopup(m.essential)) return false
         val seen = history[m.id] ?: return true
         if (seen.first >= m.maxShows) return false
         return t - seen.second >= m.minHoursBetween * 3_600_000L
@@ -305,7 +363,7 @@ class InAppEngine(
     fun offerHelp(code: String, help: HelpText) {
         val id = "help_$code"
         synchronized(this) {
-            if (onScreen != null || waiting) return
+            if (onScreen != null || waiting || calm.sensitive) return
             val seen = history[id]
             if (seen != null && now() - seen.second < 24 * 3_600_000L) return
         }
@@ -313,7 +371,7 @@ class InAppEngine(
             InAppMessage(
                 id = id, triggerEvent = "ui.struggle", triggerScreen = null, layout = InAppLayout.BANNER, position = InAppPosition.BOTTOM,
                 parts = listOf(InAppPart.TITLE, InAppPart.BODY), title = help.title, body = help.body, buttonLabel = null, actionUrl = null,
-                imageUrl = null, delayMs = 0, maxShows = 1, minHoursBetween = 24, updatedAt = null, direct = false,
+                imageUrl = null, delayMs = 0, maxShows = 1, minHoursBetween = 24, updatedAt = null, direct = false, essential = true,
             ),
         )
     }
@@ -331,6 +389,7 @@ class InAppEngine(
         val targets = synchronized(this) {
             if (listeners.isEmpty()) return
             onScreen = m.id
+            showing = m
             listeners.values.toList()
         }
         for (listener in targets) deliver { listener(m) }

@@ -202,6 +202,28 @@ In Flutter the slot takes the `onEngageAction`, `style` and `design` of the `Eng
 - The person sees a message at most `maxShows` times, with at least `minHoursBetween` hours between showings. These counts are kept on the device.
 - A message in the held-back group is never shown. The SDK reports `inapp.held` once for it, so the console can compare the two groups against the goal.
 
+## Attention limits and calm mode
+
+The console can set a daily pop-up limit, name screens where nothing shows, and hold promotions after a failed
+payment or during an open support case. The device keeps these, also offline:
+
+- The limit counts pop-ups shown in any 24 hours, across all messages. Slots and messages marked as not a promotion
+  are not counted.
+- A marked screen shows no pop-up and no slot. A pop-up already up is taken down when the person reaches one. A
+  message your app draws itself is not taken down.
+- After a `payment.failed`, `payment_failed` or `checkout.payment_failed` event, or a reported payment issue,
+  promotions wait until a `payment.succeeded`, `payment.completed`, `payment_succeeded` or `checkout.completed`
+  event, or for the hours set in the console.
+
+Your app can mark screens too, using the names it reports as screens:
+
+| SDK | Mark screens |
+|---|---|
+| Flutter | `engage.inApp?.sensitiveScreens = {'otp', 'pin'};` |
+| Web, React Native | `if (engage.inApp) engage.inApp.sensitiveScreens = ['otp', 'pin'];` |
+| Android | `engage.inApp?.sensitiveScreens = setOf("otp", "pin")` |
+| iOS | `engage.inApp?.setSensitiveScreens(["otp", "pin"])` |
+
 ## What is reported
 
 | Event | When |

@@ -8,6 +8,7 @@ import 'app_theme.dart';
 import 'design_actions.dart';
 import 'design_blocks.dart';
 import 'engage_design.dart';
+import 'sized_frame.dart';
 import 'in_app_card.dart' show InAppStyle;
 
 /// Draws a version 2 message: its layout, pages, style and animation.
@@ -135,11 +136,8 @@ class _InAppDesignViewState extends State<InAppDesignView> {
         : widget.style.background ?? scheme.surfaceContainerHigh;
     final theme = _theme(context, background);
     final layout = _d.layout;
-    final fullscreen = layout == InAppDesignLayout.fullscreen;
-    final sheet = layout == InAppDesignLayout.sheet;
     final banner = layout == InAppDesignLayout.banner;
     final position = _position();
-    final dim = !banner;
     final inline = widget.inline;
     final reduce = MediaQuery.disableAnimationsOf(context);
 
@@ -227,12 +225,74 @@ class _InAppDesignViewState extends State<InAppDesignView> {
           )
         : const SizedBox(height: 8);
 
-    final radius = theme.radius;
+    Widget framed(InAppFrameSize? sized) =>
+        _card(context, theme, background, close, page, position, sized);
+    if (!inline) return framed(frameSizeOf(context, _d));
+    if (_d.size == null) return framed(null);
+    return LayoutBuilder(
+      builder: (context, room) {
+        final sized = frameSizeOf(context, _d, slotWidth: room.maxWidth);
+        return sized == null
+            ? framed(null)
+            : Center(
+                heightFactor: 1,
+                child: SizedMessage(size: sized, child: framed(sized)),
+              );
+      },
+    );
+  }
+
+  Widget _card(
+    BuildContext context,
+    DesignTheme theme,
+    Color background,
+    Widget close,
+    Widget page,
+    InAppPosition own,
+    InAppFrameSize? sized,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final layout = _d.layout;
+    final fullscreen = layout == InAppDesignLayout.fullscreen;
+    final sheet = layout == InAppDesignLayout.sheet;
+    final banner = layout == InAppDesignLayout.banner;
+    final dim = !banner;
+    final inline = widget.inline;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final position =
+        InAppPosition.values
+            .where((x) => x.name == sized?.position)
+            .firstOrNull ??
+        own;
+    final padding = sized?.padding?.toDouble();
+
+    final radius = sized?.radius?.toDouble() ?? theme.radius;
     final corners = fullscreen
         ? BorderRadius.zero
         : sheet
         ? BorderRadius.vertical(top: Radius.circular(radius))
-        : BorderRadius.circular(banner ? radius.clamp(8, 20) : radius);
+        : BorderRadius.circular(
+            banner && sized?.radius == null ? radius.clamp(8, 20) : radius,
+          );
+    final inner = sized == null
+        ? SingleChildScrollView(
+            primary: inline ? false : null,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [close, page],
+            ),
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              close,
+              Flexible(
+                child: SingleChildScrollView(primary: false, child: page),
+              ),
+            ],
+          );
     final card = Material(
       key: Key('ft-in-app-${widget.message.id}'),
       color: background,
@@ -249,20 +309,22 @@ class _InAppDesignViewState extends State<InAppDesignView> {
             )
           : null,
       clipBehavior: inline ? Clip.antiAlias : Clip.none,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          banner ? 12 : 20,
-          4,
-          banner ? 12 : 20,
-          banner ? 12 : 20,
-        ),
-        child: SingleChildScrollView(
-          primary: inline ? false : null,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [close, page],
+      child: PictureSizing(
+        size: sized,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            padding ?? (banner ? 12 : 20),
+            4,
+            padding ?? (banner ? 12 : 20),
+            padding ?? (banner ? 12 : 20),
           ),
+          child: fullscreen && sized != null
+              ? SafeArea(
+                  child: Center(
+                    child: SizedMessage(size: sized, child: inner),
+                  ),
+                )
+              : inner,
         ),
       ),
     );
@@ -283,14 +345,28 @@ class _InAppDesignViewState extends State<InAppDesignView> {
                   InAppPosition.bottom => Alignment.bottomCenter,
                 },
           child: Padding(
-            padding: sheet ? EdgeInsets.zero : const EdgeInsets.all(16),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: sheet ? 560 : 420,
-                maxHeight: MediaQuery.sizeOf(context).height * 0.9,
-              ),
-              child: card,
-            ),
+            padding: sheet
+                ? EdgeInsets.zero
+                : EdgeInsets.all(sized?.margin.toDouble() ?? 16),
+            child: sized == null
+                ? ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: sheet ? 560 : 420,
+                      maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+                    ),
+                    child: card,
+                  )
+                : SizedMessage(
+                    size: sized,
+                    child: sized.width != null
+                        ? card
+                        : ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: sheet ? 560 : 420,
+                            ),
+                            child: card,
+                          ),
+                  ),
           ),
         ),
       );

@@ -15,7 +15,10 @@ import 'in_app_scope.dart';
 /// What your app gets for a message with a custom design: draw it yourself,
 /// then say what the person did so it is still counted.
 class EngageCustomMessage {
-  EngageCustomMessage._(this.id, this._tapped, this._dismiss);
+  EngageCustomMessage._(this.id, this._tapped, this._dismiss, {this.size});
+
+  /// The size set in the console, for your own drawing to follow.
+  final InAppSize? size;
 
   /// The message's id, as shown in the console.
   final String id;
@@ -93,6 +96,7 @@ class EngageInApp extends StatefulWidget {
 
 class _EngageInAppState extends State<EngageInApp> {
   StreamSubscription<InAppMessage>? _sub;
+  StreamSubscription<InAppMessage>? _gone;
   InAppMessage? _current;
   bool _selfDrawn = false;
   Timer? _lookTimer;
@@ -101,6 +105,9 @@ class _EngageInAppState extends State<EngageInApp> {
   void initState() {
     super.initState();
     _sub = widget.engage.inApp?.due.listen(_show);
+    _gone = widget.engage.inApp?.withdrawn.listen((m) {
+      if (mounted && _current?.id == m.id) setState(() => _current = null);
+    });
   }
 
   @override
@@ -161,6 +168,7 @@ class _EngageInAppState extends State<EngageInApp> {
           m.id,
           () => _finish(m, acted: true),
           () => _finish(m, acted: false),
+          size: m.design?.size,
         ),
       );
       return;
@@ -216,7 +224,10 @@ class _EngageInAppState extends State<EngageInApp> {
   @override
   void dispose() {
     unawaited(_sub?.cancel());
+    unawaited(_gone?.cancel());
     _lookTimer?.cancel();
+    final m = _current;
+    if (m != null) widget.engage.inApp?.release(m);
     super.dispose();
   }
 

@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
-import '../in_app/font_style.dart';
+import 'inbox_card.dart';
 
 /// A ready-made App Inbox: the person's messages, newest first, with unread
 /// ones marked. Tapping a message marks it read and calls [onOpen] with it, so
 /// the app can follow its deep link; swiping removes it. Pull down to refresh.
+///
+/// A message with buttons, a category, a pin or an expiry is drawn as a card.
+/// A tapped button calls [onOpen] with the message carrying the button's link
+/// as its `deepLink`.
 class EngageInbox extends StatefulWidget {
   const EngageInbox({
     super.key,
@@ -48,7 +52,7 @@ class _EngageInboxState extends State<EngageInbox> {
     setState(() => _messages = inbox?.messages ?? _messages ?? const []);
   }
 
-  void _open(InboxMessage m) {
+  void _open(InboxMessage m, {String? link}) {
     if (!m.read) {
       setState(
         () => _messages = [
@@ -57,7 +61,7 @@ class _EngageInboxState extends State<EngageInbox> {
       );
       widget.markRead([m.id]);
     }
-    widget.onOpen?.call(m);
+    widget.onOpen?.call(m.copyWith(deepLink: link));
   }
 
   void _remove(InboxMessage m) {
@@ -72,7 +76,10 @@ class _EngageInboxState extends State<EngageInbox> {
 
   @override
   Widget build(BuildContext context) {
-    final messages = _messages;
+    final now = DateTime.now();
+    final messages = _messages
+        ?.where((m) => m.expiresAt?.isAfter(now) ?? true)
+        .toList();
     if (messages == null) return const Center(child: SizedBox.shrink());
     final theme = Theme.of(context);
     return RefreshIndicator(
@@ -100,51 +107,13 @@ class _EngageInboxState extends State<EngageInbox> {
                   background: Container(
                     color: theme.colorScheme.errorContainer,
                   ),
-                  child: ListTile(
-                    key: Key('inbox-message-${m.id}'),
-                    onTap: () => _open(m),
-                    leading: m.imageUrl == null
-                        ? null
-                        : ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: Image.network(
-                              m.imageUrl!,
-                              width: 48,
-                              height: 48,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) =>
-                                  const SizedBox(width: 48, height: 48),
-                            ),
-                          ),
-                    title: Text(
-                      m.title,
-                      style: withBlockFont(
-                        TextStyle(
-                          fontWeight: m.read
-                              ? FontWeight.w400
-                              : FontWeight.w700,
-                        ),
-                        m.titleFont,
-                      ),
-                    ),
-                    subtitle: m.body.isEmpty
-                        ? null
-                        : Text(
-                            m.body,
-                            style: withBlockFont(null, m.bodyFont),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                    trailing: m.read
-                        ? null
-                        : Icon(
-                            key: Key('inbox-unread-${m.id}'),
-                            Icons.circle,
-                            size: 10,
-                            color: theme.colorScheme.primary,
-                            semanticLabel: 'Unread',
-                          ),
-                  ),
+                  child: inboxIsCard(m)
+                      ? InboxCardTile(
+                          message: m,
+                          onTap: () => _open(m),
+                          onButton: (b) => _open(m, link: b.link),
+                        )
+                      : InboxListTile(message: m, onTap: () => _open(m)),
                 );
               },
             ),

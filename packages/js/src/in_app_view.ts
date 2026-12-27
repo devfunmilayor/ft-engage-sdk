@@ -1,3 +1,4 @@
+import type { InAppSize } from './adapt/size.ts';
 import type { FtEngage } from './client.ts';
 import { SLOT_ID } from './in_app.ts';
 import type { InAppMessage } from './in_app.ts';
@@ -76,6 +77,8 @@ export interface CustomInApp {
   id: string;
   /** The payload you set in the console. */
   custom: Record<string, unknown>;
+  /** The size set in the console, for your own drawing to follow. */
+  size?: InAppSize;
   /** The person tapped something; `button` says what, for reports. */
   tap(button?: string): void;
   /** The message is done: it reports a dismissal, or nothing more if a tap was already reported. */
@@ -177,6 +180,7 @@ export const mountInApp = (engage: FtEngage, options: MountInAppOptions = {}): (
       options.onCustom({
         id: m.id,
         custom: design.custom ?? {},
+        ...(design.size ? { size: design.size } : {}),
         tap: (button) => {
           if (tapped || ended) return;
           tapped = true;
@@ -235,9 +239,11 @@ export const mountInApp = (engage: FtEngage, options: MountInAppOptions = {}): (
     doc.body.appendChild(host);
     void engine.shown(m);
   });
+  const stopWithdrawals = engine.onWithdraw(remove);
   return () => {
     stopAnnouncing();
     stop();
+    stopWithdrawals();
     remove();
   };
 };

@@ -163,7 +163,10 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
   const onHide = () => {
     engage.mark(w.document.visibilityState === 'hidden' ? 'bg' : 'fg');
     if (w.document.visibilityState === 'hidden') void engage.flush(true);
-    else engage.track('app.opened');
+    else {
+      engage.track('app.opened');
+      void engage.inApp?.refresh().catch(() => undefined);
+    }
   };
   w.document.addEventListener('visibilitychange', onHide);
   stops.push(() => w.document.removeEventListener('visibilitychange', onHide));

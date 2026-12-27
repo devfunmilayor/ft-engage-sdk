@@ -65,7 +65,7 @@ test('the client fetches the feed, reports reactions and refreshes after an issu
     },
   });
   await tick();
-  assert.ok(calls.some((c) => c.method === 'GET' && c.path === `/v1/in-app?installId=${engage.id}`));
+  assert.ok(calls.some((c) => c.method === 'GET' && c.path === `/v1/in-app?installId=${engage.id}&opens=1`));
   const offered: InAppMessage[] = [];
   engage.inApp!.subscribe((m) => offered.push(m));
   engage.track('app.opened');

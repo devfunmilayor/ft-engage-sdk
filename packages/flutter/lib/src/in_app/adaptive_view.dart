@@ -7,6 +7,7 @@ import 'package:ft_engage_core/ft_engage_core.dart';
 import 'app_theme.dart';
 import 'design_blocks.dart';
 import 'font_style.dart';
+import 'sized_frame.dart';
 
 /// Draws a message designed to match the app, from its resolved [look].
 /// Messages saved without `adapt` never come here.
@@ -92,9 +93,14 @@ class AdaptiveDesignView extends StatelessWidget {
     final radius = Radius.circular(
       banner ? look.cardRadius.clamp(0, 20).toDouble() : theme.radius,
     );
-    final side = look.space * (_banner ? 1.5 : 2.5);
+    final sized = inline ? null : frameSizeOf(context, design);
+    final side =
+        sized?.padding?.toDouble() ?? look.space * (_banner ? 1.5 : 2.5);
+    final corner = sized?.radius == null
+        ? radius
+        : Radius.circular(sized!.radius!.toDouble());
 
-    if (inline) return _slot(context, theme, side);
+    if (inline) return _slot(context, theme);
 
     Widget content = Padding(
       padding: EdgeInsets.fromLTRB(side, 4, side, side),
@@ -110,6 +116,12 @@ class AdaptiveDesignView extends StatelessWidget {
         ],
       ),
     );
+    if (full && sized != null) {
+      content = Center(
+        child: SizedMessage(size: sized, child: content),
+      );
+    }
+    content = PictureSizing(size: sized, child: content);
     if (full) content = SafeArea(child: content);
     if (sheet) {
       content = SafeArea(top: false, left: false, right: false, child: content);
@@ -122,8 +134,8 @@ class AdaptiveDesignView extends StatelessWidget {
       borderRadius: full
           ? BorderRadius.zero
           : sheet
-          ? BorderRadius.vertical(top: radius)
-          : BorderRadius.all(radius),
+          ? BorderRadius.vertical(top: corner)
+          : BorderRadius.all(corner),
       child: content,
     );
 
@@ -133,22 +145,34 @@ class AdaptiveDesignView extends StatelessWidget {
             bottom: !sheet,
             child: LayoutBuilder(
               builder: (context, box) {
-                final margin = sheet ? 0.0 : 16.0;
+                final margin = sheet ? 0.0 : sized?.margin.toDouble() ?? 16.0;
                 final room = max(0.0, box.maxHeight - margin * 2);
                 final height = MediaQuery.sizeOf(context).height;
                 return Align(
-                  alignment: _alignment(frame.place),
+                  alignment: _alignment(_placeOf(sized)),
                   child: Padding(
                     padding: EdgeInsets.all(margin),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: frame.short ? room : min(room, height * 0.9),
-                      ),
-                      child: SizedBox(
-                        width: frame.width.toDouble(),
-                        child: card,
-                      ),
-                    ),
+                    child: sized != null
+                        ? SizedMessage(
+                            size: sized,
+                            child: sized.width != null
+                                ? card
+                                : SizedBox(
+                                    width: frame.width.toDouble(),
+                                    child: card,
+                                  ),
+                          )
+                        : ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: frame.short
+                                  ? room
+                                  : min(room, height * 0.9),
+                            ),
+                            child: SizedBox(
+                              width: frame.width.toDouble(),
+                              child: card,
+                            ),
+                          ),
                   ),
                 );
               },
@@ -183,7 +207,7 @@ class AdaptiveDesignView extends StatelessWidget {
         Positioned.fill(
           child: entrance(
             InAppAnimation.values.byName(look.motion),
-            switch (frame.place) {
+            switch (_placeOf(sized)) {
               _ when sheet || full => InAppPosition.bottom,
               EngagePlace.top || EngagePlace.topEnd => InAppPosition.top,
               EngagePlace.center => InAppPosition.center,
@@ -197,35 +221,58 @@ class AdaptiveDesignView extends StatelessWidget {
     );
   }
 
-  Widget _slot(BuildContext context, DesignTheme theme, double side) =>
-      Material(
+  Widget _slot(BuildContext context, DesignTheme theme) => LayoutBuilder(
+    builder: (context, room) {
+      final sized = frameSizeOf(context, design, slotWidth: room.maxWidth);
+      final side =
+          sized?.padding?.toDouble() ?? look.space * (_banner ? 1.5 : 2.5);
+      final card = Material(
         key: Key('ft-in-app-$messageId'),
         color: Color(look.colors.surface),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(
-            look.cardRadius.clamp(0, 20).toDouble(),
+            sized?.radius?.toDouble() ??
+                look.cardRadius.clamp(0, 20).toDouble(),
           ),
           side: BorderSide(color: Color(look.colors.outline)),
         ),
         clipBehavior: Clip.antiAlias,
-        child: SingleChildScrollView(
-          primary: false,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(side, 4, side, side),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (design.style.closeButton)
-                  _close(context, theme)
-                else
-                  const SizedBox(height: 8),
-                _pages(context, theme),
-              ],
+        child: PictureSizing(
+          size: sized,
+          child: SingleChildScrollView(
+            primary: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(side, 4, side, side),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (design.style.closeButton)
+                    _close(context, theme)
+                  else
+                    const SizedBox(height: 8),
+                  _pages(context, theme),
+                ],
+              ),
             ),
           ),
         ),
       );
+      return sized == null
+          ? card
+          : Center(
+              heightFactor: 1,
+              child: SizedMessage(size: sized, child: card),
+            );
+    },
+  );
+
+  EngagePlace _placeOf(InAppFrameSize? sized) => switch (sized?.position) {
+    'top' => EngagePlace.top,
+    'center' => EngagePlace.center,
+    'bottom' => EngagePlace.bottom,
+    _ => look.frame.place,
+  };
 
   static AlignmentGeometry _alignment(EngagePlace place) => switch (place) {
     EngagePlace.top => Alignment.topCenter,

@@ -26,6 +26,7 @@ public struct InAppStyle: Sendable {
     private static var observer: NSObjectProtocol?
     static weak var overlay: InAppOverlay?
     static weak var adaptiveOverlay: InAppAdaptiveOverlay?
+    private static var overlayFor: String?
     private static var custom: (message: InAppMessage, engine: InAppEngine, timeout: DispatchWorkItem)?
 
     /// Starts drawing messages for `engage`. Call once, after `FtEngageUIKit.start`.
@@ -47,9 +48,13 @@ public struct InAppStyle: Sendable {
     ) {
         guard let engine = engage.inApp else { return }
         stop?()
-        stop = engine.subscribe { message in
+        let drawing = engine.subscribe { message in
             Task { @MainActor in present(message, engage: engage, engine: engine, style: style, open: open, onAction: onAction, onCustom: onCustom, mapped: design) }
         }
+        let withdrawing = engine.onWithdraw { message in
+            Task { @MainActor in withdraw(message.id) }
+        }
+        stop = { drawing(); withdrawing() }
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             Task { await engine.refresh() }
@@ -73,6 +78,14 @@ public struct InAppStyle: Sendable {
         custom = nil
         c.timeout.cancel()
         if clicked { c.engine.clicked(c.message) } else { c.engine.dismissed(c.message) }
+    }
+
+    /// Takes a message down without counting it as closed: the person reached a marked screen.
+    static func withdraw(_ id: String) {
+        guard overlayFor == id else { return }
+        overlayFor = nil
+        overlay?.removeFromSuperview()
+        adaptiveOverlay?.removeFromSuperview()
     }
 
     static func keyWindow() -> UIWindow? {
@@ -108,12 +121,13 @@ public struct InAppStyle: Sendable {
             let timeout = DispatchWorkItem { Task { @MainActor in finishCustom(clicked: false) } }
             custom = (m, engine, timeout)
             DispatchQueue.main.asyncAfter(deadline: .now() + 600, execute: timeout)
-            onCustom(payload)
+            onCustom(design.size.map { payload.merging(["engageSize": $0]) { own, _ in own } } ?? payload)
             return
         }
         guard let window = target ?? keyWindow() else { return }
         overlay?.removeFromSuperview()
         adaptiveOverlay?.removeFromSuperview()
+        overlayFor = m.id
         let runner = InAppRunner(message: m, engine: engine, engage: engage, handler: onAction, legacyOpen: open, plain: m.design == nil)
         if let host = InAppAdaptiveOverlay(design: design, window: window, mapped: mapped, style: style, runner: runner) {
             host.engageSensitive = true
@@ -148,6 +162,11 @@ public struct InAppStyle: Sendable {
     let pager = UIScrollView()
     let dots = UIPageControl()
     private var pageViews: [UIView] = []
+    private var usualPlace: [NSLayoutConstraint] = []
+    private var sizedPlace: [NSLayoutConstraint] = []
+    private var sidePins: [(NSLayoutConstraint, CGFloat)] = []
+    private var sizedFor: CGSize = .zero
+    private var sizing: Bool { design.size != nil && !inline }
     private var layout: InAppDesign.Layout { design.layout == .custom ? .modal : design.layout }
     private var dimmed: Bool { layout != .banner }
     private var startsWithImage: Bool {
@@ -238,16 +257,47 @@ public struct InAppStyle: Sendable {
             ])
             return
         }
+        let content = sizing ? scrolled(content) : content
         card.addSubview(content)
         let bottom = layout == .sheet
             ? content.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -12)
             : content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: layout == .image ? 0 : -20)
+        let leading = content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: inset)
+        let end = content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -trailing)
+        sidePins = [(leading, 1), (end, -1)]
+        NSLayoutConstraint.activate([content.topAnchor.constraint(equalTo: card.topAnchor, constant: top), leading, end, bottom])
+    }
+
+    /// A sized card scrolls its content, so nothing is clipped and the close button stays put.
+    private func scrolled(_ content: UIView) -> UIView {
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.alwaysBounceVertical = false
+        scroll.addSubview(content)
+        let fit = scroll.frameLayoutGuide.heightAnchor.constraint(equalTo: scroll.contentLayoutGuide.heightAnchor)
+        fit.priority = .defaultHigh - 1
         NSLayoutConstraint.activate([
-            content.topAnchor.constraint(equalTo: card.topAnchor, constant: top),
-            content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: inset),
-            content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -trailing),
-            bottom,
+            content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor), content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+            content.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor), content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+            content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor), fit,
         ])
+        return scroll
+    }
+
+    private func applySize() {
+        guard sizing, layout != .fullscreen, bounds.size != sizedFor, let size = design.size else { return }
+        sizedFor = bounds.size
+        NSLayoutConstraint.deactivate(sizedPlace)
+        guard let f = size.on(self, layout: layout.rawValue) else {
+            NSLayoutConstraint.activate(usualPlace)
+            return
+        }
+        NSLayoutConstraint.deactivate(usualPlace)
+        sizedPlace = sizedConstraints(f, card: card, host: self, position: design.position ?? (layout == .banner ? .top : .center), sheet: layout == .sheet)
+        NSLayoutConstraint.activate(sizedPlace)
+        if let radius = f.radius { card.layer.cornerRadius = CGFloat(radius) }
+        if let padding = f.padding { for (pin, sign) in sidePins { pin.constant = sign * CGFloat(padding) } }
+        InAppImageBlock.show(in: card, fit: f.fit, aspect: f.aspect)
     }
 
     private func addHandle() {
@@ -293,6 +343,7 @@ public struct InAppStyle: Sendable {
     /// readable; over a picture it is white on a dark disc.
     override func layoutSubviews() {
         super.layoutSubviews()
+        applySize()
         // A layer's colour does not follow light and dark by itself.
         if inline { card.layer.borderColor = look.text.withAlphaComponent(0.16).resolvedColor(with: traitCollection).cgColor }
         guard let close = closeButton, let disc = closeDisc else { return }
@@ -324,7 +375,8 @@ public struct InAppStyle: Sendable {
         }
         if layout == .sheet {
             card.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-            NSLayoutConstraint.activate([card.leadingAnchor.constraint(equalTo: leadingAnchor), card.trailingAnchor.constraint(equalTo: trailingAnchor), card.bottomAnchor.constraint(equalTo: bottomAnchor)])
+            usualPlace = [card.leadingAnchor.constraint(equalTo: leadingAnchor), card.trailingAnchor.constraint(equalTo: trailingAnchor), card.bottomAnchor.constraint(equalTo: bottomAnchor)]
+            NSLayoutConstraint.activate(usualPlace)
             return
         }
         var constraints = [
@@ -341,6 +393,7 @@ public struct InAppStyle: Sendable {
         case .center: constraints.append(card.centerYAnchor.constraint(equalTo: centerYAnchor))
         case .bottom: constraints.append(card.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -12))
         }
+        usualPlace = constraints
         NSLayoutConstraint.activate(constraints)
     }
 

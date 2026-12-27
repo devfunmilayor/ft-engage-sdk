@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.41.0
+
+- Messages can be sized from the console: width and height as a share of the safe screen with limits in points, corner radius, padding, position and picture fit, with separate values for wide screens. Messages without a size draw as before. Slot views keep their usual size.
+- Attention limits from the console are kept on the device: the daily pop-up limit, screens where nothing shows (also `inApp.sensitiveScreens`), and promotions held after a failed payment.
+
 ## 0.40.0
 
 - A design saved without `adapt: 1` is now drawn in a slot as saved, as on web, React Native and Flutter, not adapted to the app.

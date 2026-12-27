@@ -134,6 +134,7 @@ class EngageClient {
   Future<FlushResult>? _flushing;
   bool _flushingFullOnly = false;
   Timer? _timer;
+  final _pushReports = <String>{};
 
   /// Links the person opened or arrived through, delivered once to the app.
   late final DeepLinkHub links = DeepLinkHub(_store, _clock);
@@ -561,7 +562,7 @@ class EngageClient {
     validateEventName(name);
     validateProps(props);
     revenue?.validate();
-    if (!canCollect) return;
+    if (!canCollect || _reportedBefore(name, props)) return;
     await _queue.add({
       'eventId': _ids.event(),
       'name': name,
@@ -581,6 +582,33 @@ class EngageClient {
     if (listener != null) listener(name, screen);
   }
 
+  /// Reports one of our notifications that arrived while the app was open, from
+  /// its payload data. Other senders' notifications and the silent uninstall
+  /// checks are ignored. The console counts it as delivered.
+  Future<void> pushReceived(Map<String, Object?> data) =>
+      _reportPush('push.received', data);
+
+  /// Reports a tap on one of our notifications, from its payload data. The
+  /// console counts it as delivered and opened.
+  Future<void> pushOpened(Map<String, Object?> data) =>
+      _reportPush('push.opened', data);
+
+  Future<void> _reportPush(String name, Map<String, Object?> data) async {
+    if (data.containsKey('probe') || data['ftengage_type'] == 'chat') return;
+    final send = data['stepId'];
+    if (send is! String || send.isEmpty || send.length > 64) return;
+    await track(name, props: {'send': send});
+  }
+
+  /// A notification can be reported both by the push source and by an app's own
+  /// tracker, so each arrival, open and button tap is queued once.
+  bool _reportedBefore(String name, Map<String, Object?> props) {
+    if (name != 'push.received' && name != 'push.opened') return false;
+    final send = props['send'];
+    if (send is! String) return false;
+    return !_pushReports.add('$name $send ${props['button'] ?? ''}');
+  }
+
   /// Called after each event is queued, with its name and screen. In-app
   /// messages use it to react to what the person does.
   void Function(String name, String? screen)? onTracked;
@@ -596,6 +624,9 @@ class EngageClient {
         queryParameters: {
           'installId': _installId,
           'renderer': ?config.renderer?.toString(),
+          // This version shows an "App opened" message on the launch itself,
+          // so the server need not move it to the next screen.
+          'opens': '1',
         },
       );
       final response = await (transport as ReadTransport).get(url, _headers);

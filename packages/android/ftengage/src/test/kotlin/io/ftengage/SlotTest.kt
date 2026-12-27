@@ -89,9 +89,9 @@ class SlotTest {
         assertTrue(engage.drawsInApp())
         assertFalse(engage.drawsInApp())
         engage.fetchInApp()
-        assertTrue(server.feeds.last().endsWith("&renderer=2"))
+        assertTrue(server.feeds.last().endsWith("&renderer=4"))
         make(server, storage).fetchInApp()
-        assertTrue("kept", server.feeds.last().endsWith("&renderer=2"))
+        assertTrue("kept", server.feeds.last().endsWith("&renderer=4"))
     }
 
     @Test fun theAppLookIsSentWhenItChangesAtMostOnceADay() {

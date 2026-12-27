@@ -1,0 +1,533 @@
+[
+ {
+  "name": "no size draws as before",
+  "size": null,
+  "layout": "modal",
+  "window": {
+   "width": 390,
+   "height": 844,
+   "safeTop": 47,
+   "safeBottom": 34
+  },
+  "expected": null
+ },
+ {
+  "name": "modal on a phone",
+  "size": {
+   "phone": {
+    "width": {
+     "pct": 85,
+     "max": 420
+    },
+    "height": {
+     "pct": 50,
+     "min": 240,
+     "max": 520
+    },
+    "radius": 24,
+    "padding": 20,
+    "position": "bottom"
+   }
+  },
+  "layout": "modal",
+  "window": {
+   "width": 390,
+   "height": 844,
+   "safeTop": 47,
+   "safeBottom": 34
+  },
+  "expected": {
+   "width": 332,
+   "height": 382,
+   "maxWidth": 390,
+   "maxHeight": 763,
+   "margin": 16,
+   "radius": 24,
+   "padding": 20,
+   "position": "bottom",
+   "fit": null,
+   "aspect": null
+  }
+ },
+ {
+  "name": "modal on a tablet keeps the maximums",
+  "size": {
+   "phone": {
+    "width": {
+     "pct": 85,
+     "max": 420
+    },
+    "height": {
+     "pct": 50,
+     "min": 240,
+     "max": 520
+    },
+    "radius": 24,
+    "padding": 20,
+    "position": "bottom"
+   }
+  },
+  "layout": "modal",
+  "window": {
+   "width": 1024,
+   "height": 1366,
+   "safeTop": 24,
+   "safeBottom": 20
+  },
+  "expected": {
+   "width": 420,
+   "height": 520,
+   "maxWidth": 1024,
+   "maxHeight": 1322,
+   "margin": 16,
+   "radius": 24,
+   "padding": 20,
+   "position": "bottom",
+   "fit": null,
+   "aspect": null
+  }
+ },
+ {
+  "name": "modal in landscape stays inside the safe area",
+  "size": {
+   "phone": {
+    "width": {
+     "pct": 85,
+     "max": 420
+    },
+    "height": {
+     "pct": 50,
+     "min": 240,
+     "max": 520
+    },
+    "radius": 24,
+    "padding": 20,
+    "position": "bottom"
+   }
+  },
+  "layout": "modal",
+  "window": {
+   "width": 844,
+   "height": 390,
+   "safeLeft": 47,
+   "safeRight": 47,
+   "safeBottom": 21
+  },
+  "expected": {
+   "width": 420,
+   "height": 240,
+   "maxWidth": 750,
+   "maxHeight": 369,
+   "margin": 16,
+   "radius": 24,
+   "padding": 20,
+   "position": "bottom",
+   "fit": null,
+   "aspect": null
+  }
+ },
+ {
+  "name": "large text grows the height",
+  "size": {
+   "phone": {
+    "width": {
+     "pct": 85,
+     "max": 420
+    },
+    "height": {
+     "pct": 50,
+     "min": 240,
+     "max": 520
+    },
+    "radius": 24,
+    "padding": 20,
+    "position": "bottom"
+   }
+  },
+  "layout": "modal",
+  "window": {
+   "width": 390,
+   "height": 844,
+   "safeTop": 47,
+   "safeBottom": 34,
+   "textScale": 1.5
+  },
+  "expected": {
+   "width": 332,
+   "height": 573,
+   "maxWidth": 390,
+   "maxHeight": 763,
+   "margin": 16,
+   "radius": 24,
+   "padding": 20,
+   "position": "bottom",
+   "fit": null,
+   "aspect": null
+  }
+ },
+ {
+  "name": "text scale stops at twice and at the screen",
+  "size": {
+   "phone": {
+    "width": {
+     "pct": 85,
+     "max": 420
+    },
+    "height": {
+     "pct": 50,
+     "min": 240,
+     "max": 520
+    },
+    "radius": 24,
+    "padding": 20,
+    "position": "bottom"
+   }
+  },
+  "layout": "modal",
+  "window": {
+   "width": 320,
+   "height": 568,
+   "textScale": 3.1
+  },
+  "expected": {
+   "width": 272,
+   "height": 536,
+   "maxWidth": 320,
+   "maxHeight": 568,
+   "margin": 16,
+   "radius": 24,
+   "padding": 20,
+   "position": "bottom",
+   "fit": null,
+   "aspect": null
+  }
+ },
+ {
+  "name": "banner never passes half the screen",
+  "size": {
+   "phone": {
+    "height": {
+     "pct": 100
+    }
+   }
+  },
+  "layout": "banner",
+  "window": {
+   "width": 390,
+   "height": 844,
+   "safeTop": 47,
+   "safeBottom": 34
+  },
+  "expected": {
+   "width": null,
+   "height": 381,
+   "maxWidth": 390,
+   "maxHeight": 381,
+   "margin": 16,
+   "radius": null,
+   "padding": null,
+   "position": null,
+   "fit": null,
+   "aspect": null
+  }
+ },
+ {
+  "name": "sheet leaves a gap and ignores position",
+  "size": {
+   "phone": {
+    "height": {
+     "pct": 100
+    },
+    "position": "top"
+   }
+  },
+  "layout": "sheet",
+  "window": {
+   "width": 390,
+   "height": 844,
+   "safeTop": 47,
+   "safeBottom": 34
+  },
+  "expected": {
+   "width": null,
+   "height": 701,
+   "maxWidth": 390,
+   "maxHeight": 701,
+   "margin": 0,
+   "radius": null,
+   "padding": null,
+   "position": null,
+   "fit": null,
+   "aspect": null
+  }
+ },
+ {
+  "name": "full screen content width",
+  "size": {
+   "phone": {
+    "width": {
+     "pct": 90,
+     "max": 600
+    }
+   }
+  },
+  "layout": "fullscreen",
+  "window": {
+   "width": 1024,
+   "height": 1366,
+   "safeTop": 24,
+   "safeBottom": 20
+  },
+  "expected": {
+   "width": 600,
+   "height": null,
+   "maxWidth": 1024,
+   "maxHeight": 1322,
+   "margin": 0,
+   "radius": null,
+   "padding": null,
+   "position": null,
+   "fit": null,
+   "aspect": null
+  }
+ },
+ {
+  "name": "image height ignores text size",
+  "size": {
+   "phone": {
+    "height": {
+     "pct": 40
+    },
+    "fit": "contain",
+    "aspect": 9
+   }
+  },
+  "layout": "image",
+  "window": {
+   "width": 390,
+   "height": 844,
+   "safeTop": 47,
+   "safeBottom": 34,
+   "textScale": 2
+  },
+  "expected": {
+   "width": null,
+   "height": 305,
+   "maxWidth": 390,
+   "maxHeight": 763,
+   "margin": 16,
+   "radius": null,
+   "padding": null,
+   "position": null,
+   "fit": "contain",
+   "aspect": 4
+  }
+ },
+ {
+  "name": "width never under 200 points",
+  "size": {
+   "phone": {
+    "width": {
+     "pct": 20
+    }
+   }
+  },
+  "layout": "modal",
+  "window": {
+   "width": 320,
+   "height": 568
+  },
+  "expected": {
+   "width": 200,
+   "height": null,
+   "maxWidth": 320,
+   "maxHeight": 568,
+   "margin": 16,
+   "radius": null,
+   "padding": null,
+   "position": null,
+   "fit": null,
+   "aspect": null
+  }
+ },
+ {
+  "name": "minimum wider than the screen is cut",
+  "size": {
+   "phone": {
+    "width": {
+     "pct": 50,
+     "min": 900
+    }
+   }
+  },
+  "layout": "carousel",
+  "window": {
+   "width": 320,
+   "height": 568
+  },
+  "expected": {
+   "width": 320,
+   "height": null,
+   "maxWidth": 320,
+   "maxHeight": 568,
+   "margin": 0,
+   "radius": null,
+   "padding": null,
+   "position": null,
+   "fit": null,
+   "aspect": null
+  }
+ },
+ {
+  "name": "wide only leaves phones alone",
+  "size": {
+   "wide": {
+    "width": {
+     "pct": 40
+    }
+   }
+  },
+  "layout": "modal",
+  "window": {
+   "width": 390,
+   "height": 844,
+   "safeTop": 47,
+   "safeBottom": 34
+  },
+  "expected": null
+ },
+ {
+  "name": "wide falls back to phone fields",
+  "size": {
+   "phone": {
+    "width": {
+     "pct": 100
+    }
+   },
+   "wide": {
+    "width": {
+     "pct": 50,
+     "min": 360,
+     "max": 560
+    },
+    "position": "center"
+   }
+  },
+  "layout": "modal",
+  "window": {
+   "width": 1024,
+   "height": 1366,
+   "safeTop": 24,
+   "safeBottom": 20
+  },
+  "expected": {
+   "width": 512,
+   "height": null,
+   "maxWidth": 1024,
+   "maxHeight": 1322,
+   "margin": 16,
+   "radius": null,
+   "padding": null,
+   "position": "center",
+   "fit": null,
+   "aspect": null
+  }
+ },
+ {
+  "name": "phone ignores wide",
+  "size": {
+   "phone": {
+    "width": {
+     "pct": 100
+    }
+   },
+   "wide": {
+    "width": {
+     "pct": 50,
+     "min": 360,
+     "max": 560
+    },
+    "position": "center"
+   }
+  },
+  "layout": "modal",
+  "window": {
+   "width": 390,
+   "height": 844,
+   "safeTop": 47,
+   "safeBottom": 34
+  },
+  "expected": {
+   "width": 390,
+   "height": null,
+   "maxWidth": 390,
+   "maxHeight": 763,
+   "margin": 0,
+   "radius": null,
+   "padding": null,
+   "position": null,
+   "fit": null,
+   "aspect": null
+  }
+ },
+ {
+  "name": "padding shrinks on a narrow box",
+  "size": {
+   "phone": {
+    "padding": 48,
+    "width": {
+     "pct": 20
+    }
+   }
+  },
+  "layout": "modal",
+  "window": {
+   "width": 320,
+   "height": 568
+  },
+  "expected": {
+   "width": 200,
+   "height": null,
+   "maxWidth": 320,
+   "maxHeight": 568,
+   "margin": 16,
+   "radius": null,
+   "padding": 25,
+   "position": null,
+   "fit": null,
+   "aspect": null
+  }
+ },
+ {
+  "name": "out of range values are pulled in",
+  "size": {
+   "phone": {
+    "width": {
+     "pct": 500
+    },
+    "radius": 999,
+    "padding": -4,
+    "fit": "stretch"
+   }
+  },
+  "layout": "custom",
+  "window": {
+   "width": 390,
+   "height": 844,
+   "safeTop": 47,
+   "safeBottom": 34
+  },
+  "expected": {
+   "width": 390,
+   "height": null,
+   "maxWidth": 390,
+   "maxHeight": 763,
+   "margin": 0,
+   "radius": 48,
+   "padding": 0,
+   "position": null,
+   "fit": null,
+   "aspect": null
+  }
+ }
+]

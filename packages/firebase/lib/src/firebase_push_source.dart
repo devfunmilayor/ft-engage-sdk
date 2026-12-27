@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:ft_engage_flutter/ft_engage_flutter.dart';
 
 import 'messaging_gateway.dart';
@@ -8,7 +9,8 @@ const _minTokenLength = 20;
 
 const _retryDelays = [1, 2, 5, 10, 30, 60];
 
-class FirebasePushSource implements PushSource, PushChanges, PushPermission {
+class FirebasePushSource
+    implements PushSource, PushChanges, PushPermission, PushReceipts {
   FirebasePushSource({MessagingGateway? gateway, String? vapidKey})
     : _gateway = gateway ?? FirebaseMessagingGateway(vapidKey: vapidKey);
 
@@ -28,6 +30,14 @@ class FirebasePushSource implements PushSource, PushChanges, PushPermission {
       _refreshes = null;
     },
   );
+
+  @override
+  Stream<Map<String, Object?>> get received =>
+      FirebaseMessaging.onMessage.map((message) => message.data);
+
+  @override
+  Stream<Map<String, Object?>> get opened =>
+      FirebaseMessaging.onMessageOpenedApp.map((message) => message.data);
 
   @override
   Future<PushState> read() => _state(_gateway.permission);

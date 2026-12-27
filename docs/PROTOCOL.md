@@ -27,7 +27,7 @@ The public or chat key and the install id can both be read by someone else, so t
 - Never log it, and never send it to any other host.
 - A chat client given an install id by the app sends the secret already in its storage and does not make one. An app that passes its own install id and uses a different storage must pass the secret too.
 
-The server keeps the first secret each install presents. After that the install's chat, calls and inbox answer `403 device_proof_required` to a request without it, and a project can ask for it from every install.
+The server keeps the first secret each install presents. After that the install's chat, calls and inbox answer `403 device_proof_required` to a request without it, and a project can ask for it from every install. A device that was already known and first presents a secret after the project began asking reads only what is created from then on, unless the person is verified.
 
 ## Events
 
