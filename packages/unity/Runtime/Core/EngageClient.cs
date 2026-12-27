@@ -22,6 +22,7 @@ namespace FtEngage
         private const string RegisteredKey = "registered";
         private const string SessionKey = "session";
         private const string PushKey = "push";
+        private const string DeviceSecretKey = "device_secret";
 
         private readonly EngageConfig config;
         private readonly IEngageStore store;
@@ -30,6 +31,7 @@ namespace FtEngage
         private readonly List<string> queue;
         private string screen;
         private int generation;
+        private string deviceSecret;
 
         public string InstallId { get; private set; }
         public string UserId { get; private set; }
@@ -48,6 +50,7 @@ namespace FtEngage
             queue = (store.Get(QueueKey) ?? "").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Where(line => Json.ReadObject(line) != null).ToList();
             InstallId = store.Get(InstallKey);
             if (InstallId == null) NewInstall();
+            else deviceSecret = store.Get(DeviceSecretKey) ?? NewDeviceSecret();
             UserId = store.Get(UserKey);
             Consent = Enum.TryParse(store.Get(ConsentKey), out ConsentState saved) ? saved : ConsentState.Unknown;
             LoadInApp();
@@ -58,6 +61,15 @@ namespace FtEngage
         {
             InstallId = "inst_" + RandomText(24);
             store.Set(InstallKey, InstallId);
+            deviceSecret = NewDeviceSecret();
+        }
+
+        /// <summary>Only this device holds it. The public key and the install id can be read by others.</summary>
+        private string NewDeviceSecret()
+        {
+            var secret = string.Concat(SealedCall.Random(32).Select(b => b.ToString("x2")));
+            store.Set(DeviceSecretKey, secret);
+            return secret;
         }
 
         private static string RandomText(int length)

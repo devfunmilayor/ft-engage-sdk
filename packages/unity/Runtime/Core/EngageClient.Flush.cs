@@ -53,7 +53,7 @@ namespace FtEngage
 
         private Task<EngageResponse> Request(string method, string path, string body)
         {
-            var headers = new Dictionary<string, string> { { "authorization", "Bearer " + config.PublicKey } };
+            var headers = new Dictionary<string, string> { { "authorization", "Bearer " + config.PublicKey }, { "x-engage-device-secret", deviceSecret } };
             if (body != null) headers["content-type"] = "application/json";
             if (config.AppId != null) headers["x-engage-app"] = config.AppId;
             return transport.SendAsync(method, new Uri(endpoint + path), headers, body);
