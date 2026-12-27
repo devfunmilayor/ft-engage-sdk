@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
-import '../in_app/font_style.dart';
 import 'inbox_card.dart';
 
 /// A ready-made App Inbox: the person's messages, newest first, with unread
