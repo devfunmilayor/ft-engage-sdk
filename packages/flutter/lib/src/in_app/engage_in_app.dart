@@ -217,6 +217,8 @@ class _EngageInAppState extends State<EngageInApp> {
   void dispose() {
     unawaited(_sub?.cancel());
     _lookTimer?.cancel();
+    final m = _current;
+    if (m != null) widget.engage.inApp?.release(m);
     super.dispose();
   }
 

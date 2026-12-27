@@ -934,7 +934,7 @@ export class FtEngage {
     if (!this.consent) return null;
     await this.flush(true);
     const renderer = this.renderer === null ? '' : `&renderer=${this.renderer}`;
-    const url = `${this.config.endpoint.replace(/\/+$/, '')}/v1/in-app?installId=${encodeURIComponent(this.installId)}${renderer}`;
+    const url = `${this.config.endpoint.replace(/\/+$/, '')}/v1/in-app?installId=${encodeURIComponent(this.installId)}${renderer}&opens=1`;
     const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
     if (this.config.appId) headers['x-engage-app'] = this.config.appId;
     try {

@@ -115,7 +115,10 @@ export const bind = async (config: RnConfig, deps: NativeDeps): Promise<BoundEng
     appState = state;
     if (state === 'active') {
       engage.mark('fg');
-      if (wasAway) engage.track('app.opened');
+      if (wasAway) {
+        engage.track('app.opened');
+        void engage.inApp?.refresh().catch(() => undefined);
+      }
     }
     if (state === 'background' || state === 'inactive') {
       engage.mark('bg');

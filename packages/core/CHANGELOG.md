@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- In-app messages set to show when the app opens now show at launch. Before, one that came due before the app drew its first screen was lost, and one that arrived just after opening waited for another start. On Flutter the lost message also held the screen, so no other in-app message showed until the app was started again. New `InAppEngine.release`.
+- A failed read of the messages is tried again at the next chance instead of after five minutes.
+
 ## 0.40.0
 
 - A held-back (holdout) message no longer blocks the pop-ups behind it: it is reported `inapp.held` and the next matching message is offered, as on the other platforms.
