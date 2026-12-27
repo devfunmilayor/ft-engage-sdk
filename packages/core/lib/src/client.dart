@@ -596,6 +596,9 @@ class EngageClient {
         queryParameters: {
           'installId': _installId,
           'renderer': ?config.renderer?.toString(),
+          // This version shows an "App opened" message on the launch itself,
+          // so the server need not move it to the next screen.
+          'opens': '1',
         },
       );
       final response = await (transport as ReadTransport).get(url, _headers);

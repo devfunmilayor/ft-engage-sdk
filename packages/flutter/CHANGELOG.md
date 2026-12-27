@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Attention limits from the console are kept on the device: the daily pop-up limit, screens where nothing shows (also `engage.inApp?.sensitiveScreens`), and promotions held after a failed payment. Needs the core release with this change.
+- In-app messages set to show when the app opens now show at launch. Before, one that came due before the app drew its first screen was lost, and one that arrived just after opening waited for another start. The lost message also held the screen, so no other in-app message showed until the app was started again. Needs the core release with this change.
+- A failed read of the messages is tried again at the next chance instead of after five minutes.
 
 ## 0.40.0
 

@@ -37,6 +37,8 @@ export interface InAppMessage {
   essential?: boolean;
 }
 
+const ANSWER_WITHIN_MS = 30_000;
+
 /** An id a slot can have. */
 export const SLOT_ID = /^[a-z][a-z0-9_]{0,39}$/;
 
@@ -126,6 +128,10 @@ export class InAppEngine {
   private readonly viewed = new Map<string, string | null>();
   private onScreen: string | null = null;
   private waiting = false;
+  /** A message that came due before anything could draw it, as at launch. */
+  private parked: InAppMessage | null = null;
+  /** Events that matched nothing, so a message that arrives moments later can still answer them. */
+  private readonly unanswered = new Map<string, { screen: string | null; at: number }>();
   private fetchedAt = 0;
   private readonly listeners = new Set<(m: InAppMessage) => void>();
   private readonly options: InAppOptions;
@@ -181,17 +187,24 @@ export class InAppEngine {
   async refresh(force = false) {
     const now = this.options.now().getTime();
     if (!force && this.fetchedAt && now - this.fetchedAt < (this.options.refreshEveryMs ?? 300_000)) return;
+    const before = this.fetchedAt;
     this.fetchedAt = now;
     const turn = ++this.turn;
     const body = await this.options.fetch().catch(() => null);
     const parsed = parseFeed(body);
     // An answer that arrives after a newer request's is out of date.
-    if (parsed === null || turn !== this.turn) return;
+    if (turn !== this.turn) return;
+    if (parsed === null) {
+      // Nothing was learned, so the next call may try again at once.
+      this.fetchedAt = before;
+      return;
+    }
     this.list = parsed;
     this.calm.read(body);
     await this.options.storage.set('inapp.messages', body!);
     this.changed();
     this.offerDirect();
+    this.answerRecent();
   }
 
   /** Called with every tracked event. Offers at most one matching message. */
@@ -199,6 +212,14 @@ export class InAppEngine {
     if (screen !== null) this.screenChanged(screen);
     if (name.startsWith('inapp.')) return;
     if (this.calm.note(name)) this.changed();
+    this.match(name, screen, this.options.now().getTime());
+  }
+
+  /**
+   * Offers a message for an event that happened `at`. Kept apart from `onEvent` so an event answered late does not
+   * move the screen back or start a payment hold again.
+   */
+  private match(name: string, screen: string | null, at: number) {
     if (this.onScreen !== null || this.waiting) return;
     const now = this.options.now().getTime();
     const matching = this.list.filter((m) => !m.slot && m.triggerEvent === name && (m.triggerScreen === null || m.triggerScreen === screen) && this.allowed(m, now));
@@ -206,7 +227,11 @@ export class InAppEngine {
     const pick = matching
       .filter((m) => !m.holdout)
       .sort((a, b) => b.priority - a.priority || (b.updatedAt ?? now) - (a.updatedAt ?? now))[0];
-    if (!pick) return;
+    if (!pick) {
+      if (this.unanswered.size < 50 || this.unanswered.has(name)) this.unanswered.set(name, { screen, at });
+      return;
+    }
+    this.unanswered.delete(name);
     this.waiting = true;
     setTimeout(() => {
       this.waiting = false;
@@ -218,6 +243,7 @@ export class InAppEngine {
   /** Listen for messages to draw. Returns a function that stops listening. */
   subscribe(listener: (m: InAppMessage) => void): () => void {
     this.listeners.add(listener);
+    if (this.parked) queueMicrotask(() => this.offerParked());
     return () => this.listeners.delete(listener);
   }
 
@@ -252,6 +278,8 @@ export class InAppEngine {
     this.history = {};
     this.onScreen = null;
     this.showing = null;
+    this.parked = null;
+    this.unanswered.clear();
     await this.calm.forget();
     this.viewed.clear();
     await this.options.storage.remove('inapp.messages');
@@ -372,7 +400,7 @@ export class InAppEngine {
     };
     const seen = this.history[m.id];
     if (seen && this.options.now().getTime() - seen.last < 24 * 3_600_000) return;
-    this.offer(m);
+    if (this.listeners.size > 0) this.offer(m);
   }
 
   private offerDirect() {
@@ -382,8 +410,28 @@ export class InAppEngine {
     if (pick) this.offer(pick);
   }
 
+  private offerParked() {
+    const kept = this.parked;
+    if (!kept || this.onScreen !== null || this.waiting || this.listeners.size === 0) return;
+    this.parked = null;
+    // It may have been paused or changed since.
+    const m = this.list.find((x) => x.id === kept.id);
+    if (m && this.allowed(m, this.options.now().getTime())) this.offer(m);
+  }
+
+  private answerRecent() {
+    const now = this.options.now().getTime();
+    for (const [name, e] of [...this.unanswered]) {
+      if (now - e.at > ANSWER_WITHIN_MS) this.unanswered.delete(name);
+      else this.match(name, e.screen, e.at);
+    }
+  }
+
   private offer(m: InAppMessage) {
-    if (this.listeners.size === 0) return;
+    if (this.listeners.size === 0) {
+      if (!this.parked || m.priority > this.parked.priority) this.parked = m;
+      return;
+    }
     this.onScreen = m.id;
     this.showing = m;
     for (const listener of this.listeners) listener(m);

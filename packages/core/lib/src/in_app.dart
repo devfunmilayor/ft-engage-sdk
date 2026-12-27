@@ -222,7 +222,9 @@ class InAppEngine {
   final Map<String, Object?> _viewed = {};
   Set<String> _closed = {};
   int _turn = 0;
-  final StreamController<InAppMessage> _due = StreamController.broadcast();
+  late final StreamController<InAppMessage> _due = StreamController.broadcast(
+    onListen: () => scheduleMicrotask(_offerParked),
+  );
 
   List<InAppMessage> _messages = const [];
   Map<String, ({int shows, DateTime last})> _history = {};
@@ -230,6 +232,15 @@ class InAppEngine {
   DateTime? _fetchedAt;
   String? _onScreen;
   bool _waiting = false;
+
+  /// A message that came due before anything could draw it. An app starts the
+  /// SDK before its first screen, so this is common at launch.
+  InAppMessage? _parked;
+
+  /// Events that matched nothing, with their screen and time, so a message
+  /// that arrives moments later can still answer them.
+  final Map<String, ({String? screen, DateTime at})> _unanswered = {};
+  static const _answerWithin = Duration(seconds: 30);
 
   Stream<InAppMessage> get due => _due.stream;
   List<InAppMessage> get messages => List.unmodifiable(_messages);
@@ -263,12 +274,6 @@ class InAppEngine {
       if (!_withdrawn.isClosed) _withdrawn.add(showing);
     }
     scheduleMicrotask(changed);
-  }
-
-  void _offer(InAppMessage m) {
-    _onScreen = m.id;
-    _showing = m;
-    _due.add(m);
   }
 
   /// Reads the messages and history kept from earlier runs.
@@ -319,7 +324,12 @@ class InAppEngine {
     final body = await _fetch();
     final parsed = _parse(body);
     // An answer that arrives after a newer request's is out of date.
-    if (parsed == null || turn != _turn) return;
+    if (turn != _turn) return;
+    if (parsed == null) {
+      // Nothing was learned, so the next call may try again at once.
+      _fetchedAt = last;
+      return;
+    }
     _messages = parsed;
     _calm.read(body);
     final feed = jsonDecode(body!) as Map<String, dynamic>;
@@ -329,6 +339,7 @@ class InAppEngine {
     );
     changed();
     _offerDirect();
+    _answerRecent();
   }
 
   /// Called when the messages change, for what stays on screen such as a
@@ -401,15 +412,52 @@ class InAppEngine {
     final pick = _messages
         .where((m) => m.direct && m.slot == null && _allowed(m, now))
         .firstOrNull;
-    if (pick == null) return;
-    _offer(pick);
+    if (pick != null) _offer(pick);
+  }
+
+  /// Hands [m] to whatever draws messages, or keeps it until something does.
+  /// The screen counts as taken only when the message was handed over.
+  void _offer(InAppMessage m) {
+    if (_due.hasListener) {
+      _onScreen = m.id;
+      _showing = m;
+      _due.add(m);
+      return;
+    }
+    final kept = _parked;
+    if (kept == null || m.priority > kept.priority) _parked = m;
+  }
+
+  void _offerParked() {
+    final kept = _parked;
+    if (kept == null || _onScreen != null || _waiting || !_due.hasListener) {
+      return;
+    }
+    _parked = null;
+    // It may have been paused or changed since.
+    final m = _messages.where((m) => m.id == kept.id).firstOrNull;
+    if (m != null && _allowed(m, _clock.now())) _offer(m);
+  }
+
+  void _answerRecent() {
+    final now = _clock.now();
+    for (final e in {..._unanswered}.entries) {
+      if (now.difference(e.value.at) > _answerWithin) {
+        _unanswered.remove(e.key);
+      } else {
+        _match(e.key, e.value.screen, e.value.at);
+      }
+    }
   }
 
   /// Shows Edge AI help for the error the person keeps hitting, built on
   /// the device so it works offline. Each kind of help shows at most once a
   /// day.
   void offerHelp(String code, ({String title, String body}) help) {
-    if (_onScreen != null || _waiting || _due.isClosed || _calm.sensitive) {
+    if (_onScreen != null ||
+        _waiting ||
+        !_due.hasListener ||
+        _calm.sensitive) {
       return;
     }
     final id = 'help_$code';
@@ -441,6 +489,13 @@ class InAppEngine {
         if (moved) changed();
       }),
     );
+    _match(name, screen, _clock.now());
+  }
+
+  /// Offers a message for an event that happened [at]. Kept apart from
+  /// [onEvent] so an event answered late does not move the screen back or
+  /// start a payment hold again.
+  void _match(String name, String? screen, DateTime at) {
     if (_onScreen != null || _waiting) return;
     final now = _clock.now();
     final candidates =
@@ -462,7 +517,13 @@ class InAppEngine {
       if (m.holdout) unawaited(_hold(m));
     }
     final pick = candidates.where((m) => !m.holdout).firstOrNull;
-    if (pick == null) return;
+    if (pick == null) {
+      if (_unanswered.length < 50 || _unanswered.containsKey(name)) {
+        _unanswered[name] = (screen: screen, at: at);
+      }
+      return;
+    }
+    _unanswered.remove(name);
     _waiting = true;
     Future<void>.delayed(pick.delay, () {
       _waiting = false;
@@ -511,6 +572,14 @@ class InAppEngine {
   /// The person tapped the button of [m]. Frees the screen for the next one.
   Future<void> clicked(InAppMessage m) => _close('inapp.clicked', m);
 
+  /// What drew [m] went away before the person answered. Frees the screen
+  /// without reporting anything.
+  void release(InAppMessage m) {
+    if (_onScreen != m.id) return;
+    _onScreen = null;
+    _showing = null;
+  }
+
   /// The person closed [m] without tapping. Frees the screen.
   Future<void> dismissed(InAppMessage m) => _close('inapp.dismissed', m);
 
@@ -540,6 +609,8 @@ class InAppEngine {
     _held = {};
     _onScreen = null;
     _showing = null;
+    _parked = null;
+    _unanswered.clear();
     await _calm.forget();
     _closed = {};
     _viewed.clear();

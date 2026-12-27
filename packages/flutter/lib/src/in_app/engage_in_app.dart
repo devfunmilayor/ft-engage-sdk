@@ -222,6 +222,8 @@ class _EngageInAppState extends State<EngageInApp> {
     unawaited(_sub?.cancel());
     unawaited(_gone?.cancel());
     _lookTimer?.cancel();
+    final m = _current;
+    if (m != null) widget.engage.inApp?.release(m);
     super.dispose();
   }
 

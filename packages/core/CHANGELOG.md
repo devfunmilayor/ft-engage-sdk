@@ -3,6 +3,8 @@
 ## Unreleased
 
 - `InAppEngine` keeps to the console's attention limits, also offline: a daily pop-up limit, `sensitiveScreens` and `screenChanged` for screens where nothing shows, `withdrawn` for a message that must come down, and promotions held after a failed payment.
+- In-app messages set to show when the app opens now show at launch. Before, one that came due before the app drew its first screen was lost, and one that arrived just after opening waited for another start. On Flutter the lost message also held the screen, so no other in-app message showed until the app was started again. New `InAppEngine.release`.
+- A failed read of the messages is tried again at the next chance instead of after five minutes.
 
 ## 0.40.0
 
