@@ -427,6 +427,7 @@ export class FtEngage {
     await this.storage.set('issues', JSON.stringify(this.pendingIssues));
     await this.flush(true);
     const delivered = !this.pendingIssues.includes(issue);
+    if (kind === 'payment_failed') this.inApp?.paymentFailed();
     if (delivered) await this.inApp?.refresh(true);
     return delivered;
   }
@@ -504,6 +505,7 @@ export class FtEngage {
     const from = this.screenName;
     this.endZone();
     this.screenName = clean;
+    this.inApp?.screenChanged(clean);
     this.fingerprint = null;
     this.contentOnScreen = 0;
     this.shownErrors.clear();

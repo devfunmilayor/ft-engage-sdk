@@ -75,8 +75,10 @@ export const inAppController = (engage: FtEngage, open: (url: string) => void, o
         onChange(m);
         void engine.shown(m);
       });
+      const stopWithdrawals = engine.onWithdraw(() => onChange(null));
       return () => {
         stop();
+        stopWithdrawals();
         current = null;
       };
     },

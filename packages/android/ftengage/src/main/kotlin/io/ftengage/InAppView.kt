@@ -72,6 +72,7 @@ object FtEngageInApp {
     private val work = Executors.newSingleThreadExecutor()
     private var current: WeakReference<Activity>? = null
     private var overlay: WeakReference<View>? = null
+    private var overlayFor: String? = null
     private var stop: (() -> Unit)? = null
     private val custom = HashMap<String, Pair<InAppEngine, InAppMessage>>()
     private val permission = PermissionAnswer()
@@ -139,7 +140,9 @@ object FtEngageInApp {
             val look = runCatching { EngageTheme.appLook(activity, controls.design, controls.style, controls.dark) }.getOrNull() ?: return@Runnable
             work.execute { engage.reportAppLook(look) }
         }
-        stop = engine.subscribe { message -> main.post { current?.get()?.let { present(it, message, controls) } } }
+        val drawing = engine.subscribe { message -> main.post { current?.get()?.let { present(it, message, controls) } } }
+        val withdrawing = engine.onWithdraw { message -> main.post { withdraw(message.id) } }
+        stop = { drawing(); withdrawing() }
         application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(a: Activity) {
                 current = WeakReference(a)
@@ -231,6 +234,13 @@ object FtEngageInApp {
         }
     }
 
+    /** Takes a message down without counting it as closed: the person reached a marked screen. */
+    internal fun withdraw(id: String) {
+        if (overlayFor != id) return
+        overlayFor = null
+        overlay?.get()?.let { (it.parent as? ViewGroup)?.removeView(it) }
+    }
+
     /** Draws [m] over [activity]. Returns the overlay (so tests can look at it), or null when nothing is drawn. */
     internal fun present(activity: Activity, m: InAppMessage, c: InAppControls): View? {
         val root = activity.window?.decorView as? ViewGroup ?: return null
@@ -317,6 +327,7 @@ object FtEngageInApp {
         root.addView(shell, params)
         shell.engageSensitive = true
         overlay = WeakReference(shell)
+        overlayFor = m.id
         animateIn(activity, holder, look, layout, position)
         c.engine.shown(m)
         return shell
@@ -442,6 +453,7 @@ object FtEngageInApp {
         root.addView(shell, params)
         shell.engageSensitive = true
         overlay = WeakReference(shell)
+        overlayFor = m.id
         val density = activity.resources.displayMetrics.density
         val motion = Look(0, 0, 0, 0, 0f, 0f, null, null, drawn.look.motion, density)
         animateIn(activity, drawn, motion, design.layout, design.position ?: InAppPosition.CENTER)

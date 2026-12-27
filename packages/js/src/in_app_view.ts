@@ -235,9 +235,11 @@ export const mountInApp = (engage: FtEngage, options: MountInAppOptions = {}): (
     doc.body.appendChild(host);
     void engine.shown(m);
   });
+  const stopWithdrawals = engine.onWithdraw(remove);
   return () => {
     stopAnnouncing();
     stop();
+    stopWithdrawals();
     remove();
   };
 };

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Attention limits from the console are kept on the device: the daily pop-up limit, screens where nothing shows (also `engage.inApp?.sensitiveScreens`), and promotions held after a failed payment. Needs the core release with this change.
+
 ## 0.40.0
 
 - A held-back (holdout) message no longer blocks the pop-ups behind it on the same event. Needs the core release with this change.

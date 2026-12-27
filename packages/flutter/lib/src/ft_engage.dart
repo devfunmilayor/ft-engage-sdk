@@ -241,7 +241,10 @@ class FtEngage with WidgetsBindingObserver {
     Revenue? revenue,
   }) => client.track(name, props: props, screen: screen, revenue: revenue);
 
-  void screen(String name) => insights?.screenViewed(name);
+  void screen(String name) {
+    insights?.screenViewed(name);
+    inApp?.screenChanged(insights?.screen ?? name);
+  }
 
   /// `ios`, `android` or `web`; null elsewhere.
   String? get platform => _platform;
@@ -357,6 +360,7 @@ class FtEngage with WidgetsBindingObserver {
       props: props,
     );
     if (delivered) await inApp?.refresh(force: true);
+    if (kind == IssueKind.paymentFailed) await inApp?.paymentFailed();
     return delivered;
   }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Attention limits from the console are kept on the device: the daily pop-up limit, screens where nothing shows (also `inApp.sensitiveScreens`), and promotions held after a failed payment.
+
 ## 0.40.0
 
 - A design saved without `adapt: 1` is now drawn in a slot as saved, as on web, React Native and Flutter, not adapted to the app.

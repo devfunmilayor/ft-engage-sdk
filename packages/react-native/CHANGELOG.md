@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `EngageInApp` and `EngageSlot` keep to the console's attention limits and take a pop-up down on a marked screen. Needs the matching `@ft-engage/sdk` release.
+
 ## 0.38.0
 
 - In-app messages, banners and slots draw the font, weight, size, spacing and italic set in the console. List your own fonts in the new `fonts` prop of `EngageInApp` and `EngageSlot`. Needs the matching `@ft-engage/sdk` release.
