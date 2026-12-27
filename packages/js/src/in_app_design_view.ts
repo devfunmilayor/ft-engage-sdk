@@ -366,6 +366,7 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
   paint();
   if (d.size) doc.defaultView?.addEventListener('resize', paint);
   const measure = () => {
+    if (inline && d.size) paint();
     if (!adaptive) return;
     for (const node of Array.from(card.querySelectorAll('.clamp')) as HTMLElement[]) {
       if (!(node.scrollHeight > node.clientHeight + 1)) continue;

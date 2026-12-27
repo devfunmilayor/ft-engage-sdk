@@ -15,7 +15,10 @@ import 'in_app_scope.dart';
 /// What your app gets for a message with a custom design: draw it yourself,
 /// then say what the person did so it is still counted.
 class EngageCustomMessage {
-  EngageCustomMessage._(this.id, this._tapped, this._dismiss);
+  EngageCustomMessage._(this.id, this._tapped, this._dismiss, {this.size});
+
+  /// The size set in the console, for your own drawing to follow.
+  final InAppSize? size;
 
   /// The message's id, as shown in the console.
   final String id;
@@ -165,6 +168,7 @@ class _EngageInAppState extends State<EngageInApp> {
           m.id,
           () => _finish(m, acted: true),
           () => _finish(m, acted: false),
+          size: m.design?.size,
         ),
       );
       return;

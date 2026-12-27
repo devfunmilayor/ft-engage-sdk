@@ -1,3 +1,4 @@
+import type { InAppSize } from '@ft-engage/sdk';
 import { countsAsTap, runActions, safeUrl } from '@ft-engage/sdk';
 import type { ActionEnv, ActionHandler, EngageAction, FtEngage, InAppMessage } from '@ft-engage/sdk';
 import { resyncPush } from './push.ts';
@@ -16,6 +17,8 @@ export interface CustomInApp {
   id: string;
   /** The payload you set in the console. */
   custom: Record<string, unknown>;
+  /** The size set in the console, for your own drawing to follow. */
+  size?: InAppSize;
   /** The person tapped something; `button` says what, for reports. */
   tap(button?: string): void;
   /** The message is done: it reports a dismissal, or nothing more if a tap was already reported. */
@@ -136,6 +139,7 @@ export const inAppController = (engage: FtEngage, open: (url: string) => void, o
       onCustom({
         id: m.id,
         custom: m.design?.custom ?? {},
+        ...(m.design?.size ? { size: m.design.size } : {}),
         tap: (button) => {
           if (ended || tapped.has(m.id)) return;
           tapped.add(m.id);

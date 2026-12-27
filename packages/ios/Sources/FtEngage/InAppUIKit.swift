@@ -121,7 +121,7 @@ public struct InAppStyle: Sendable {
             let timeout = DispatchWorkItem { Task { @MainActor in finishCustom(clicked: false) } }
             custom = (m, engine, timeout)
             DispatchQueue.main.asyncAfter(deadline: .now() + 600, execute: timeout)
-            onCustom(payload)
+            onCustom(design.size.map { payload.merging(["engageSize": $0]) { own, _ in own } } ?? payload)
             return
         }
         guard let window = target ?? keyWindow() else { return }

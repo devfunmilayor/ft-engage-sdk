@@ -252,7 +252,7 @@ object FtEngageInApp {
             if (handler != null && payload != null) {
                 custom[m.id] = c.engine to m
                 c.engine.shown(m)
-                handler(payload + ("messageId" to m.id))
+                handler(payload + ("messageId" to m.id) + listOfNotNull(design.size?.let { "engageSize" to it }))
                 return null
             }
             if (design.pages.isEmpty()) design = plainDesign(m)
