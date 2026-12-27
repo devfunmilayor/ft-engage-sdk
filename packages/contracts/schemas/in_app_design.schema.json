@@ -517,6 +517,20 @@
           }
         }
       }
+    },
+    "size": {
+      "description": "How big the message is drawn: a share of the safe screen with limits in points. Absent: drawn as before. wide applies from 600 points across and falls back to phone. SDKs released before this ignore it.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "phone": {
+          "$ref": "#/$defs/box"
+        },
+        "wide": {
+          "$ref": "#/$defs/box"
+        }
+      }
     }
   },
   "$defs": {
@@ -616,6 +630,89 @@
         },
         "italic": {
           "type": "boolean"
+        }
+      }
+    },
+    "box": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "width": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pct"
+          ],
+          "properties": {
+            "pct": {
+              "type": "integer",
+              "minimum": 20,
+              "maximum": 100
+            },
+            "min": {
+              "type": "integer",
+              "minimum": 44,
+              "maximum": 1200
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 44,
+              "maximum": 1600
+            }
+          }
+        },
+        "height": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pct"
+          ],
+          "properties": {
+            "pct": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 100
+            },
+            "min": {
+              "type": "integer",
+              "minimum": 44,
+              "maximum": 1200
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 44,
+              "maximum": 1600
+            }
+          }
+        },
+        "radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 48
+        },
+        "padding": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 48
+        },
+        "position": {
+          "enum": [
+            "top",
+            "center",
+            "bottom"
+          ]
+        },
+        "fit": {
+          "enum": [
+            "cover",
+            "contain"
+          ]
+        },
+        "aspect": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 4
         }
       }
     }

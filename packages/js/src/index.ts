@@ -35,6 +35,8 @@ export type { DesignFont } from './in_app_font.ts';
 export type { DesignAlign, DesignAnimation, DesignBlock, DesignDarkColors, DesignLayout, DesignStyle, Hotspot, InAppDesign } from './in_app_design.ts';
 export { contrastRatio, ensureContrast } from './adapt/color.ts';
 export { resolveLook } from './adapt/resolve.ts';
+export { parseSize, resolveSize, WIDE_FROM } from './adapt/size.ts';
+export type { FrameSize, InAppSize, SizeAxis, SizeBox, SizeWindow } from './adapt/size.ts';
 export type { EngageLook, EngageLookEnv, EngageScheme, EngageShape } from './adapt/types.ts';
 export type { InAppLayout, InAppMessage, InAppPart, InAppPosition } from './in_app.ts';
 export type { IssueDetails, IssueKind } from './issues.ts';

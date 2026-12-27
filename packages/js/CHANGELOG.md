@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Messages can be sized from the console: width and height as a share of the safe screen with limits in points, corner radius, padding, position and picture fit, with separate values for wide screens. Messages without a size draw as before. `resolveSize`; slots follow it too.
 - Attention limits from the console are kept on the device: the daily pop-up limit, screens where nothing shows (also `engage.inApp.sensitiveScreens`), and promotions held after a failed payment. Drawing your own UI: listen to `inApp.onWithdraw`.
 
 ## 0.38.0

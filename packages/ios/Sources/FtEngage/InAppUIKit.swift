@@ -162,6 +162,11 @@ public struct InAppStyle: Sendable {
     let pager = UIScrollView()
     let dots = UIPageControl()
     private var pageViews: [UIView] = []
+    private var usualPlace: [NSLayoutConstraint] = []
+    private var sizedPlace: [NSLayoutConstraint] = []
+    private var sidePins: [(NSLayoutConstraint, CGFloat)] = []
+    private var sizedFor: CGSize = .zero
+    private var sizing: Bool { design.size != nil && !inline }
     private var layout: InAppDesign.Layout { design.layout == .custom ? .modal : design.layout }
     private var dimmed: Bool { layout != .banner }
     private var startsWithImage: Bool {
@@ -252,16 +257,47 @@ public struct InAppStyle: Sendable {
             ])
             return
         }
+        let content = sizing ? scrolled(content) : content
         card.addSubview(content)
         let bottom = layout == .sheet
             ? content.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -12)
             : content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: layout == .image ? 0 : -20)
+        let leading = content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: inset)
+        let end = content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -trailing)
+        sidePins = [(leading, 1), (end, -1)]
+        NSLayoutConstraint.activate([content.topAnchor.constraint(equalTo: card.topAnchor, constant: top), leading, end, bottom])
+    }
+
+    /// A sized card scrolls its content, so nothing is clipped and the close button stays put.
+    private func scrolled(_ content: UIView) -> UIView {
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.alwaysBounceVertical = false
+        scroll.addSubview(content)
+        let fit = scroll.frameLayoutGuide.heightAnchor.constraint(equalTo: scroll.contentLayoutGuide.heightAnchor)
+        fit.priority = .defaultHigh - 1
         NSLayoutConstraint.activate([
-            content.topAnchor.constraint(equalTo: card.topAnchor, constant: top),
-            content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: inset),
-            content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -trailing),
-            bottom,
+            content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor), content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+            content.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor), content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+            content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor), fit,
         ])
+        return scroll
+    }
+
+    private func applySize() {
+        guard sizing, layout != .fullscreen, bounds.size != sizedFor, let size = design.size else { return }
+        sizedFor = bounds.size
+        NSLayoutConstraint.deactivate(sizedPlace)
+        guard let f = size.on(self, layout: layout.rawValue) else {
+            NSLayoutConstraint.activate(usualPlace)
+            return
+        }
+        NSLayoutConstraint.deactivate(usualPlace)
+        sizedPlace = sizedConstraints(f, card: card, host: self, position: design.position ?? (layout == .banner ? .top : .center), sheet: layout == .sheet)
+        NSLayoutConstraint.activate(sizedPlace)
+        if let radius = f.radius { card.layer.cornerRadius = CGFloat(radius) }
+        if let padding = f.padding { for (pin, sign) in sidePins { pin.constant = sign * CGFloat(padding) } }
+        InAppImageBlock.show(in: card, fit: f.fit, aspect: f.aspect)
     }
 
     private func addHandle() {
@@ -307,6 +343,7 @@ public struct InAppStyle: Sendable {
     /// readable; over a picture it is white on a dark disc.
     override func layoutSubviews() {
         super.layoutSubviews()
+        applySize()
         // A layer's colour does not follow light and dark by itself.
         if inline { card.layer.borderColor = look.text.withAlphaComponent(0.16).resolvedColor(with: traitCollection).cgColor }
         guard let close = closeButton, let disc = closeDisc else { return }
@@ -338,7 +375,8 @@ public struct InAppStyle: Sendable {
         }
         if layout == .sheet {
             card.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-            NSLayoutConstraint.activate([card.leadingAnchor.constraint(equalTo: leadingAnchor), card.trailingAnchor.constraint(equalTo: trailingAnchor), card.bottomAnchor.constraint(equalTo: bottomAnchor)])
+            usualPlace = [card.leadingAnchor.constraint(equalTo: leadingAnchor), card.trailingAnchor.constraint(equalTo: trailingAnchor), card.bottomAnchor.constraint(equalTo: bottomAnchor)]
+            NSLayoutConstraint.activate(usualPlace)
             return
         }
         var constraints = [
@@ -355,6 +393,7 @@ public struct InAppStyle: Sendable {
         case .center: constraints.append(card.centerYAnchor.constraint(equalTo: centerYAnchor))
         case .bottom: constraints.append(card.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -12))
         }
+        usualPlace = constraints
         NSLayoutConstraint.activate(constraints)
     }
 

@@ -15,6 +15,8 @@ import UIKit
     let inline: Bool
     private(set) var look: EngageLook
     private var width: CGFloat = 0
+    /// Padding and content width the console chose, over the look's own.
+    var chosen: InAppFrameSize?
     private var traits = UITraitCollection()
     private(set) var page = 0
     private let pageHost = UIView()
@@ -39,10 +41,10 @@ import UIKit
 
     private var banner: Bool { design.layout == .banner }
     private var bare: Bool { design.layout == .image }
-    private var side: CGFloat { bare ? 0 : CGFloat(look.space) * (banner ? 1.5 : 2.5) }
+    private var side: CGFloat { bare ? 0 : (chosen?.padding.map { CGFloat($0) } ?? CGFloat(look.space) * (banner ? 1.5 : 2.5)) }
     private var gap: CGFloat { CGFloat(look.space) * 1.25 }
     private var full: Bool { !inline && look.frame.presentation == .full }
-    var cornerRadius: CGFloat { full ? 0 : CGFloat(banner ? min(20, look.cardRadius) : look.cardRadius) }
+    var cornerRadius: CGFloat { full ? 0 : (chosen?.radius.map { CGFloat($0) } ?? CGFloat(banner ? min(20, look.cardRadius) : look.cardRadius)) }
 
     private func color(_ hex: String) -> UIColor { UIColor(engageHex: hex) ?? .label }
 
@@ -101,9 +103,12 @@ import UIKit
                     holder.heightAnchor.constraint(greaterThanOrEqualTo: scroll.frameLayoutGuide.heightAnchor),
                     body.centerYAnchor.constraint(equalTo: holder.centerYAnchor),
                     body.topAnchor.constraint(greaterThanOrEqualTo: holder.topAnchor),
-                    body.leadingAnchor.constraint(equalTo: holder.leadingAnchor),
-                    body.trailingAnchor.constraint(equalTo: holder.trailingAnchor),
+                    body.centerXAnchor.constraint(equalTo: holder.centerXAnchor),
+                    body.widthAnchor.constraint(lessThanOrEqualTo: holder.widthAnchor),
                 ]
+                let column = body.widthAnchor.constraint(equalToConstant: chosen?.width.map { CGFloat($0) } ?? 10000)
+                column.priority = .defaultHigh
+                sized.append(column)
                 let low = holder.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor)
                 low.priority = .defaultLow
                 sized.append(low)
@@ -446,7 +451,8 @@ final class EngageButton: UIButton {
         let dimmed = presentation == .dialog || presentation == .sheet
         backgroundColor = dimmed ? UIColor.black.withAlphaComponent(CGFloat(design.style.overlay ?? 0.45)) : .clear
         accessibilityViewIsModal = dimmed
-        let width = min(CGFloat(look.frame.width), window.bounds.width)
+        card.chosen = design.size?.on(window, layout: design.layout.rawValue)
+        let width = min(CGFloat(card.chosen?.width ?? Int(look.frame.width)), window.bounds.width)
         card.draw(look, width: width, traits: window.traitCollection)
         card.layer.maskedCorners = presentation == .sheet ? [.layerMinXMinYCorner, .layerMaxXMinYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
         card.layer.shadowColor = UIColor.black.cgColor
@@ -454,6 +460,7 @@ final class EngageButton: UIButton {
         card.layer.shadowRadius = 24
         card.clipsToBounds = design.layout == .image
         place(look, width)
+        InAppImageBlock.show(in: card, fit: card.chosen?.fit, aspect: card.chosen?.aspect)
         drawnFor = (look, window.bounds.size, EngageTheme.textScale(window.traitCollection))
     }
 
@@ -467,6 +474,12 @@ final class EngageButton: UIButton {
             return
         }
         let sheet = frame.presentation == .sheet
+        if let f = card.chosen {
+            let own: InAppPosition = frame.place == .top || frame.place == .topEnd ? .top : (frame.place == .center ? .center : .bottom)
+            placed = sizedConstraints(f, card: card, host: self, position: own, sheet: sheet)
+            NSLayoutConstraint.activate(placed)
+            return
+        }
         let wide = card.widthAnchor.constraint(equalToConstant: CGFloat(frame.width))
         wide.priority = .defaultHigh + 1
         let tall = frame.short || sheet

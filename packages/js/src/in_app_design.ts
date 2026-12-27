@@ -1,3 +1,5 @@
+import { parseSize } from './adapt/size.ts';
+import type { InAppSize } from './adapt/size.ts';
 import { parseAction } from './in_app_actions.ts';
 import type { EngageAction } from './in_app_actions.ts';
 import { parseFont } from './in_app_font.ts';
@@ -59,6 +61,7 @@ export interface InAppDesign {
   custom: Record<string, unknown> | null;
   style: DesignStyle;
   adapt?: 1;
+  size?: InAppSize;
 }
 
 const LAYOUTS: DesignLayout[] = ['modal', 'banner', 'sheet', 'fullscreen', 'carousel', 'image', 'custom'];
@@ -183,7 +186,8 @@ export const parseDesign = (raw: unknown): InAppDesign | null => {
   const custom = j.custom && typeof j.custom === 'object' && !Array.isArray(j.custom) ? (j.custom as Record<string, unknown>) : null;
   if (pages.length === 0 && !(layout === 'custom' && custom)) return null;
   const position = ['top', 'center', 'bottom'].includes(j.position as string) ? (j.position as 'top' | 'center' | 'bottom') : layout === 'banner' ? 'top' : layout === 'sheet' ? 'bottom' : 'center';
-  return { layout, position, pages, custom, style: parseStyle(j.style), ...(j.adapt === 1 ? { adapt: 1 as const } : {}) };
+  const size = parseSize(j.size);
+  return { ...(size ? { size } : {}), layout, position, pages, custom, style: parseStyle(j.style), ...(j.adapt === 1 ? { adapt: 1 as const } : {}) };
 };
 
 /** The countdown as it is drawn: days (when there are any), hours, minutes and seconds, or "Ended". */

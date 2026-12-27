@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
+import 'sized_frame.dart';
+
 import 'font_style.dart';
 
 /// Colours and sizes every block draws with, from the message's design,
@@ -144,9 +146,14 @@ class DesignImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fit = block.aspect == InAppImageAspect.fit;
+    final chosen = PictureSizing.of(context);
     Widget image = Image.network(
       block.url,
-      fit: fit ? BoxFit.fitWidth : BoxFit.cover,
+      fit: switch (chosen?.fit) {
+        'contain' => BoxFit.contain,
+        'cover' => BoxFit.cover,
+        _ => fit ? BoxFit.fitWidth : BoxFit.cover,
+      },
       width: double.infinity,
       semanticLabel: block.alt,
       excludeFromSemantics: block.alt.isEmpty,
@@ -190,7 +197,7 @@ class DesignImage extends StatelessWidget {
         ],
       );
     }
-    final ratio = switch (block.aspect) {
+    final ratio = chosen?.aspect ?? switch (block.aspect) {
       InAppImageAspect.wide => 16 / 9,
       InAppImageAspect.square => 1.0,
       InAppImageAspect.tall => 3 / 4,
