@@ -66,6 +66,33 @@ void main() {
     },
   );
 
+  test('a card keeps its buttons, category, pin and expiry', () {
+    final card = Inbox.fromJson({
+      'messages': [
+        {
+          'id': 'm1',
+          'title': 'Offer',
+          'category': 'Offers',
+          'pinned': true,
+          'expiresAt': '2026-12-04T10:00:00Z',
+          'buttons': [
+            {'label': 'Pay', 'link': 'kudi://pay'},
+            {'link': 'kudi://nameless'},
+            {'label': 'Later'},
+          ],
+        },
+      ],
+    }).messages.single.copyWith(read: true);
+    expect(card.buttons.map((b) => '${b.label} ${b.link}'), [
+      'Pay kudi://pay',
+      'Later null',
+    ]);
+    expect(
+      [card.category, card.pinned, card.expiresAt?.toUtc().day],
+      ['Offers', true, 4],
+    );
+  });
+
   test('a client that cannot read has no inbox', () async {
     final plain = await makeClient();
     expect(await plain.inbox(), isNull);

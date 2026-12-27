@@ -1,5 +1,13 @@
 import 'in_app_font.dart';
 
+/// A button on an inbox card.
+class InboxButton {
+  const InboxButton({required this.label, this.link});
+
+  final String label;
+  final String? link;
+}
+
 /// One message in the App Inbox.
 class InboxMessage {
   const InboxMessage({
@@ -12,6 +20,10 @@ class InboxMessage {
     this.createdAt,
     this.titleFont,
     this.bodyFont,
+    this.buttons = const [],
+    this.category,
+    this.pinned = false,
+    this.expiresAt,
   });
 
   final String id;
@@ -27,21 +39,46 @@ class InboxMessage {
   final InAppFont? titleFont;
   final InAppFont? bodyFont;
 
-  InboxMessage copyWith({bool? read}) => InboxMessage(
+  /// Up to two, each with where it goes.
+  final List<InboxButton> buttons;
+  final String? category;
+
+  /// Kept at the top of the inbox. The messages already come in that order.
+  final bool pinned;
+
+  /// Set when the campaign chose how long the message stays.
+  final DateTime? expiresAt;
+
+  InboxMessage copyWith({bool? read, String? deepLink}) => InboxMessage(
     id: id,
     title: title,
     body: body,
     read: read ?? this.read,
     imageUrl: imageUrl,
-    deepLink: deepLink,
+    deepLink: deepLink ?? this.deepLink,
     createdAt: createdAt,
     titleFont: titleFont,
     bodyFont: bodyFont,
+    buttons: buttons,
+    category: category,
+    pinned: pinned,
+    expiresAt: expiresAt,
   );
 }
 
 /// The App Inbox: messages from inbox campaigns, newest first.
 class Inbox {
+  static List<InboxButton> _buttons(Object? json) => [
+    for (final b in json is List ? json : const [])
+      if (b is Map && b['label'] is String && b['label'] != '')
+        InboxButton(
+          label: b['label'] as String,
+          link: b['link'] is String && b['link'] != ''
+              ? b['link'] as String
+              : null,
+        ),
+  ].take(2).toList();
+
   static Object? _part(Object? style, String key) =>
       style is Map ? style[key] : null;
 
@@ -68,6 +105,10 @@ class Inbox {
             read: m['read'] == true,
             titleFont: InAppFont.parse(_part(m['style'], 'title')),
             bodyFont: InAppFont.parse(_part(m['style'], 'body')),
+            buttons: _buttons(m['buttons']),
+            category: text(m['category']),
+            pinned: m['pinned'] == true,
+            expiresAt: DateTime.tryParse('${m['expiresAt']}'),
           ),
     ]);
   }
