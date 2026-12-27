@@ -24,7 +24,7 @@ class InAppAxis {
   int points(num room) {
     var v = (room * pct / 100 + 0.5).floor();
     if (min case final m?) v = math.max(v, m);
-    if (this.max case final m?) v = v > m ? m : v;
+    if (max case final m?) v = v > m ? m : v;
     return v;
   }
 }
