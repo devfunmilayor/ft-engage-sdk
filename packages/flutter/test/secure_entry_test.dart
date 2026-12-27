@@ -30,9 +30,7 @@ void main() {
     tester,
   ) async {
     final (engage, transport) = await start(insights: const InsightsConfig());
-    await tester.pumpWidget(
-      app(engage, {'/': (_) => Scaffold(body: _pad())}),
-    );
+    await tester.pumpWidget(app(engage, {'/': (_) => Scaffold(body: _pad())}));
     await tester.pumpAndSettle();
     for (final k in ['1', '5', '9', '0']) {
       await tester.tap(find.text(k));

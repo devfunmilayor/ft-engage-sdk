@@ -20,10 +20,7 @@ ScreenMasks _masks() {
 
 Widget _password() => const Scaffold(
   body: Column(
-    children: [
-      Text('BVN 22345678901'),
-      TextField(obscureText: true),
-    ],
+    children: [Text('BVN 22345678901'), TextField(obscureText: true)],
   ),
 );
 
@@ -34,47 +31,59 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(_app(_password()));
-    Navigator.of(tester.element(find.byType(TextField))).push(
-      MaterialPageRoute<void>(builder: (_) => _plain),
-    );
+    Navigator.of(
+      tester.element(find.byType(TextField)),
+    ).push(MaterialPageRoute<void>(builder: (_) => _plain));
     await tester.pumpAndSettle();
     expect(_masks().rects, isEmpty);
   });
 
-  testWidgets('hidden tabs, offstage, invisible and kept alive are not masked', (
-    tester,
-  ) async {
-    for (final hidden in <Widget>[
-      IndexedStack(index: 1, children: [_password(), _plain]),
-      Stack(children: [Offstage(child: _password()), _plain]),
-      Stack(children: [Opacity(opacity: 0, child: _password()), _plain]),
-      Stack(
-        children: [
-          Visibility(visible: false, maintainState: true, child: _password()),
-          _plain,
-        ],
-      ),
-    ]) {
-      await tester.pumpWidget(_app(hidden));
-      await tester.pump();
-      expect(_masks().rects, isEmpty, reason: '$hidden');
-    }
-    final scroll = ScrollController();
-    await tester.pumpWidget(
-      _app(
-        Scaffold(
-          body: ListView.builder(
-            controller: scroll,
-            itemCount: 60,
-            itemBuilder: (_, i) => i == 0 ? const _Kept() : const SizedBox(height: 100),
+  testWidgets(
+    'hidden tabs, offstage, invisible and kept alive are not masked',
+    (tester) async {
+      for (final hidden in <Widget>[
+        IndexedStack(index: 1, children: [_password(), _plain]),
+        Stack(
+          children: [
+            Offstage(child: _password()),
+            _plain,
+          ],
+        ),
+        Stack(
+          children: [
+            Opacity(opacity: 0, child: _password()),
+            _plain,
+          ],
+        ),
+        Stack(
+          children: [
+            Visibility(visible: false, maintainState: true, child: _password()),
+            _plain,
+          ],
+        ),
+      ]) {
+        await tester.pumpWidget(_app(hidden));
+        await tester.pump();
+        expect(_masks().rects, isEmpty, reason: '$hidden');
+      }
+      final scroll = ScrollController();
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: ListView.builder(
+              controller: scroll,
+              itemCount: 60,
+              itemBuilder: (_, i) =>
+                  i == 0 ? const _Kept() : const SizedBox(height: 100),
+            ),
           ),
         ),
-      ),
-    );
-    scroll.jumpTo(3000);
-    await tester.pumpAndSettle();
-    expect(_masks().rects, isEmpty);
-  });
+      );
+      scroll.jumpTo(3000);
+      await tester.pumpAndSettle();
+      expect(_masks().rects, isEmpty);
+    },
+  );
 
   testWidgets('a field scrolled under a bar paints nothing on the bar', (
     tester,
@@ -97,10 +106,7 @@ void main() {
     scroll.jumpTo(30);
     await tester.pumpAndSettle();
     final bar = tester.getRect(find.byType(AppBar));
-    expect(
-      _masks().rects.where((r) => r.top < bar.bottom - 2),
-      isEmpty,
-    );
+    expect(_masks().rects.where((r) => r.top < bar.bottom - 2), isEmpty);
   });
 
   testWidgets('on a PIN screen only boxes that show digits are covered', (

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.40.0
 
 - A held-back (holdout) message no longer blocks the pop-ups behind it: it is reported `inapp.held` and the next matching message is offered, as on the other platforms.
 - Messages can set the font, weight, size, spacing and italic of each block (`InAppFont`). `InboxMessage` carries `titleFont` and `bodyFont`.
