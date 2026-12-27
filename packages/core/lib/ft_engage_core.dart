@@ -24,6 +24,7 @@ export 'src/engage_action.dart';
 export 'src/identity.dart';
 export 'src/in_app_design.dart';
 export 'src/in_app_size.dart';
+export 'src/in_app_size_resolve.dart';
 export 'src/in_app.dart';
 export 'src/inbox.dart';
 export 'src/integrity.dart';
