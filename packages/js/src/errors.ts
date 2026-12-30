@@ -1,3 +1,4 @@
+import { hideNames } from './edge_ai.ts';
 import { fnv } from './ids.ts';
 import { redactText } from './redact.ts';
 
@@ -47,7 +48,7 @@ export interface ErrorProps extends Record<string, string | boolean> {
 export const errorReport = (error: unknown, fatal: boolean, trail: string | null, source: string): ErrorProps => {
   const err = error instanceof Error ? error : new Error(typeof error === 'string' ? error : 'Non-error thrown');
   const type = (err.name || 'Error').slice(0, 120);
-  const message = redactText(err.message || type, 200) ?? type;
+  const message = redactText(hideNames(err.message || type), 200) ?? type;
   const frames: string[] = [];
   for (const line of (err.stack ?? '').split('\n')) {
     const m = FRAME.exec(line);

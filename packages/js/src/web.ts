@@ -33,6 +33,11 @@ const SENSITIVE = '[data-engage-sensitive]';
 /** Table cells, list rows, paragraphs and the like hold customers' data more often than the app's own words. */
 const CUSTOMER_DATA = 'table,li,dd,p,blockquote,figure,[role=row],[role=listitem],[role=cell],[role=gridcell]';
 const INTERACTIVE = 'a,button,input,select,textarea,label,summary,[role=button],[role=link],[role=tab],[role=menuitem],[onclick],[tabindex]';
+const DATA_ROW = 'td,li,dd,[role=row],[role=listitem],[role=cell],[role=gridcell],[role=option]';
+const NAVIGATION = 'nav,[role=navigation],[role=menu],[role=menubar],[role=tablist],[role=toolbar]';
+/** What the person typed or picked, never read as words. */
+const TYPED = 'input,select,option,textarea,[contenteditable]:not([contenteditable=false])';
+const UNREAD = `${SENSITIVE},${TYPED},script,style,[hidden],[aria-hidden=true]`;
 
 const visible = (el: Element): boolean => {
   if (el.closest(SENSITIVE)) return false;
@@ -42,16 +47,40 @@ const visible = (el: Element): boolean => {
   return !rect || (rect.width > 0 && rect.height > 0);
 };
 
-const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const wordsIn = (node: Node): string => {
+  if (node.nodeType === 3) return node.textContent ?? '';
+  if (node.nodeType !== 1 || (node as Element).matches(UNREAD)) return '';
+  return Array.from(node.childNodes, wordsIn).join('');
+};
+
+const text = (el: Element | null | undefined) =>
+  !el || el.closest(`${SENSITIVE},${TYPED}`) ? '' : wordsIn(el).replace(/\s+/g, ' ').trim();
+
+/** A control that stands for a customer's record, so its words are left on the page. */
+const ofCustomer = (el: Element): boolean =>
+  el.querySelector(CUSTOMER_DATA) !== null ||
+  (el.closest(DATA_ROW) !== null && el.closest(NAVIGATION) === null) ||
+  (el.matches('a:not([role=button])') && el.closest('p,blockquote,figure') !== null);
 
 const labelOf = (el: Element): string =>
   el.getAttribute('aria-label') ?? (el as HTMLInputElement).placeholder ?? text(el.closest('label')) ?? '';
+
+/** The browser's own message can quote what was typed, so only the app's message is read once a field is filled. */
+const invalidMessage = (el: HTMLInputElement): string =>
+  (el.value && !el.validity?.customError ? '' : el.validationMessage) || 'Invalid';
 
 const fieldLabel = (el: HTMLInputElement): string => {
   const id = el.id;
   const linked = id ? el.ownerDocument.querySelector(`label[for="${CSS.escape(id)}"]`) : null;
   return el.getAttribute('aria-label') || text(linked) || text(el.closest('label')) || el.placeholder || el.name || 'Field';
 };
+
+/** The path as a screen name, without the email addresses, account and phone numbers some paths carry. */
+export const pathScreen = (pathname: string): string =>
+  pathname
+    .split('/')
+    .map((part) => (/@|%40|\d{7,}/i.test(part) ? ':id' : part))
+    .join('/') || '/';
 
 export const readPage = (doc: Document = document): ScreenContent => {
   const all = (selector: string) => Array.from(doc.querySelectorAll(selector)).filter(visible);
@@ -62,7 +91,7 @@ export const readPage = (doc: Document = document): ScreenContent => {
     const described = el.getAttribute('aria-describedby');
     const hint = described ? text(doc.getElementById(described)) : '';
     const invalid = el.getAttribute('aria-invalid') === 'true';
-    const error = invalid ? hint || el.validationMessage || 'Invalid' : null;
+    const error = invalid ? hint || invalidMessage(el) : null;
     const filled = el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value !== '';
     fields.push({ label, filled, error });
     if (error) errors.push({ where: 'field', message: error, field: label });
@@ -75,7 +104,10 @@ export const readPage = (doc: Document = document): ScreenContent => {
   return {
     title: text(all('h1')[0]) || doc.title || null,
     texts: all('h2,h3,dt').filter((el) => !el.closest(CUSTOMER_DATA)).map(text).filter(Boolean),
-    buttons: all('button,[role=button],a[href],input[type=submit],input[type=button]').map((b) => text(b) || labelOf(b)).filter(Boolean),
+    buttons: all('button,[role=button],a[href],input[type=submit],input[type=button]')
+      .filter((b) => !ofCustomer(b))
+      .map((b) => text(b) || labelOf(b))
+      .filter(Boolean),
     fields,
     errors,
     images: all('img,svg[role=img]').length,
@@ -88,7 +120,7 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
   const w = globalThis.window;
   if (!w) return () => undefined;
   const stops: Array<() => void> = [];
-  const name = options.screenName ?? ((l: Location) => l.pathname || '/');
+  const name = options.screenName ?? ((l: Location) => pathScreen(l.pathname));
   const frame = (why: FrameReason, error?: string, delayMs = 0) => {
     const frames = engage.config.frames;
     if (!frames || !engage.recordingFrames) return;
@@ -121,7 +153,7 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
       const target = e.target instanceof Element ? e.target : null;
       if (!target) return;
       const hit = target.closest(INTERACTIVE);
-      const label = hit ? text(hit).slice(0, 40) || labelOf(hit) : null;
+      const label = hit && !ofCustomer(hit) ? text(hit).slice(0, 40) || labelOf(hit) : null;
       const zone = secureZone(target, label, w);
       if (zone) {
         engage.zoneTap(zone);

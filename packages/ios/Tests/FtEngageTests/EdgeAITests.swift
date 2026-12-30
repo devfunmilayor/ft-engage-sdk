@@ -214,3 +214,10 @@ final class AppleModelLiveTests: XCTestCase {
         XCTAssertEqual(written.code, "wrong_credentials")
     }
 }
+
+final class CrashNamesTests: XCTestCase {
+    func testNamesInAnErrorMessageDoNotLeaveWithTheCrashReport() {
+        let props = errorProps(type: "Failure", message: "No wallet for Chiamaka Okonkwo", stack: [], fatal: false, trail: nil, source: "app")
+        XCTAssertFalse("\(props["message"] ?? "")".contains("Okonkwo"))
+    }
+}

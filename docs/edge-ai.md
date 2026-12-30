@@ -8,7 +8,7 @@ text.
 |---|---|
 | Screen kind | `ai_kind` on `screen.changed`: sign in, sign up, KYC, OTP, payment, transfer, error, empty, loading, home, settings or other. Issues are raised on every screen that is part of a flow, whatever you named the route. |
 | Error meaning | `ai_code` on `ui.error_shown`: wrong credentials, network, timeout, server, insufficient funds, validation, blocked, expired or unknown. Reads English, Nigerian Pidgin, Yoruba, Hausa and Igbo. Issues are grouped by meaning instead of exact wording. |
-| Person name | Names on screen are masked on the device before anything is sent, on top of the usual masking of emails, amounts and long numbers. |
+| Person name | Names on screen are masked on the device before anything is sent, on top of the usual masking of emails, amounts and long numbers. This works with Edge AI off too: every SDK carries a copy of this model. |
 | Struggle | `ui.struggle` with a score when a visit looks stuck (repeated errors, going back and forth, long pauses). While the person is still there, the SDK shows help for that error as a banner, even offline. |
 
 ## Turn it on
@@ -28,7 +28,8 @@ built-in English text.
 
 Measured on text the models never saw in training: error meaning 99%, screen kind 12 of 12 real screens, person
 names 81% of words (names are only masked when two appear together or after a greeting, so an occasional miss
-leaves a single word). Every platform gives exactly the same labels; the shared test cases are in
+leaves a single word). Names are masked in screen text, button and field names, errors, dialogs, tap labels and crash
+report messages. Every platform gives exactly the same labels; the shared test cases are in
 `packages/contracts/fixtures/edge_ai`.
 
 ## Explain an error in plain words

@@ -69,6 +69,16 @@ private func looksLikeError(_ text: String) -> Bool {
     return content
 }
 
+/// The words a tap may report. Never what was typed, and never anything from a list row, which is customer data.
+@MainActor func tapLabel(_ control: UIView?) -> String? {
+    var node = control
+    while let view = node {
+        if view is UITextField || view is UITextView || view is UITableViewCell || view is UICollectionViewCell { return nil }
+        node = view.superview
+    }
+    return (control as? UIButton)?.currentTitle ?? control?.accessibilityLabel
+}
+
 private func screenName(of vc: UIViewController) -> String? {
     let skip: [AnyClass] = [UINavigationController.self, UITabBarController.self, UIPageViewController.self, UISplitViewController.self, UIAlertController.self]
     if skip.contains(where: { vc.isKind(of: $0) }) { return nil }
@@ -100,7 +110,7 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
             if n is UIControl || n is UITableViewCell || n is UICollectionViewCell || !(n.gestureRecognizers ?? []).isEmpty { control = n }
             node = n.superview
         }
-        let label = (control as? UIButton)?.currentTitle ?? control?.accessibilityLabel
+        let label = tapLabel(control)
         if let zone = secureZone(at: point, in: window, label: label) {
             guard let width = engage.frameWidth, window.bounds.width > 0 else { return }
             let scale = width / window.bounds.width

@@ -197,3 +197,10 @@ class HelpAgentTest {
         assertNull("no ML Kit library in tests, so no device model", GeminiNano.available())
     }
 }
+
+class CrashNamesTest {
+    @Test fun namesInAnErrorMessageDoNotLeaveWithTheCrashReport() {
+        val props = errorProps(IllegalStateException("No wallet for Chiamaka Okonkwo"), fatal = false, trail = null, source = "app")
+        assertFalse(props.getValue("message").toString().contains("Okonkwo"))
+    }
+}

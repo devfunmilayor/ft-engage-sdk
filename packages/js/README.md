@@ -80,7 +80,7 @@ engage.track('order.placed', { items: 3 });
 ```
 
 - Route changes are picked up from the browser history, so React Router and the Next.js router need nothing extra.
-- `screenName` groups pages such as `/orders/123` and `/orders/456` into one screen, `/orders/:id`. Leave it out to use the path as it is.
+- `screenName` groups pages such as `/orders/123` and `/orders/456` into one screen, `/orders/:id`. Leave it out to use the path, with email addresses and numbers of seven or more digits replaced by `:id`.
 - `autoTrack` returns a function that stops it, so the effect cleans up and React's development mode does not attach it twice.
 - Next.js: start it in a `'use client'` component inside `useEffect`. It needs `window`, so it cannot run while the page renders on the server.
 

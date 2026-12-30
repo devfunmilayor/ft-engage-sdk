@@ -1,7 +1,13 @@
 # Changelog
 
+## 0.42.0
+
+- Names of people are masked on the device whether or not Edge AI is on, using a small model carried in the package: in screen titles, texts, button labels, field names, errors, dialogs, tap labels, error explanations and crash report messages. A single name that does not follow a greeting can still be missed.
+- This makes the package slightly larger.
+
 ## 0.41.0
 
+- Inbox cards: `InboxMessage` carries `buttons`, `category`, `pinned` and `expiresAt` for campaigns that send a card.
 - Messages can be sized from the console: width and height as a share of the safe screen with limits in points, corner radius, padding, position and picture fit, with separate values for wide screens. Messages without a size draw as before. `InAppSize` and `resolveInAppSize`.
 - `InAppEngine` keeps to the console's attention limits, also offline: a daily pop-up limit, `sensitiveScreens` and `screenChanged` for screens where nothing shows, `withdrawn` for a message that must come down, and promotions held after a failed payment.
 - In-app messages set to show when the app opens now show at launch. Before, one that came due before the app drew its first screen was lost, and one that arrived just after opening waited for another start. On Flutter the lost message also held the screen, so no other in-app message showed until the app was started again. New `InAppEngine.release`.

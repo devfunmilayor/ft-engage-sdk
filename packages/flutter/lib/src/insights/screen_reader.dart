@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
 import 'engage_marker.dart';
+import 'own_screens.dart';
 
 final _errorWords = RegExp(
   r'\b(error|failed|failure|invalid|unable|wrong|declined|insufficient|try again|not found|denied|expired|incorrect|required|unavailable|timed out|could not|couldn.t|cannot|can.t)\b',
@@ -123,7 +124,7 @@ class _Reader {
   void visit(Element e) {
     if (++visited > maxElements) return;
     final w = e.widget;
-    if (w is EngageSensitive) return;
+    if (w is EngageSensitive || holdsConversation(w)) return;
     if (w is Offstage && w.offstage) return;
     if (w is Opacity && w.opacity == 0) return;
     if (!_visible(e)) {
@@ -172,7 +173,7 @@ class _Reader {
 /// text, buttons, form fields (filled or not, never their values), errors
 /// shown under fields or in dialogs, snack bars and banners, and counts of
 /// images and list items. Covered routes, hidden widgets and anything inside
-/// [EngageSensitive] are skipped, and the result is masked before it leaves
+/// [EngageSensitive] or the SDK's chat screens are skipped, and the result is masked before it leaves
 /// the device.
 ScreenDigest readScreen({int maxElements = 8000}) {
   final root = WidgetsBinding.instance.rootElement;

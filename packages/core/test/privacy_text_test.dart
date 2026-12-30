@@ -64,4 +64,12 @@ void main() {
     }
     expect(all, contains('Send to •••••••• ••••••• | Send Money'));
   });
+
+  test('names in an error message do not leave with the crash report', () {
+    final report = ErrorReport.from(
+      StateError('No wallet for Chiamaka Okonkwo'),
+      null,
+    );
+    expect(report.props['message'], isNot(contains('Okonkwo')));
+  });
 }

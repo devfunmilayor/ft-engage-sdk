@@ -1,7 +1,12 @@
 # Changelog
 
+## 0.40.0
+
+- Names of people are masked on the device whether or not Edge AI is on, using a small model carried in the package: in screen titles, texts, button labels, field names, errors, dialogs, tap labels, error explanations and crash report messages. A single name that does not follow a greeting can still be missed. Needs the matching `@ft-engage/sdk` release.
+
 ## 0.39.0
 
+- Inbox cards: with the matching `@ft-engage/sdk` release, `InboxMessage` carries `buttons`, `category`, `pinned` and `expiresAt` for your own inbox screen.
 - Messages can be sized from the console: width and height as a share of the safe screen with limits in points, corner radius, padding, position and picture fit, with separate values for wide screens. Messages without a size draw as before. Slots follow it too.
 - `EngageInApp` and `EngageSlot` keep to the console's attention limits and take a pop-up down on a marked screen. Needs the matching `@ft-engage/sdk` release.
 - In-app messages set to show when the app opens now show at launch. Before, one that came due before the app drew its first screen was lost, and one that arrived just after opening waited for another start. Returning to the app also reads the messages again, at most every five minutes. Needs the matching `@ft-engage/sdk` release.

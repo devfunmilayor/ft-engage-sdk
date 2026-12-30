@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { FtEngage, MemoryStorage } from '../src/index.ts';
-import { readPage } from '../src/web.ts';
+import { pathScreen, readPage } from '../src/web.ts';
+import { errorReport } from '../src/errors.ts';
 import { readFileSync } from 'node:fs';
 import { NAMES_MODEL } from '../src/names_model.ts';
 
@@ -63,4 +64,49 @@ test('the web reader leaves table cells, list rows and paragraphs on the page', 
   assert.equal(page.title, 'Your customers');
   assert.deepEqual(page.buttons, ['Export']);
   assert.ok((page.listItems ?? 0) >= 2, 'rows are still counted');
+});
+
+const pageOf = (body: string) => {
+  const doc = parseHTML(`<!doctype html><html><head><title>Accounts</title></head><body>${body}</body></html>`).document as unknown as Document;
+  for (const el of Array.from(doc.querySelectorAll('*'))) Object.assign(el, { getBoundingClientRect: undefined });
+  return doc;
+};
+
+test('the web reader never takes typed values, picked options or sensitive parts as words', () => {
+  const doc = pageOf(`
+    <button>Pay <span data-engage-sensitive>Ngozi</span></button>
+    <label>Recipient <select><option>Ngozi</option></select></label>
+    <label>Note <textarea>Ngozi owes me</textarea></label>
+    <div role="button"><span contenteditable="true">Ngozi</span>Edit</div>
+    <h2>Hello <span data-engage-sensitive>Ngozi</span></h2>
+    <input aria-invalid="true" aria-describedby="hint"><p id="hint" data-engage-sensitive>Ngozi</p>`);
+  const input = doc.querySelector('input') as unknown as { value: string; validationMessage: string };
+  Object.defineProperty(input, 'value', { value: 'ngozi' });
+  Object.defineProperty(input, 'validationMessage', { value: "'ngozi' is missing an '@'." });
+  const page = readPage(doc);
+  assert.ok(!/ngozi/i.test(JSON.stringify(page)), JSON.stringify(page));
+  assert.deepEqual(page.buttons, ['Pay', 'Edit']);
+});
+
+test('the web reader leaves links and buttons that stand for a record, and keeps navigation', () => {
+  const page = readPage(pageOf(`
+    <nav><ul><li><a href="#">Home</a></li></ul></nav>
+    <ul><li><a href="#">Ngozi</a></li></ul>
+    <table><tr><td><button>Ngozi</button></td></tr></table>
+    <a href="#"><p>Ngozi</p></a>
+    <p>Paid to <a href="#">Ngozi</a></p>
+    <p><button>Continue</button></p>`));
+  assert.deepEqual(page.buttons, ['Home', 'Continue']);
+});
+
+test('emails and long numbers in a path do not become screen names', () => {
+  assert.equal(pathScreen('/users/ngozi%40example.com/cards'), '/users/:id/cards');
+  assert.equal(pathScreen('/customers/08012345678'), '/customers/:id');
+  assert.equal(pathScreen('/orders/123'), '/orders/123');
+  assert.equal(pathScreen(''), '/');
+});
+
+test('names in an error message do not leave with the crash report', () => {
+  const report = errorReport(new Error('No wallet for Chiamaka Okonkwo'), false, null, 'app');
+  assert.ok(!report.message.includes('Okonkwo'), report.message);
 });

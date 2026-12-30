@@ -1,3 +1,4 @@
+import 'edge_ai.dart';
 import 'text_redactor.dart';
 
 final _frame = RegExp(r'^#\d+\s+(.+?)\s+\((.+?):(\d+)(?::\d+)?\)$');
@@ -33,7 +34,7 @@ class ErrorReport {
     String source = 'app',
   }) {
     final type = error.runtimeType.toString();
-    final message = redactText(error.toString(), max: 200) ?? type;
+    final message = redactText(hideNames(error.toString()), max: 200) ?? type;
     final frames = <String>[];
     for (final line in (stack?.toString() ?? '').split('\n')) {
       final m = _frame.firstMatch(line.trim());
