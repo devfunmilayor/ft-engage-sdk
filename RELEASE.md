@@ -1,4 +1,4 @@
-# Releasing v0.41.0
+# Releasing v0.42.0
 
 How versions and tags work is in [docs/versioning.md](docs/versioning.md). Run every command from a clean checkout of `main`.
 
@@ -6,18 +6,18 @@ How versions and tags work is in [docs/versioning.md](docs/versioning.md). Run e
 
 | Package | Last published | This release | Published by |
 |---|---|---|---|
-| `ft_engage_core`, `ft_engage_flutter`, `ft_engage_calls`, `ft_engage_firebase` | 0.40.0 | 0.41.0 | pub.dev |
-| `@ft-engage/sdk` | 0.38.0 | 0.39.0 | npm |
-| `@ft-engage/react-native` | 0.38.0 | 0.39.0 | npm |
-| iOS `FtEngage`, Android | 0.40.0 | 0.41.0 | tag `v0.41.0` |
+| `ft_engage_core`, `ft_engage_flutter`, `ft_engage_calls`, `ft_engage_firebase` | 0.41.0 | 0.42.0 | pub.dev |
+| `@ft-engage/sdk` | 0.39.0 | 0.40.0 | npm |
+| `@ft-engage/react-native` | 0.39.0 | 0.40.0 | npm |
+| iOS `FtEngage`, Android | 0.41.0 | 0.42.0 | tag `v0.42.0` |
 
-Not released, because they did not change: `@ft-engage/node` and the Python, Go and PHP server libraries. Unity has no published package; its change is picked up from the tag.
+Not released, because they did not change: `@ft-engage/node` and the Python, Go and PHP server libraries. Unity did not change.
 
 ## Before you publish
 
 - [ ] `main` holds this release and the checks in [CONTRIBUTING.md](CONTRIBUTING.md) pass.
 - [ ] You are signed in: `dart pub token list`, `npm whoami`.
-- [ ] The FT.Engage server with sized messages, calm mode and inbox cards is deployed. New fields ship with a server release first.
+- [ ] No server release is needed first: this release adds nothing to the wire format.
 
 ## Publish, in this order
 
@@ -36,15 +36,14 @@ Not released, because they did not change: `@ft-engage/node` and the Python, Go 
    ```
 3. Tag.
    ```bash
-   git tag v0.41.0
-   git push origin v0.41.0
+   git tag v0.42.0
+   git push origin v0.42.0
    ```
-4. Ask JitPack for the Android build and wait for it to pass: <https://jitpack.io/#devfunmilayor/ft-engage-sdk/v0.41.0>.
-5. Write the GitHub release for `v0.41.0` with the notes below.
+4. Ask JitPack for the Android build and wait for it to pass: <https://jitpack.io/#devfunmilayor/ft-engage-sdk/v0.42.0>.
+5. Write the GitHub release for `v0.42.0` with the notes below.
 
-## Notes for iOS, Android and Unity
+## Notes for iOS and Android
 
-- Messages can be sized from the console, with separate values for wide screens. Messages without a size draw as before.
-- Calm mode: the daily pop-up limit, screens where nothing shows and promotions held after a failed payment are kept on the device, also offline.
-- Inbox cards can carry a picture, two buttons, a category, a pin and an expiry.
-- Unity sends the device secret, so private messages stay with the device. Unity has not yet been run in the Unity editor or on a device.
+- Names of people are masked on the device whether or not Edge AI is on. A single name that does not follow a greeting can still be missed.
+- Taps on list rows and text fields carry no label. On Android, a tap on a text field no longer reports what was typed in it.
+- Inbox cards, released in 0.41.0: `InboxMessage` carries `buttons`, `category`, `pinned` and `expiresAt`.
