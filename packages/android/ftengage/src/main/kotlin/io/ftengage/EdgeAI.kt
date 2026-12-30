@@ -356,7 +356,8 @@ private val helpThreads = java.util.concurrent.Executors.newCachedThreadPool { r
 
 /** Explains an error in plain words: the device's language model when it has one, the prepared help otherwise. Blocks. */
 fun explainError(message: String, models: EdgeModels?, model: OnDeviceModel?, timeoutMs: Long = 8_000): Explanation {
-    val masked = models?.names?.let { maskNames(it, message) } ?: message
+    val hidden = hideNames(message)
+    val masked = models?.names?.let { maskNames(it, hidden) } ?: hidden
     val code = models?.errors?.predict(message)?.label ?: "unknown"
     val help = models?.help?.get(code) ?: DEFAULT_HELP[code] ?: DEFAULT_HELP.getValue("unknown")
     val prepared = Explanation(code, help.title, help.body, "prepared")

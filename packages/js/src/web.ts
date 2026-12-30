@@ -30,6 +30,8 @@ export interface AutoTrackOptions {
 }
 
 const SENSITIVE = '[data-engage-sensitive]';
+/** Table cells, list rows, paragraphs and the like hold customers' data more often than the app's own words. */
+const CUSTOMER_DATA = 'table,li,dd,p,blockquote,figure,[role=row],[role=listitem],[role=cell],[role=gridcell]';
 const INTERACTIVE = 'a,button,input,select,textarea,label,summary,[role=button],[role=link],[role=tab],[role=menuitem],[onclick],[tabindex]';
 
 const visible = (el: Element): boolean => {
@@ -72,7 +74,7 @@ export const readPage = (doc: Document = document): ScreenContent => {
   const dialog = all('[role=dialog],dialog[open]')[0];
   return {
     title: text(all('h1')[0]) || doc.title || null,
-    texts: all('h2,h3,p,li,td,dt,dd,figcaption,blockquote').map(text).filter(Boolean),
+    texts: all('h2,h3,dt').filter((el) => !el.closest(CUSTOMER_DATA)).map(text).filter(Boolean),
     buttons: all('button,[role=button],a[href],input[type=submit],input[type=button]').map((b) => text(b) || labelOf(b)).filter(Boolean),
     fields,
     errors,

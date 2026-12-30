@@ -1,4 +1,8 @@
+import 'edge_ai.dart';
 import 'text_redactor.dart';
+
+String? _hidden(String value, int max) =>
+    redactText(hideNames(value), max: max);
 
 /// A form field as the person sees it. The value is never kept, only
 /// whether something was typed and the error shown under it.
@@ -39,18 +43,18 @@ class ScreenDigest {
        fields = [
          for (final f in fields.take(16))
            ScreenField(
-             label: redactText(f.label, max: 60) ?? 'Field',
+             label: _hidden(f.label, 60) ?? 'Field',
              filled: f.filled,
-             error: f.error == null ? null : redactText(f.error!, max: 120),
+             error: f.error == null ? null : _hidden(f.error!, 120),
            ),
        ],
        errors = [
          for (final e in errors.take(8))
-           if (redactText(e.message, max: 120) case final message?)
+           if (_hidden(e.message, 120) case final message?)
              ScreenError(
                where: e.where,
                message: message,
-               field: e.field == null ? null : redactText(e.field!, max: 60),
+               field: e.field == null ? null : _hidden(e.field!, 60),
              ),
        ];
 
@@ -67,7 +71,7 @@ class ScreenDigest {
     final seen = <String>{};
     final out = <String>[];
     for (final raw in items) {
-      final text = redactText(raw, max: 60);
+      final text = _hidden(raw, 60);
       if (text == null || !seen.add(text)) continue;
       out.add(text);
       if (out.length >= cap) break;
@@ -82,7 +86,7 @@ class ScreenDigest {
       if (buffer.length + next.length > 256) break;
       buffer.write(next);
     }
-    return buffer.isEmpty ? null : buffer.toString();
+    return buffer.isEmpty ? null : hideNames(buffer.toString());
   }
 
   String _field(ScreenField f) {
@@ -94,12 +98,12 @@ class ScreenDigest {
 
   /// Event properties for `screen.changed`, each at most 256 characters.
   Map<String, Object?> toProps() => {
-    'title': ?(title == null ? null : redactText(title!, max: 120)),
+    'title': ?(title == null ? null : _hidden(title!, 120)),
     'texts': ?_join(texts),
     'buttons': ?_join(buttons),
     'fields': ?_join(fields.map(_field)),
     'errors': ?_join(errors.map((e) => e.message)),
-    'dialog': ?(dialog == null ? null : redactText(dialog!, max: 120)),
+    'dialog': ?(dialog == null ? null : _hidden(dialog!, 120)),
     'text_count': texts.length,
     'button_count': buttons.length,
     'field_count': fields.length,

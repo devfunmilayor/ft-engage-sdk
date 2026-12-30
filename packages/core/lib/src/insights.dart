@@ -366,7 +366,14 @@ class InsightsRecorder {
     final props = digest.toProps();
     final names = models?.names;
     if (names != null) {
-      for (final k in const ['title', 'texts', 'dialog']) {
+      for (final k in const [
+        'title',
+        'texts',
+        'buttons',
+        'fields',
+        'errors',
+        'dialog',
+      ]) {
         final v = props[k];
         if (v is String) props[k] = maskNames(names, v);
       }
@@ -390,17 +397,23 @@ class InsightsRecorder {
     String? newError;
     for (final error in digest.errors) {
       if (!_errorsShown.add(error.key)) continue;
-      newError ??= error.message;
-      trail.add('saw ${error.message}');
+      newError ??= names == null
+          ? error.message
+          : maskNames(names, error.message);
+      final message = names == null
+          ? error.message
+          : maskNames(names, error.message);
+      final field = names == null || error.field == null
+          ? error.field
+          : maskNames(names, error.field!);
+      trail.add('saw $message');
       final errors = models?.errors;
       if (errors != null) _lastCode = errors.predict(error.message).label;
       _emit('ui.error_shown', {
         'sid': _sid,
         'where': error.where,
-        'message': names == null
-            ? error.message
-            : maskNames(names, error.message),
-        'field': ?error.field,
+        'message': message,
+        'field': ?field,
         if (errors != null) ...{
           'ai_code': _lastCode,
           'ai_v': errors.tag,
@@ -469,12 +482,19 @@ class InsightsRecorder {
 
   double _unit(double value) => (value.clamp(0.0, 1.0) * 1000).round() / 1000;
 
+  String? _withoutNames(String? text) {
+    if (text == null) return null;
+    final names = ai?.names;
+    final hidden = hideNames(text);
+    return names == null ? hidden : maskNames(names, hidden);
+  }
+
   void tap(TapSample sample) {
     if (!config.taps || !_hasScreen()) return;
     if (sample.viewportWidth <= 0 || sample.viewportHeight <= 0) return;
     final sampled = _active();
     final burst = _detectRage(sample);
-    final tapLabel = FieldPolicy.label(sample.label);
+    final tapLabel = _withoutNames(FieldPolicy.label(sample.label));
     trail.add(tapLabel == null ? 'tap' : 'tap $tapLabel');
     listener?.tapped(
       TapRecord(
@@ -496,7 +516,7 @@ class InsightsRecorder {
       if (_contentHeight != null) 'ch': _contentHeight!.round(),
       if (sample.dead) 'dead': true,
       'target': ?sample.target,
-      'label': ?FieldPolicy.label(sample.label),
+      'label': ?tapLabel,
       'role': ?sample.role,
     };
     _emit('ui.tap', props);

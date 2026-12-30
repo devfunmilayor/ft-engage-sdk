@@ -14,7 +14,7 @@ import type { IssueDetails, IssueKind } from './issues.ts';
 import { InAppEngine, SLOT_ID } from './in_app.ts';
 import { appLookBody } from './app_look.ts';
 import type { EngageAppLook, LookColors } from './app_look.ts';
-import { StruggleTracker, browserModel, explainError, loadModels, maskNames } from './edge_ai.ts';
+import { StruggleTracker, browserModel, explainError, hideNames, loadModels, maskNames } from './edge_ai.ts';
 import type { EdgeModels, Explanation, OnDeviceModel } from './edge_ai.ts';
 import { FrameUploader, MASKING_VERSION, ReplayChunks, browserUnmetered, frameDefaults, hashDistance, newFrameId } from './frames.ts';
 import type { CapturedFrame, FrameConfig, FrameReason, Zone } from './frames.ts';
@@ -588,7 +588,7 @@ export class FtEngage {
     const at = this.now().getTime();
     const props: Props = { ...n.props };
     const ai = this.ai;
-    if (ai?.names) for (const k of ['title', 'texts', 'dialog']) if (typeof props[k] === 'string') props[k] = maskNames(ai.names, props[k] as string);
+    if (ai?.names) for (const k of ['title', 'texts', 'buttons', 'fields', 'errors', 'dialog']) if (typeof props[k] === 'string') props[k] = maskNames(ai.names, props[k] as string);
     if (ai?.screens) {
       const kind = ai.screens.predict(['title', 'fields', 'buttons', 'texts', 'errors'].map((k) => props[k]).filter((v) => typeof v === 'string').join(' | '));
       if (this.struggle.kind === null || kind.label !== 'other') this.struggle.kind = kind.label;
@@ -601,8 +601,9 @@ export class FtEngage {
       const key = `${e.where}|${e.field ?? ''}|${e.message}`;
       if (this.shownErrors.has(key)) continue;
       this.shownErrors.add(key);
-      this.trail.add(`saw ${e.message}`);
       const message = ai?.names ? maskNames(ai.names, e.message) : e.message;
+      this.trail.add(`saw ${message}`);
+      const field = e.field && ai?.names ? maskNames(ai.names, e.field) : e.field;
       const label: Props = {};
       if (ai?.errors) {
         this.lastCode = ai.errors.predict(e.message).label;
@@ -610,9 +611,9 @@ export class FtEngage {
         label.ai_v = ai.errors.tag;
         if (this.struggle.kind !== null) label.ai_kind = this.struggle.kind;
       }
-      this.enqueue('ui.error_shown', { sid, where: e.where, message, ...(e.field ? { field: e.field } : {}), ...label });
+      this.enqueue('ui.error_shown', { sid, where: e.where, message, ...(field ? { field } : {}), ...label });
       this.struggle.error(e.message, at);
-      newError ??= e.message;
+      newError ??= message;
     }
     if (newError === null) this.struggle.changed(at);
     this.checkStruggle(true);
@@ -664,12 +665,17 @@ export class FtEngage {
     if (this.recordingFrames) this.replay.add(move, this.now());
   }
 
+  private withoutNames(text: string): string {
+    const hidden = hideNames(text);
+    return this.ai?.names ? maskNames(this.ai.names, hidden) : hidden;
+  }
+
   tap(tap: { x: number; y: number; label?: string | null; dead?: boolean }) {
     if (!this.screenName) return;
     const sid = this.active();
     const x = Math.round(Math.min(1, Math.max(0, tap.x)) * 1000) / 1000;
     const y = Math.round(Math.min(1, Math.max(0, tap.y)) * 1000) / 1000;
-    const label = tap.label && !/^(?=.*\d)[^\p{L}]*$/u.test(tap.label) ? redactText(tap.label, 32) : null;
+    const label = tap.label && !/^(?=.*\d)[^\p{L}]*$/u.test(tap.label) ? redactText(this.withoutNames(tap.label), 32) : null;
     this.trail.add(label ? `tap ${label}` : 'tap');
     this.enqueue('ui.tap', { sid, x, y, ...(label ? { label } : {}), ...(tap.dead ? { dead: true } : {}) });
     const now = this.now().getTime();

@@ -1,3 +1,4 @@
+import { hideNames } from './edge_ai.ts';
 import { redactText } from './redact.ts';
 
 export interface ScreenField {
@@ -23,10 +24,12 @@ export interface ScreenContent {
   dialog?: string | null;
 }
 
+const hidden = (value: string, max = 120) => redactText(hideNames(value), max);
+
 const clean = (items: string[] | undefined, cap: number) => {
   const out: string[] = [];
   for (const raw of items ?? []) {
-    const t = redactText(raw, 60);
+    const t = hidden(raw, 60);
     if (t && !out.includes(t)) out.push(t);
     if (out.length >= cap) break;
   }
@@ -40,23 +43,23 @@ const join = (parts: string[]) => {
     if (next.length > 256) break;
     out = next;
   }
-  return out === '' ? undefined : out;
+  return out === '' ? undefined : hideNames(out);
 };
 
 export const normaliseContent = (c: ScreenContent) => {
   const fields = (c.fields ?? []).slice(0, 16).map((f) => ({
-    label: redactText(f.label, 60) ?? 'Field',
+    label: hidden(f.label, 60) ?? 'Field',
     filled: f.filled,
-    error: f.error ? redactText(f.error) : null,
+    error: f.error ? hidden(f.error) : null,
   }));
   const errors = (c.errors ?? []).slice(0, 8).flatMap((e) => {
-    const message = redactText(e.message);
-    return message ? [{ where: e.where, message, field: e.field ? redactText(e.field, 60) : null }] : [];
+    const message = hidden(e.message);
+    return message ? [{ where: e.where, message, field: e.field ? hidden(e.field, 60) : null }] : [];
   });
   const texts = clean(c.texts, 24);
   const buttons = clean(c.buttons, 16);
-  const title = c.title ? redactText(c.title) : null;
-  const dialog = c.dialog ? redactText(c.dialog) : null;
+  const title = c.title ? hidden(c.title) : null;
+  const dialog = c.dialog ? hidden(c.dialog) : null;
   const fieldText = fields.map((f) => `${f.label} (${f.filled ? 'filled' : 'empty'}${f.error ? ', error' : ''})`);
   const props: Record<string, string | number> = {
     text_count: texts.length,

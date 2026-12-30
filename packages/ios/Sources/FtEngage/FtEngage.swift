@@ -887,7 +887,7 @@ public actor FtEngage {
         let at = now().timeIntervalSince1970
         var changed = n.props.merging(["sid": session]) { $1 }
         if let names = ai?.names {
-            for k in ["title", "texts", "dialog"] { if let v = changed[k] as? String { changed[k] = maskNames(names, v) } }
+            for k in ["title", "texts", "buttons", "fields", "errors", "dialog"] { if let v = changed[k] as? String { changed[k] = maskNames(names, v) } }
         }
         if let screens = ai?.screens {
             let text = ["title", "fields", "buttons", "texts", "errors"].compactMap { changed[$0] as? String }.joined(separator: " | ")
@@ -901,9 +901,10 @@ public actor FtEngage {
         for e in n.errors {
             let key = "\(e.placement)|\(e.field ?? "")|\(e.message)"
             guard shownErrors.insert(key).inserted else { continue }
-            trail.add("saw \(e.message)")
-            var props: [String: Any] = ["sid": session, "where": e.placement, "message": ai?.names.map { maskNames($0, e.message) } ?? e.message]
-            props["field"] = e.field
+            let message = ai?.names.map { maskNames($0, e.message) } ?? e.message
+            trail.add("saw \(message)")
+            var props: [String: Any] = ["sid": session, "where": e.placement, "message": message]
+            props["field"] = e.field.map { field in ai?.names.map { maskNames($0, field) } ?? field }
             if let errors = ai?.errors {
                 let code = errors.predict(e.message).label
                 lastCode = code
@@ -913,11 +914,16 @@ public actor FtEngage {
             }
             enqueue("ui.error_shown", props)
             struggle.error(e.message, at: at)
-            newError = newError ?? e.message
+            newError = newError ?? message
         }
         if newError == nil { struggle.changed(at: at) }
         checkStruggle(here: true)
         return newError.map(ContentChange.error) ?? .changed
+    }
+
+    private func withoutNames(_ text: String) -> String {
+        let hidden = hideNames(text)
+        return ai?.names.map { maskNames($0, hidden) } ?? hidden
     }
 
     public func tap(x: Double, y: Double, label: String? = nil, dead: Bool = false) {
@@ -925,7 +931,7 @@ public actor FtEngage {
         let session = active()
         let cx = (min(1, max(0, x)) * 1000).rounded() / 1000
         let cy = (min(1, max(0, y)) * 1000).rounded() / 1000
-        let clean = label.flatMap { keyLabel($0) ? nil : redactText($0, max: 32) }
+        let clean = label.flatMap { keyLabel($0) ? nil : redactText(withoutNames($0), max: 32) }
         trail.add(clean.map { "tap \($0)" } ?? "tap")
         var props: [String: Any] = ["sid": session, "x": cx, "y": cy]
         props["label"] = clean

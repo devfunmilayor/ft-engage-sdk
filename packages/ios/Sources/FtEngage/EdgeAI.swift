@@ -373,7 +373,8 @@ public struct Explanation: Sendable, Equatable {
 
 /// Explains an error in plain words: the device's language model when it has one, the prepared help otherwise.
 public func explainError(_ message: String, models: EdgeModels?, model: OnDeviceModel?, timeout: TimeInterval = 8) async -> Explanation {
-    let masked = models?.names.map { maskNames($0, message) } ?? message
+    let hidden = hideNames(message)
+    let masked = models?.names.map { maskNames($0, hidden) } ?? hidden
     let code = models?.errors?.predict(message).label ?? "unknown"
     let help = models?.help[code] ?? defaultHelp[code] ?? defaultHelp["unknown"]!
     let prepared = Explanation(code: code, title: help.title, answer: help.body, source: "prepared")

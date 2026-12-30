@@ -17,10 +17,12 @@ data class ScreenContent(
 ) {
     internal class Normalised(val props: Map<String, Any>, val errors: List<ScreenError>, val fingerprint: String, val empty: Boolean)
 
+    private fun hidden(value: String, max: Int = 120) = redactText(hideNames(value), max)
+
     private fun clean(items: List<String>, cap: Int): List<String> {
         val out = mutableListOf<String>()
         for (raw in items) {
-            val t = redactText(raw, 60) ?: continue
+            val t = hidden(raw, 60) ?: continue
             if (t !in out) out += t
             if (out.size >= cap) break
         }
@@ -34,16 +36,16 @@ data class ScreenContent(
             if (next.length > 256) break
             out = next
         }
-        return out.ifEmpty { null }
+        return out.ifEmpty { null }?.let(::hideNames)
     }
 
     internal fun normalised(): Normalised {
         val t = clean(texts, 24)
         val b = clean(buttons, 16)
-        val f = fields.take(16).map { ScreenField(redactText(it.label, 60) ?: "Field", it.filled, it.error?.let { e -> redactText(e) }) }
-        val e = errors.take(8).mapNotNull { x -> redactText(x.message)?.let { ScreenError(x.where, it, x.field?.let { fl -> redactText(fl, 60) }) } }
-        val cleanTitle = title?.let { redactText(it) }
-        val cleanDialog = dialog?.let { redactText(it) }
+        val f = fields.take(16).map { ScreenField(hidden(it.label, 60) ?: "Field", it.filled, it.error?.let { e -> hidden(e) }) }
+        val e = errors.take(8).mapNotNull { x -> hidden(x.message)?.let { ScreenError(x.where, it, x.field?.let { fl -> hidden(fl, 60) }) } }
+        val cleanTitle = title?.let { hidden(it) }
+        val cleanDialog = dialog?.let { hidden(it) }
         val fieldText = f.map { "${it.label} (${if (it.filled) "filled" else "empty"}${if (it.error != null) ", error" else ""})" }
         val props = linkedMapOf<String, Any>("text_count" to t.size, "button_count" to b.size, "field_count" to f.size, "error_count" to e.size, "image_count" to images, "list_items" to listItems)
         cleanTitle?.let { props["title"] = it }

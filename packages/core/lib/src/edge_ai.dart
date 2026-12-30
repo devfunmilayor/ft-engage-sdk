@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import 'names_model.dart';
+
 /// Engage Edge AI: small models that run on the device and send only labels
 /// and scores, never text. The recipe is in packages/contracts/EDGE_AI.md
 /// and every SDK reproduces it exactly.
@@ -241,6 +243,13 @@ String maskNames(TextModel model, String text) {
   out.write(text.substring(at));
   return out.toString();
 }
+
+final _bundledNames = TextModel(
+  jsonDecode(namesModelJson) as Map<String, Object?>,
+);
+
+/// Names are masked with the model in the package, whether or not Edge AI is on.
+String hideNames(String text) => maskNames(_bundledNames, text);
 
 /// What happened on the current screen visit, kept to score struggle.
 class StruggleTracker {
@@ -553,7 +562,9 @@ Future<Explanation> explainError(
   Duration timeout = const Duration(seconds: 8),
 }) async {
   final names = models?.names;
-  final masked = names == null ? message : maskNames(names, message);
+  final masked = names == null
+      ? hideNames(message)
+      : maskNames(names, hideNames(message));
   final code = models?.errors?.predict(message).label ?? 'unknown';
   final help =
       models?.help[code] ?? defaultHelp[code] ?? defaultHelp['unknown']!;

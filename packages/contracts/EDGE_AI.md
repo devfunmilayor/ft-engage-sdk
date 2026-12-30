@@ -44,8 +44,12 @@ present, joined with ` | `. Names are masked first.
 Words matching `[\p{L}'’-]+` that are at least 3 letters, start with a capital and that `person-name` labels
 `name` are masked with one `•` per character when two or more are next to each other (only spaces between them),
 or when one comes within the first four words, right after a greeting (hi, hello, hey, dear, welcome, good
-morning, good afternoon, good evening, ẹ káàárọ̀, ina kwana, nnọọ). Names are masked in `title`, `texts`, `dialog`
-and error messages before anything is queued.
+morning, good afternoon, good evening, ẹ káàárọ̀, ina kwana, nnọọ). Names are masked in `title`, `texts`, `buttons`,
+`fields`, `errors`, `dialog`, error messages and tap labels before anything is queued.
+
+Name masking does not depend on Edge AI. Each SDK carries a copy of `person-name` in its own code, made with
+`node tool/names_model.mjs` from `fixtures/edge_ai/person-name.json`, and applies it to every item on the screen.
+A downloaded model is applied as well.
 
 ## Struggle
 
