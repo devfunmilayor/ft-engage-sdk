@@ -1,0 +1,98 @@
+{
+  "token": "cs1.eyJwIjoiYSJ9.0a1b2c",
+  "expiresAt": "2026-12-30T10:41:12.000Z",
+  "state": "active",
+  "trialEndsAt": null,
+  "theme": {
+    "accent": "#0E7C66",
+    "teamName": "Marula",
+    "avatarUrl": null,
+    "greeting": "How can we help?",
+    "palette": null,
+    "colors": {
+      "light": {
+        "background": "#0E7C66",
+        "header": "#0E7C66",
+        "onHeader": "#0E7C66",
+        "accent": "#0E7C66",
+        "onAccent": "#0E7C66",
+        "mine": "#0E7C66",
+        "onMine": "#0E7C66",
+        "theirs": "#0E7C66",
+        "onTheirs": "#0E7C66",
+        "muted": "#0E7C66",
+        "tick": "#0E7C66",
+        "link": "#0E7C66"
+      },
+      "dark": {
+        "background": "#0E7C66",
+        "header": "#0E7C66",
+        "onHeader": "#0E7C66",
+        "accent": "#0E7C66",
+        "onAccent": "#0E7C66",
+        "mine": "#0E7C66",
+        "onMine": "#0E7C66",
+        "theirs": "#0E7C66",
+        "onTheirs": "#0E7C66",
+        "muted": "#0E7C66",
+        "tick": "#0E7C66",
+        "link": "#0E7C66"
+      }
+    }
+  },
+  "options": {
+    "dataSaver": false,
+    "blockScreenshots": false
+  },
+  "conversations": [
+    {
+      "id": "6f1d2b34-5c6e-4f70-8a91-0b2c3d4e5f60",
+      "state": "agent",
+      "agentName": "Tobi",
+      "agentAvatarUrl": null,
+      "lastSeq": 12,
+      "customerReadSeq": 12,
+      "agentReadSeq": 11,
+      "customerDeliveredSeq": 12,
+      "endedBy": null,
+      "endedAt": null,
+      "rating": null,
+      "createdAt": "2026-12-30T10:37:00.000Z",
+      "call": null
+    }
+  ],
+  "features": {
+    "chats": true,
+    "calls": true,
+    "customerCalls": true,
+    "history": true,
+    "inbox": true,
+    "tickets": false,
+    "help": false,
+    "attachments": true,
+    "voiceNotes": true,
+    "screenShare": true,
+    "assistant": true,
+    "walkthrough": {
+      "on": true,
+      "version": 1,
+      "done": false,
+      "step": 0,
+      "text": {}
+    },
+    "tabs": {
+      "order": [
+        "chats",
+        "calls",
+        "updates"
+      ],
+      "first": "chats"
+    },
+    "replyTime": "Usually replies in 2 minutes"
+  },
+  "badges": {
+    "chats": 2,
+    "missedCalls": 1,
+    "inbox": 2
+  }
+}

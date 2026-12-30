@@ -1,0 +1,29 @@
+{
+  "chats": true,
+  "calls": true,
+  "customerCalls": true,
+  "history": true,
+  "inbox": true,
+  "tickets": false,
+  "help": false,
+  "attachments": true,
+  "voiceNotes": true,
+  "screenShare": true,
+  "assistant": true,
+  "walkthrough": {
+    "on": true,
+    "version": 1,
+    "done": false,
+    "step": 0,
+    "text": {}
+  },
+  "tabs": {
+    "order": [
+      "chats",
+      "calls",
+      "updates"
+    ],
+    "first": "chats"
+  },
+  "replyTime": "Usually replies in 2 minutes"
+}

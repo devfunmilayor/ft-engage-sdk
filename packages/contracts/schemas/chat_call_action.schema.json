@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_call_action.schema.json",
+  "title": "The answer to starting, answering, declining or ending a call. iceServers comes with a call that is still on.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "call"
+  ],
+  "properties": {
+    "call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "conversationId",
+        "startedBy",
+        "status",
+        "startedAt",
+        "answeredAt",
+        "endedAt",
+        "seconds",
+        "endedReason",
+        "recorded"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "conversationId": {
+          "type": "string"
+        },
+        "startedBy": {
+          "enum": [
+            "customer",
+            "agent"
+          ]
+        },
+        "status": {
+          "enum": [
+            "ringing",
+            "active",
+            "ended",
+            "missed"
+          ]
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "answeredAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "endedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "endedReason": {
+          "enum": [
+            "completed",
+            "no_answer",
+            "declined",
+            "cancelled",
+            null
+          ]
+        },
+        "recorded": {
+          "type": "boolean"
+        }
+      }
+    },
+    "iceServers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "urls"
+        ],
+        "properties": {
+          "urls": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "username": {
+            "type": "string"
+          },
+          "credential": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "merged": {
+      "type": "boolean"
+    }
+  }
+}

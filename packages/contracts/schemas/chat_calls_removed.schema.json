@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_calls_removed.schema.json",
+  "title": "DELETE /v1/chat/calls and /v1/chat/calls/:callId",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "removed"
+  ],
+  "properties": {
+    "removed": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

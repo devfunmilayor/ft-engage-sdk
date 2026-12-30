@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_overview.schema.json",
+  "title": "chatOverview subscription: which parts changed. No content; the app reads them again.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "changed",
+    "at"
+  ],
+  "properties": {
+    "type": {
+      "const": "overview"
+    },
+    "changed": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "chats",
+          "calls",
+          "inbox",
+          "settings",
+          "presence",
+          "tour",
+          "screen"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

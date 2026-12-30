@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_inbox.schema.json",
+  "title": "GET /v1/chat/inbox: the Updates tab. The same fields as GET /v1/inbox.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "unread",
+    "messages"
+  ],
+  "properties": {
+    "unread": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "messages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "body",
+          "imageUrl",
+          "deepLink",
+          "createdAt",
+          "read"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deepLink": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "style": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": [],
+            "properties": {}
+          },
+          "buttons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [],
+              "properties": {}
+            }
+          },
+          "category": {
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  }
+}

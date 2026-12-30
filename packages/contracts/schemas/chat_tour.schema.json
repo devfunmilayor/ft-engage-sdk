@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_tour.schema.json",
+  "title": "The answer to PUT /v1/chat/tour: the walkthrough as it now stands.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "walkthrough"
+  ],
+  "properties": {
+    "walkthrough": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "on",
+        "version",
+        "done",
+        "step",
+        "text"
+      ],
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "text": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "welcome": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "history": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "newChat": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "composer": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "callButton": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "share": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "calls": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "updates": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "help": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "done": {
+              "type": "string",
+              "maxLength": 160
+            }
+          }
+        }
+      }
+    }
+  }
+}

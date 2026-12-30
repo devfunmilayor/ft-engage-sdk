@@ -1,0 +1,22 @@
+{
+  "call": {
+    "id": "8b3f4d56-7e80-4192-acb3-2d4e5f607182",
+    "conversationId": "6f1d2b34-5c6e-4f70-8a91-0b2c3d4e5f60",
+    "startedBy": "customer",
+    "status": "ringing",
+    "startedAt": "2026-12-30T10:37:00.000Z",
+    "answeredAt": null,
+    "endedAt": null,
+    "seconds": 0,
+    "endedReason": null,
+    "recorded": true
+  },
+  "iceServers": [
+    {
+      "urls": [
+        "stun:stun.cloudflare.com:3478"
+      ]
+    }
+  ],
+  "merged": false
+}

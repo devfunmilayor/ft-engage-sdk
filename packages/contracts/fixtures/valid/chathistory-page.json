@@ -1,0 +1,43 @@
+{
+  "chats": [
+    {
+      "id": "6f1d2b34-5c6e-4f70-8a91-0b2c3d4e5f60",
+      "title": "Transfer not received",
+      "state": "agent",
+      "agentName": "Tobi",
+      "agentAvatarUrl": null,
+      "agentOnline": true,
+      "lastMessage": {
+        "seq": 12,
+        "author": "agent",
+        "kind": "text",
+        "preview": "I can see the reversal. It lands by 2 pm today.",
+        "deleted": false,
+        "at": "2026-12-30T10:41:12.000Z"
+      },
+      "unread": 2,
+      "createdAt": "2026-12-30T10:37:00.000Z",
+      "lastMessageAt": "2026-12-30T10:41:12.000Z",
+      "rating": null,
+      "canReply": true,
+      "thisDevice": true
+    },
+    {
+      "id": "7a2e3c45-6d7f-4081-9ba2-1c3d4e5f6071",
+      "title": null,
+      "state": "ended",
+      "agentName": "Tobi",
+      "agentAvatarUrl": null,
+      "agentOnline": null,
+      "lastMessage": null,
+      "unread": 0,
+      "createdAt": "2026-12-30T10:37:00.000Z",
+      "lastMessageAt": "2026-12-30T10:41:12.000Z",
+      "rating": 4,
+      "canReply": false,
+      "thisDevice": false
+    }
+  ],
+  "nextCursor": "WyIyMDI2LTEyLTEyIiwiYSJd",
+  "unread": 2
+}

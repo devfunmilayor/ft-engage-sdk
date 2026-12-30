@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_badges.schema.json",
+  "title": "Unread counts. inbox is null when it cannot be counted, and is then shown with no number, never as 0.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "chats",
+    "missedCalls",
+    "inbox"
+  ],
+  "properties": {
+    "chats": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "missedCalls": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "inbox": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    }
+  }
+}

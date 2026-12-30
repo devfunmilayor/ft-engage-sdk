@@ -1,0 +1,16 @@
+{
+  "unread": 1,
+  "messages": [
+    {
+      "id": "8b3f4d56-7e80-4192-acb3-2d4e5f607182",
+      "title": "Your virtual card is ready",
+      "body": "Create one in Cards.",
+      "imageUrl": null,
+      "deepLink": "app://cards",
+      "createdAt": "2026-12-30T10:37:00.000Z",
+      "read": false,
+      "category": "News",
+      "pinned": true
+    }
+  ]
+}

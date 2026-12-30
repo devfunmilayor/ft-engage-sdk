@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_screen_request.schema.json",
+  "title": "POST /v1/chat/screen. offer: the customer opened the consent sheet unasked. viewing: the app is showing the rep's screen.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "conversationId",
+    "action"
+  ],
+  "properties": {
+    "conversationId": {
+      "type": "string"
+    },
+    "action": {
+      "enum": [
+        "accept",
+        "decline",
+        "stop",
+        "offer",
+        "viewing"
+      ]
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "point",
+          "highlight"
+        ]
+      },
+      "uniqueItems": true
+    }
+  }
+}

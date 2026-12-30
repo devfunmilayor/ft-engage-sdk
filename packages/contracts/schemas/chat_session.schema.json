@@ -23,9 +23,11 @@
       "format": "date-time"
     },
     "state": {
+      "description": "paused is only sent to an app that says it is a messenger; it may then use Updates, Help and the walkthrough.",
       "enum": [
         "trial",
-        "active"
+        "active",
+        "paused"
       ]
     },
     "trialEndsAt": {
@@ -249,6 +251,12 @@
       "items": {
         "$ref": "chat_conversation.schema.json"
       }
+    },
+    "features": {
+      "$ref": "chat_features.schema.json"
+    },
+    "badges": {
+      "$ref": "chat_badges.schema.json"
     }
   }
 }

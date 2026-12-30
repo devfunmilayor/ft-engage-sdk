@@ -3,6 +3,24 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import {
   validateEvent,
+  validateChatFeatures,
+  validateChatBadges,
+  validateChatCallItem,
+  validateChatHistoryItem,
+  validateChatHistory,
+  validateChatCalls,
+  validateChatCallsSeen,
+  validateChatCallsRemoved,
+  validateChatCallStart,
+  validateChatCallAction,
+  validateChatState,
+  validateChatOverview,
+  validateChatInbox,
+  validateChatInboxAction,
+  validateChatOk,
+  validateChatTourRequest,
+  validateChatTour,
+  validateChatScreenRequest,
   validateRegister,
   validateBatch,
   validateIdentify,
@@ -36,7 +54,33 @@ const fixtures = (kind) => {
   }));
 };
 
+const MESSENGER = {
+  chatfeatures: validateChatFeatures,
+  chatbadges: validateChatBadges,
+  chatcallitem: validateChatCallItem,
+  chathistoryitem: validateChatHistoryItem,
+  chathistory: validateChatHistory,
+  chatcalls: validateChatCalls,
+  chatcallsseen: validateChatCallsSeen,
+  chatcallsremoved: validateChatCallsRemoved,
+  chatcallstart: validateChatCallStart,
+  chatcallaction: validateChatCallAction,
+  chatstate: validateChatState,
+  chatoverview: validateChatOverview,
+  chatinbox: validateChatInbox,
+  chatinboxaction: validateChatInboxAction,
+  chatok: validateChatOk,
+  chattourrequest: validateChatTourRequest,
+  chattour: validateChatTour,
+  chatscreenrequest: validateChatScreenRequest,
+  chatsession: validateChatSession,
+  chatmessage: validateChatMessage,
+  chatevent: validateChatEvent,
+};
+
 const validatorFor = (file) => {
+  const messenger = MESSENGER[file.split('-')[0]];
+  if (messenger && file.includes('-')) return messenger;
   if (file.startsWith('event_')) return validateEvent;
   if (file.startsWith('register_')) return validateRegister;
   if (file.startsWith('identify_')) return validateIdentify;

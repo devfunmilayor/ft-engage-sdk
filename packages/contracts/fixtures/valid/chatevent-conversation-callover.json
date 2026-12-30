@@ -1,0 +1,18 @@
+{
+  "type": "conversation",
+  "conversation": {
+    "id": "6f1d2b34-5c6e-4f70-8a91-0b2c3d4e5f60",
+    "state": "agent",
+    "agentName": "Tobi",
+    "agentAvatarUrl": null,
+    "lastSeq": 12,
+    "customerReadSeq": 12,
+    "agentReadSeq": 11,
+    "customerDeliveredSeq": 12,
+    "endedBy": null,
+    "endedAt": null,
+    "rating": null,
+    "createdAt": "2026-12-30T10:37:00.000Z",
+    "call": null
+  }
+}

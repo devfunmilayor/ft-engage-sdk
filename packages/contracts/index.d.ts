@@ -180,3 +180,21 @@ export interface ReplayChunk {
 }
 
 export const validateReplay: (value: unknown) => ValidationResult;
+export const validateChatFeatures: (value: unknown) => ValidationResult;
+export const validateChatBadges: (value: unknown) => ValidationResult;
+export const validateChatCallItem: (value: unknown) => ValidationResult;
+export const validateChatHistoryItem: (value: unknown) => ValidationResult;
+export const validateChatHistory: (value: unknown) => ValidationResult;
+export const validateChatCalls: (value: unknown) => ValidationResult;
+export const validateChatCallsSeen: (value: unknown) => ValidationResult;
+export const validateChatCallsRemoved: (value: unknown) => ValidationResult;
+export const validateChatCallStart: (value: unknown) => ValidationResult;
+export const validateChatCallAction: (value: unknown) => ValidationResult;
+export const validateChatState: (value: unknown) => ValidationResult;
+export const validateChatOverview: (value: unknown) => ValidationResult;
+export const validateChatInbox: (value: unknown) => ValidationResult;
+export const validateChatInboxAction: (value: unknown) => ValidationResult;
+export const validateChatOk: (value: unknown) => ValidationResult;
+export const validateChatTourRequest: (value: unknown) => ValidationResult;
+export const validateChatTour: (value: unknown) => ValidationResult;
+export const validateChatScreenRequest: (value: unknown) => ValidationResult;

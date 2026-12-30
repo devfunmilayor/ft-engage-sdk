@@ -11,6 +11,6 @@
     { "additionalProperties": false, "required": ["type", "side", "name", "on"], "properties": { "type": { "const": "typing" }, "side": { "enum": ["customer", "agent"] }, "name": { "type": ["string", "null"] }, "on": { "type": "boolean" } } },
     { "additionalProperties": false, "required": ["type", "conversation"], "properties": { "type": { "const": "conversation" }, "conversation": { "$ref": "chat_conversation.schema.json" } } },
     { "additionalProperties": false, "required": ["type", "conversationId", "userId", "name", "typing"], "properties": { "type": { "const": "viewer" }, "conversationId": { "type": "string" }, "userId": { "type": "string" }, "name": { "type": ["string", "null"] }, "typing": { "type": "boolean" } } },
-    { "additionalProperties": false, "required": ["type", "action", "data"], "properties": { "type": { "const": "screen" }, "action": { "type": "string" }, "data": { "type": "string" } } }
+    { "additionalProperties": false, "required": ["type", "action", "data"], "properties": { "type": { "const": "screen" }, "action": { "type": "string", "description": "ask, offered, on, declined, withdrawn, stopped, frame (team only), point (x,y), highlight (x,y,w,h), clear, agent_on, agent_frame (customer only), agent_viewing, agent_off. Ignore any other." }, "data": { "type": "string" } } }
   ]
 }
