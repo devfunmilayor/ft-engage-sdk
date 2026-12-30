@@ -130,6 +130,37 @@ class EdgeAITest {
     }
 }
 
+class NamesWithoutEdgeAiTest {
+    private var clock = 1_796_000_000_000L
+
+    @Test fun namesAreMaskedWithEdgeAiOff() {
+        val t = ServingModels()
+        val engage = FtEngage(EngageConfig("pk_test_android", "https://api.example.com"), MemoryStorage(), t, { clock }, Executor { it.run() })
+        engage.screen("Transfer")
+        val change = engage.content(
+            ScreenContent(
+                title = "Welcome back Chiamaka Okonkwo",
+                texts = listOf("Paid to Adeyemi Balogun"),
+                buttons = listOf("Send to Chiamaka Okonkwo", "Send Money"),
+                fields = listOf(ScreenField("Note for Adeyemi Balogun", false)),
+                errors = listOf(ScreenError("field", "Chiamaka Okonkwo cannot receive this", "Adeyemi Balogun")),
+                dialog = "Pay Adeyemi Okonkwo",
+            ),
+        )
+        engage.tap(0.5, 0.5, "Chiamaka Okonkwo")
+        engage.flush(force = true)
+        val all = t.events().toString() + engage.trail.describe()
+        for (name in listOf("Chiamaka", "Okonkwo", "Adeyemi", "Balogun")) assertFalse(all, all.contains(name))
+        assertFalse((change as ContentChange.Error).message.contains("Okonkwo"))
+        assertEquals("Send to •••••••• ••••••• | Send Money", t.named("screen.changed").first().getJSONObject("props").getString("buttons"))
+    }
+
+    @Test fun theLibraryCarriesTheSharedNameModel() {
+        val names = TextModel(json("person-name.json"))
+        for (text in listOf("Chiamaka", "Okonkwo", "Balance", "Nwankwo")) assertEquals(names.predict(text), bundledNames.predict(text))
+    }
+}
+
 class HelpAgentTest {
     @Test fun sharedPromptAndAnswerRules() {
         val fixture = json("help_agent.json")
@@ -164,5 +195,12 @@ class HelpAgentTest {
         assertEquals("Tap Forgot PIN to reset it.", slow.answer)
         assertEquals(listOf("unknown", "prepared"), explainError("Something went wrong", null, null).let { listOf(it.code, it.source) })
         assertNull("no ML Kit library in tests, so no device model", GeminiNano.available())
+    }
+}
+
+class CrashNamesTest {
+    @Test fun namesInAnErrorMessageDoNotLeaveWithTheCrashReport() {
+        val props = errorProps(IllegalStateException("No wallet for Chiamaka Okonkwo"), fatal = false, trail = null, source = "app")
+        assertFalse(props.getValue("message").toString().contains("Okonkwo"))
     }
 }

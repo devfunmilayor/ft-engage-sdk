@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.min
 
-const val SDK_VERSION = "0.41.0"
+const val SDK_VERSION = "0.42.0"
 private val APP_ID = Regex("^[A-Za-z0-9._-]{1,150}$")
 
 interface EngageTransport {
@@ -878,7 +878,7 @@ class FtEngage(
         val at = now()
         val models = ai
         val changed = LinkedHashMap<String, Any?>(n.props)
-        models?.names?.let { names -> for (k in listOf("title", "texts", "dialog")) (changed[k] as? String)?.let { changed[k] = maskNames(names, it) } }
+        models?.names?.let { names -> for (k in listOf("title", "texts", "buttons", "fields", "errors", "dialog")) (changed[k] as? String)?.let { changed[k] = maskNames(names, it) } }
         models?.screens?.let { screens ->
             val kind = screens.predict(listOf("title", "fields", "buttons", "texts", "errors").mapNotNull { changed[it] as? String }.joinToString(" | "))
             if (struggle.kind == null || kind.label != "other") struggle.kind = kind.label
@@ -889,21 +889,28 @@ class FtEngage(
         var newError: String? = null
         for (e in n.errors) {
             if (!shownErrors.add("${e.where}|${e.field ?: ""}|${e.message}")) continue
-            trail.add("saw ${e.message}")
+            val message = models?.names?.let { maskNames(it, e.message) } ?: e.message
+            val field = e.field?.let { fl -> models?.names?.let { maskNames(it, fl) } ?: fl }
+            trail.add("saw $message")
             val errorModel = models?.errors
             val code = errorModel?.predict(e.message)?.label
             if (code != null) lastCode = code
             enqueue("ui.error_shown", buildMap {
-                put("sid", session); put("where", e.where); put("message", models?.names?.let { maskNames(it, e.message) } ?: e.message)
-                e.field?.let { put("field", it) }
+                put("sid", session); put("where", e.where); put("message", message)
+                field?.let { put("field", it) }
                 if (errorModel != null && code != null) { put("ai_code", code); put("ai_v", errorModel.tag); struggle.kind?.let { put("ai_kind", it) } }
             })
             struggle.error(e.message, at)
-            if (newError == null) newError = e.message
+            if (newError == null) newError = message
         }
         if (newError == null) struggle.changed(at)
         checkStruggle(here = true)
         return newError?.let { ContentChange.Error(it) } ?: ContentChange.Changed
+    }
+
+    private fun withoutNames(text: String): String {
+        val hidden = hideNames(text)
+        return ai?.names?.let { maskNames(it, hidden) } ?: hidden
     }
 
     @Synchronized fun tap(x: Double, y: Double, label: String? = null, dead: Boolean = false) {
@@ -911,7 +918,7 @@ class FtEngage(
         val session = active()
         val cx = Math.round(x.coerceIn(0.0, 1.0) * 1000) / 1000.0
         val cy = Math.round(y.coerceIn(0.0, 1.0) * 1000) / 1000.0
-        val clean = label?.takeUnless(::keyLabel)?.let { redactText(it, 32) }
+        val clean = label?.takeUnless(::keyLabel)?.let { redactText(withoutNames(it), 32) }
         trail.add(clean?.let { "tap $it" } ?: "tap")
         val props = buildMap<String, Any?> { put("sid", session); put("x", cx); put("y", cy); clean?.let { put("label", it) }; if (dead) put("dead", true) }
         enqueue("ui.tap", props)

@@ -144,7 +144,7 @@ private class TouchCallback(private val inner: Window.Callback, private val enga
                 } else if (!runCatching { zoned(root, event) }.getOrDefault(true)) {
                     runCatching { moved(event) }
                     val hit = find(root, event.rawX.toInt(), event.rawY.toInt())
-                    val label = (hit as? TextView)?.text?.toString() ?: hit?.contentDescription?.toString()
+                    val label = tapLabel(hit)
                     engage.tap(event.rawX.toDouble() / root.width, event.rawY.toDouble() / root.height, label, dead = hit == null)
                 }
             }
@@ -159,6 +159,17 @@ private class TouchCallback(private val inner: Window.Callback, private val enga
         if (view is ViewGroup) for (i in view.childCount - 1 downTo 0) find(view.getChildAt(i), x, y)?.let { return it }
         return if (view.isClickable || view.isLongClickable) view else null
     }
+}
+
+/** The words a tap may report. Never what was typed, and never anything from a list row, which is customer data. */
+internal fun tapLabel(hit: View?): String? {
+    if (hit == null || hit is EditText) return null
+    var parent: Any? = hit
+    while (parent is View) {
+        if (parent is AbsListView || parent.javaClass.name.endsWith("RecyclerView")) return null
+        parent = parent.parent
+    }
+    return (hit as? TextView)?.text?.toString() ?: hit.contentDescription?.toString()
 }
 
 /** Turns on automatic tracking for an Android app: screens, what is on them, taps, crashes and deep links. */

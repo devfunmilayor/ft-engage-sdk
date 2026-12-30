@@ -119,6 +119,35 @@ final class EdgeAITests: XCTestCase {
     }
 }
 
+final class NamesWithoutEdgeAITests: XCTestCase {
+    func testNamesAreMaskedWithEdgeAiOff() async throws {
+        let t = ServingModels()
+        var config = EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com")!)
+        config.ai = false
+        let engage = try FtEngage(config: config, storage: MemoryStorage(), transport: t)
+        await engage.screen("Transfer")
+        await engage.content(ScreenContent(
+            title: "Welcome back Chiamaka Okonkwo",
+            texts: ["Paid to Adeyemi Balogun"],
+            buttons: ["Send to Chiamaka Okonkwo", "Send Money"],
+            fields: [ScreenField(label: "Note for Adeyemi Balogun", filled: false)],
+            errors: [ScreenError(placement: "field", message: "Chiamaka Okonkwo cannot receive this", field: "Adeyemi Balogun")],
+            dialog: "Pay Adeyemi Okonkwo"))
+        await engage.tap(x: 0.5, y: 0.5, label: "Chiamaka Okonkwo")
+        await engage.flush(force: true)
+        let all = String(data: try JSONSerialization.data(withJSONObject: t.events), encoding: .utf8)! + (engage.trail.describe() ?? "")
+        for name in ["Chiamaka", "Okonkwo", "Adeyemi", "Balogun"] { XCTAssertFalse(all.contains(name), name) }
+        let changed = t.events.first { $0["name"] as? String == "screen.changed" }?["props"] as? [String: Any]
+        XCTAssertEqual(changed?["buttons"] as? String, "Send to •••••••• ••••••• | Send Money")
+    }
+
+    func testTheLibraryCarriesTheSharedNameModel() throws {
+        let names = try TextModel(json: json("person-name.json"))
+        let bundled = try XCTUnwrap(bundledNames)
+        for text in ["Chiamaka", "Okonkwo", "Balance", "Nwankwo"] { XCTAssertEqual(bundled.predict(text).label, names.predict(text).label) }
+    }
+}
+
 final class Shown: @unchecked Sendable {
     private let lock = NSLock()
     private var items: [String] = []
@@ -183,5 +212,12 @@ final class AppleModelLiveTests: XCTestCase {
         let written = await explainError("Your password no correct", models: models, model: model, timeout: 60)
         print("APPLE MODEL:", written.source, written.answer)
         XCTAssertEqual(written.code, "wrong_credentials")
+    }
+}
+
+final class CrashNamesTests: XCTestCase {
+    func testNamesInAnErrorMessageDoNotLeaveWithTheCrashReport() {
+        let props = errorProps(type: "Failure", message: "No wallet for Chiamaka Okonkwo", stack: [], fatal: false, trail: nil, source: "app")
+        XCTAssertFalse("\(props["message"] ?? "")".contains("Okonkwo"))
     }
 }

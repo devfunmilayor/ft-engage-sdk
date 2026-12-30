@@ -89,7 +89,7 @@ fun readLink(link: String): LinkSource? {
 /** An uncaught error turned into `app.error` properties. */
 fun errorProps(error: Throwable, fatal: Boolean, trail: String?, source: String, appPackage: String? = null): Map<String, Any> {
     val type = error.javaClass.simpleName.ifEmpty { "Throwable" }.take(120)
-    val message = redactText(error.message ?: type, 200) ?: type
+    val message = redactText(hideNames(error.message ?: type), 200) ?: type
     val skip = listOf("java.", "javax.", "kotlin.", "kotlinx.", "android.", "androidx.", "com.android.", "dalvik.", "io.ftengage.", "sun.", "jdk.", "org.junit.")
     val frames = error.stackTrace.asSequence()
         .filter { f -> skip.none { f.className.startsWith(it) } && (appPackage == null || f.className.startsWith(appPackage)) }

@@ -1,7 +1,13 @@
 # Changelog
 
+## 0.42.0
+
+- Names of people are masked on the device whether or not Edge AI is on, using a small model carried in the package: in screen titles, texts, button labels, field names, errors, dialogs, tap labels, error explanations and crash report messages. A single name that does not follow a greeting can still be missed.
+- Taps on list rows and text fields carry no label.
+
 ## 0.41.0
 
+- Inbox cards: `InboxMessage` carries `buttons`, `category`, `pinned` and `expiresAt` for your own inbox screen.
 - Messages can be sized from the console: width and height as a share of the safe screen with limits in points, corner radius, padding, position and picture fit, with separate values for wide screens. Messages without a size draw as before. Slot views keep their usual size.
 - Attention limits from the console are kept on the device: the daily pop-up limit, screens where nothing shows (also `inApp.setSensitiveScreens`), and promotions held after a failed payment.
 

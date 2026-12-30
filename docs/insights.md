@@ -22,7 +22,7 @@ MaterialApp(
 
 Name your routes. A screen is recorded under its route name, and a route with no name is ignored. Ids are cleaned for you: numbers, UUIDs, long hex strings and long mixed tokens in a route become `:id`.
 
-**Web and React.** `autoTrack(engage)` from `@ft-engage/sdk/web` records route changes as screens, clicks with their text, clicks that hit nothing, uncaught errors and what is on the page. Use `screenName` to group paths such as `/orders/123` into `/orders/:id`, and turn parts off with `screens`, `taps`, `errors` or `content: false`.
+**Web and React.** `autoTrack(engage)` from `@ft-engage/sdk/web` records route changes as screens, clicks with their text, clicks that hit nothing, uncaught errors and what is on the page. With no `screenName`, parts of a path that hold an email address or a long number become `:id`. Use `screenName` to group paths such as `/orders/123` into `/orders/:id`, and turn parts off with `screens`, `taps`, `errors` or `content: false`.
 
 **React Native.** `trackNavigation(engage, state)` records React Navigation screens and `initEngage` reports crashes. Views are not read automatically: report what matters with `engage.content(...)` and `engage.tap(...)`.
 

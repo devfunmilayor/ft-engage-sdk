@@ -74,7 +74,7 @@ public func errorProps(type: String, message: String, stack: [String], fatal: Bo
     let joined = String(frames.joined(separator: " < ").prefix(256))
     var props: [String: Any] = [
         "type": String(type.prefix(120)),
-        "message": redactText(message, max: 200) ?? type,
+        "message": redactText(hideNames(message), max: 200) ?? type,
         "signature": Ids.fnv("\(type)@\(frames.first ?? message)"),
         "fatal": fatal,
         "source": source,

@@ -51,10 +51,12 @@ public struct ScreenContent: Equatable {
         let empty: Bool
     }
 
+    private static func hidden(_ value: String, _ max: Int = 120) -> String? { redactText(hideNames(value), max: max) }
+
     private static func clean(_ items: [String], _ cap: Int) -> [String] {
         var out: [String] = []
         for raw in items {
-            guard let t = redactText(raw, max: 60), !out.contains(t) else { continue }
+            guard let t = hidden(raw, 60), !out.contains(t) else { continue }
             out.append(t)
             if out.count >= cap { break }
         }
@@ -68,16 +70,16 @@ public struct ScreenContent: Equatable {
             if next.count > 256 { break }
             out = next
         }
-        return out.isEmpty ? nil : out
+        return out.isEmpty ? nil : hideNames(out)
     }
 
     func normalised() -> Normalised {
         let t = Self.clean(texts, 24)
         let b = Self.clean(buttons, 16)
-        let f = fields.prefix(16).map { ScreenField(label: redactText($0.label, max: 60) ?? "Field", filled: $0.filled, error: $0.error.flatMap { redactText($0) }) }
-        let e = errors.prefix(8).compactMap { x in redactText(x.message).map { ScreenError(placement: x.placement, message: $0, field: x.field.flatMap { redactText($0, max: 60) }) } }
-        let title = self.title.flatMap { redactText($0) }
-        let dialog = self.dialog.flatMap { redactText($0) }
+        let f = fields.prefix(16).map { ScreenField(label: Self.hidden($0.label, 60) ?? "Field", filled: $0.filled, error: $0.error.flatMap { Self.hidden($0) }) }
+        let e = errors.prefix(8).compactMap { x in Self.hidden(x.message).map { ScreenError(placement: x.placement, message: $0, field: x.field.flatMap { Self.hidden($0, 60) }) } }
+        let title = self.title.flatMap { Self.hidden($0) }
+        let dialog = self.dialog.flatMap { Self.hidden($0) }
         let fieldText = f.map { "\($0.label) (\($0.filled ? "filled" : "empty")\($0.error == nil ? "" : ", error"))" }
         var props: [String: Any] = ["text_count": t.count, "button_count": b.count, "field_count": f.count, "error_count": e.count, "image_count": images, "list_items": listItems]
         props["title"] = title

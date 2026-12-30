@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42.0
+
+- Edge AI recipe: names are masked in `buttons`, `fields`, `errors` and tap labels too, and every SDK carries the `person-name` model so that masking does not depend on Edge AI. No schema changes.
+
 ## 0.41.0
 
 - Messages can be sized from the console: width and height as a share of the safe screen with limits in points, corner radius, padding, position and picture fit, with separate values for wide screens. Messages without a size draw as before. `size` in the in-app design schema and `in_app_size` fixtures.

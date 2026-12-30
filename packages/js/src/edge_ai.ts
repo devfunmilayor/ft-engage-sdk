@@ -2,6 +2,7 @@
  * Engage Edge AI: small models that run on the device and send only labels and scores, never text.
  * The recipe is in packages/contracts/EDGE_AI.md and every SDK reproduces it exactly.
  */
+import { NAMES_MODEL } from './names_model.ts';
 
 const FOLD: Record<string, string> = {};
 for (const [base, letters] of Object.entries({
@@ -160,6 +161,11 @@ export const maskNames = (model: TextModel, text: string): string => {
   });
   return out + text.slice(at);
 };
+
+let bundled: TextModel | null = null;
+
+/** Names are masked with the model in the package, whether or not Edge AI is on. */
+export const hideNames = (text: string): string => maskNames((bundled ??= new TextModel(NAMES_MODEL)), text);
 
 /** What happened on the current screen visit, kept to score struggle. */
 export class StruggleTracker {
@@ -440,7 +446,8 @@ export const explainError = async (
   model: OnDeviceModel | null,
   timeoutMs = 8000,
 ): Promise<Explanation> => {
-  const masked = models?.names ? maskNames(models.names, message) : message;
+  const hidden = hideNames(message);
+  const masked = models?.names ? maskNames(models.names, hidden) : hidden;
   const code = models?.errors?.predict(message).label ?? 'unknown';
   const help = models?.help[code] ?? DEFAULT_HELP[code] ?? DEFAULT_HELP.unknown!;
   const prepared: Explanation = { code, title: help.title, answer: help.body, source: 'prepared' };

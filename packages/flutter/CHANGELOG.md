@@ -1,7 +1,13 @@
 # Changelog
 
+## 0.42.0
+
+- Names of people are masked on the device whether or not Edge AI is on, using a small model carried in the package: in screen titles, texts, button labels, field names, errors, dialogs, tap labels, error explanations and crash report messages. A single name that does not follow a greeting can still be missed. Needs ft_engage_core 0.42.0.
+- What is said on the SDK's own chat screens (`EngageChatScreen`, `EngageSupportChat` and previous chats) is no longer read as screen text.
+
 ## 0.41.0
 
+- Inbox cards: `EngageInbox` draws up to two buttons, a category, a pin and an expiry. A tapped button calls `onOpen` with the button link as the message `deepLink`.
 - Messages can be sized from the console: width and height as a share of the safe screen with limits in points, corner radius, padding, position and picture fit, with separate values for wide screens. Messages without a size draw as before. Slots follow it too.
 - Attention limits from the console are kept on the device: the daily pop-up limit, screens where nothing shows (also `engage.inApp?.sensitiveScreens`), and promotions held after a failed payment. Needs the core release with this change.
 - In-app messages set to show when the app opens now show at launch. Before, one that came due before the app drew its first screen was lost, and one that arrived just after opening waited for another start. The lost message also held the screen, so no other in-app message showed until the app was started again. Needs the core release with this change.

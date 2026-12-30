@@ -1,7 +1,16 @@
 # Changelog
 
+## 0.40.0
+
+- Names of people are masked on the device whether or not Edge AI is on, using a small model carried in the package: in screen titles, texts, button labels, field names, errors, dialogs, tap labels, error explanations and crash report messages. A single name that does not follow a greeting can still be missed.
+- Web: the page reader no longer reads paragraphs, list rows or table cells as screen text. Only `h2`, `h3` and `dt` headings outside them are read.
+- Web: links and buttons inside table cells, list rows outside navigation and similar records are no longer read as button labels, and taps on them carry no label.
+- Web: typed values, picked options, editable text and anything inside `data-engage-sensitive` are never read as words. A browser validation message that may quote what was typed is reported as `Invalid`.
+- Web: with no `screenName` option, parts of a path that hold an email address or a number of seven or more digits become `:id`.
+
 ## 0.39.0
 
+- Inbox cards: `InboxMessage` carries `buttons`, `category`, `pinned` and `expiresAt` for your own inbox screen.
 - Messages can be sized from the console: width and height as a share of the safe screen with limits in points, corner radius, padding, position and picture fit, with separate values for wide screens. Messages without a size draw as before. `resolveSize`; slots follow it too.
 - Attention limits from the console are kept on the device: the daily pop-up limit, screens where nothing shows (also `engage.inApp.sensitiveScreens`), and promotions held after a failed payment. Drawing your own UI: listen to `inApp.onWithdraw`.
 - In-app messages set to show when the app opens now show at launch. Before, one that came due before the app drew its first screen was lost, and one that arrived just after opening waited for another start. Returning to the page also reads the messages again, at most every five minutes.
