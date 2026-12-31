@@ -25,7 +25,6 @@ final _unit = RegExp(
   unicode: true,
 );
 
-/// Whether screen text reads like a street or postal address.
 bool looksLikeAddress(String value) {
   final text = value.replaceAll(_space, ' ');
   return _street.hasMatch(text) ||
@@ -46,10 +45,6 @@ String _cover(String text, bool dated) => text.replaceAllMapped(_word, (m) {
   return '•' * word.runes.length;
 });
 
-/// Text read off a screen, ready to leave the device. An address is dropped
-/// whole. Any capitalised word that is not a common interface word is covered,
-/// so a person's name on its own never leaves. Then the usual masking of
-/// names, emails, money and long numbers applies.
 String? screenText(
   String value, {
   int max = 120,
@@ -59,3 +54,12 @@ String? screenText(
   final masked = redactText(names(value), max: max);
   return masked == null ? null : _cover(masked, _digit.hasMatch(value));
 }
+
+String? shownText(
+  String value, {
+  required bool strict,
+  int max = 120,
+  String Function(String) names = hideNames,
+}) => strict
+    ? screenText(value, max: max, names: names)
+    : redactText(names(value), max: max);

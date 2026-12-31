@@ -165,6 +165,8 @@ class FtEngage with WidgetsBindingObserver {
           : null,
       sessions: sessions,
     );
+    instance.insights?.rules = client.screenRules;
+    if (instance.insights != null) unawaited(client.refreshScreenRules());
     instance._pushButtons = pushButtons;
     instance._store = store;
     await instance.insights?.recover();

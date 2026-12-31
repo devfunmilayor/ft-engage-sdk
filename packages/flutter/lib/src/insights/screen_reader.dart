@@ -1,6 +1,5 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
 import 'engage_marker.dart';
@@ -8,7 +7,7 @@ import 'own_screens.dart';
 import 'screen_widgets.dart';
 
 class _Reader {
-  _Reader(this.onstage, this.maxElements);
+  _Reader(this.onstage, this.maxElements, {required this.skipRows});
 
   final Set<RenderObject> onstage;
   final int maxElements;
@@ -25,6 +24,7 @@ class _Reader {
   bool inTitle = false;
   String? surface;
   List<String>? surfaceTexts;
+  final bool skipRows;
   int rows = 0;
 
   bool _visible(Element e) {
@@ -100,7 +100,7 @@ class _Reader {
       e.visitChildren(visit);
       return;
     }
-    final row = holdsRows(w);
+    final row = skipRows && holdsRows(w);
     if (row) rows += 1;
     _read(e, w);
     if (row) rows -= 1;
@@ -150,15 +150,16 @@ class _Reader {
 /// text, buttons, form fields (filled or not, never their values), errors
 /// shown under fields or in dialogs, snack bars and banners, and counts of
 /// images and list items. Covered routes, hidden widgets and anything inside
-/// [EngageSensitive] or the SDK's chat screens are skipped, the words of list
-/// and table rows are never read, and the result is masked before it leaves
-/// the device.
-ScreenDigest readScreen({int maxElements = 8000}) {
+/// [EngageSensitive] or the SDK's chat screens are skipped, and the result is
+/// masked before it leaves the device. With [strict], the words of list and
+/// table rows are not read and names and addresses are masked more strictly.
+ScreenDigest readScreen({int maxElements = 8000, bool strict = false}) {
   final root = WidgetsBinding.instance.rootElement;
   if (root == null) return ScreenDigest();
-  final reader = _Reader(onstageObjects(), maxElements);
+  final reader = _Reader(onstageObjects(), maxElements, skipRows: strict);
   root.visitChildren(reader.visit);
   return ScreenDigest(
+    strict: strict,
     title: reader.title,
     texts: reader.texts,
     buttons: reader.buttons,

@@ -25,6 +25,7 @@ import 'issue_report.dart';
 import 'property_guard.dart';
 import 'queue.dart';
 import 'replay.dart';
+import 'screen_rules.dart';
 import 'session.dart';
 import 'storage.dart';
 import 'transport.dart';
@@ -201,6 +202,7 @@ class EngageClient {
           )
           .._deviceSecret = await keptDeviceSecret(kv)
           .._showAmounts = await kv.read(_amountsKey) == 'show';
+    await client.screenRules.load(kv);
     final interval = config.flushInterval;
     if (interval != null) {
       client._timer = Timer.periodic(
@@ -210,6 +212,21 @@ class EngageClient {
     }
     await client.links.load();
     return client;
+  }
+
+  final screenRules = ScreenRules();
+
+  bool _screenRulesWanted = false;
+
+  Future<void> refreshScreenRules() async {
+    _screenRulesWanted = true;
+    final transport = _transport;
+    if (!canCollect || transport is! ReadTransport) return;
+    await screenRules.refresh(
+      _clock.now(),
+      _store,
+      () => (transport as ReadTransport).get(_url(ScreenRules.path), _headers),
+    );
   }
 
   String get installId => _installId;
@@ -224,6 +241,7 @@ class EngageClient {
   Future<void> setConsent(ConsentState state) async {
     _consent = state;
     await _store.write(_consentKey, state.name);
+    if (_screenRulesWanted) unawaited(refreshScreenRules());
     if (state == ConsentState.denied) {
       await _queue.clear();
       _pendingRegister = null;
@@ -1279,6 +1297,7 @@ class EngageClient {
     bool force = false,
     bool fullBatchesOnly = false,
   }) {
+    if (_screenRulesWanted) unawaited(refreshScreenRules());
     final running = _flushing;
     if (running != null) {
       if (fullBatchesOnly || !_flushingFullOnly) return running;

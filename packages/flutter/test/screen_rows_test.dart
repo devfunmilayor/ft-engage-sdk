@@ -43,10 +43,14 @@ void main() {
         ),
       ),
     );
-    final props = readScreen().toProps();
+    final props = readScreen(strict: true).toProps();
     expect(props['title'], 'Send Money');
     expect(props['texts'], 'Recent');
     expect(props['buttons'], 'Continue');
     expect(props['list_items'], 1);
+    final standard = readScreen().toProps();
+    expect(standard['buttons'], contains(_people[0]));
+    expect(standard['texts'], contains(_people[1]));
+    expect(standard['buttons'], contains(_people[2]));
   });
 }

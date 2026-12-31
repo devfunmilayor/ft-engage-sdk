@@ -33,10 +33,11 @@ void main() {
       clock: FakeClock(epoch),
       random: Random(1),
       track: (name, {props = const {}, screen, at}) async => events.add(props),
-    );
+    )..rules = ScreenRules(strict: true);
     recorder.screenViewed('/delivery');
     recorder.content(
       ScreenDigest(
+        strict: true,
         title: 'Chinedu',
         texts: ['12 Adeola Odeku Street, Victoria Island', 'Deliver today'],
         buttons: ['Pay Ifeanyi', 'Continue'],
@@ -81,5 +82,63 @@ void main() {
     }
     expect(all, contains('Deliver today'));
     expect(all, contains('Continue'));
+  });
+
+  test('with the setting off screen text is masked as before', () {
+    final events = <String, Map<String, Object?>>{};
+    final recorder = InsightsRecorder(
+      config: const InsightsConfig(),
+      clock: FakeClock(epoch),
+      random: Random(1),
+      track: (name, {props = const {}, screen, at}) async =>
+          events[name] = props,
+    );
+    recorder.screenViewed('/delivery');
+    recorder.content(
+      ScreenDigest(
+        title: 'Chinedu',
+        texts: ['12 Adeola Odeku Street', 'Pay ₦5,000'],
+      ),
+    );
+    recorder.tap(
+      const TapSample(
+        x: 1,
+        y: 1,
+        viewportWidth: 100,
+        viewportHeight: 100,
+        label: 'Chinedu',
+      ),
+    );
+    expect(events['screen.changed']?['title'], 'Chinedu');
+    expect(
+      events['screen.changed']?['texts'],
+      '12 Adeola Odeku Street | Pay ₦•••',
+    );
+    expect(events['ui.tap']?['label'], 'Chinedu');
+    expect(events['ui.tap']?['vw'], 100);
+  });
+
+  test('until the setting is known screen text is held back', () {
+    final events = <String, Map<String, Object?>>{};
+    final recorder = InsightsRecorder(
+      config: const InsightsConfig(),
+      clock: FakeClock(epoch),
+      random: Random(1),
+      track: (name, {props = const {}, screen, at}) async =>
+          events[name] = props,
+    )..rules = ScreenRules();
+    recorder.screenViewed('/delivery');
+    recorder.content(ScreenDigest(title: 'Deliver today'));
+    recorder.tap(
+      const TapSample(
+        x: 1,
+        y: 1,
+        viewportWidth: 100,
+        viewportHeight: 100,
+        label: 'Chinedu',
+      ),
+    );
+    expect(events['screen.changed'], isNull);
+    expect(events['ui.tap']?['label'], '•••••••');
   });
 }

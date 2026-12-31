@@ -35,8 +35,6 @@ String? tooltip(Widget w) => switch (w) {
   _ => null,
 };
 
-/// Widgets whose words are records, not interface: list and table rows and
-/// the items of a built list or grid. They are counted, never read.
 bool holdsRows(Widget w) =>
     w is ListTile ||
     w is DataTable ||

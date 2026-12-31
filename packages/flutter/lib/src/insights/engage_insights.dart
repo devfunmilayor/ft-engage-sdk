@@ -153,6 +153,7 @@ class _EngageInsightsState extends State<EngageInsights> {
       _watch.install();
       if (recorder.config.forms) {
         _forms = FormWatcher(
+          strict: () => recorder.rules.strict,
           track: (name, {props = const {}}) => widget.engage.client.track(
             name,
             props: props,
@@ -174,7 +175,7 @@ class _EngageInsightsState extends State<EngageInsights> {
     final recorder = _recorder;
     if (recorder == null || recorder.screen == null || !mounted) return;
     try {
-      recorder.content(readScreen());
+      recorder.content(readScreen(strict: recorder.rules.strict));
     } on Object {
       return;
     }
