@@ -46,6 +46,8 @@ export class FtEngageChat {
   private outbox: Outgoing[] = [];
   private flushing = false;
   private refused: ChatMessage[] = [];
+  private pinned: string | null = null;
+  private fresh = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
   private stopLive: (() => void) | null = null;
@@ -132,14 +134,22 @@ export class FtEngageChat {
   async refresh(): Promise<void> {
     try {
       const s = await this.api.open();
+      if (s.state === 'paused') {
+        this.stopSocket();
+        this.set({ status: 'paused', theme: s.theme });
+        return;
+      }
       const known = this.snap.conversation && this.snap.conversation.state !== 'ended' ? this.snap.conversation : null;
-      const current = known ?? s.conversations.find((c) => c.state !== 'ended') ?? null;
+      const current = this.pinned ? (s.conversations.find((c) => c.id === this.pinned) ?? this.snap.conversation) : (known ?? (this.fresh ? null : (s.conversations.find((c) => c.state !== 'ended') ?? null)));
       const earlier = s.conversations.filter((c) => c.state === 'ended' && c.id !== current?.id);
       this.set({ status: 'ready', theme: s.theme, options: s.options, earlier: earlier.length ? earlier : this.snap.earlier, error: null });
       if (current) {
         const since = this.snap.conversation?.id === current.id ? this.snap.conversation.lastSeq : 0;
-        const page = await this.api.messages(current.id, { since });
-        this.set({ conversation: page.conversation, messages: mergeMessages(since ? this.snap.messages : [], [...page.messages, ...this.pendingMessages()]), hasOlder: since === 0 && (page.messages[0]?.seq ?? 1) > 1 });
+        const page = await this.api.messages(current.id, { since }).catch((e: unknown) => {
+          if (e instanceof ChatProblem && e.message === 'history_off') return null;
+          throw e;
+        });
+        if (page) this.set({ conversation: page.conversation, messages: mergeMessages(since ? this.snap.messages : [], [...page.messages, ...this.pendingMessages()]), hasOlder: since === 0 && (page.messages[0]?.seq ?? 1) > 1 });
       }
       if (this.visible) this.goLive();
       await this.flush();
@@ -171,6 +181,7 @@ export class FtEngageChat {
 
   private goLive() {
     const c = this.snap.conversation;
+    if (this.snap.status === 'paused' || this.snap.status === 'off') return;
     if (!this.opts.liveEndpoint || !c || c.state === 'ended' || this.stopLive) return;
     this.link ??= new ChatLink(this.opts.liveEndpoint, () => this.api.token, this.opts.openSocket, this.opts);
     this.stopLive = this.link.subscribe(EVENTS, { c: c.id, s: c.lastSeq }, (d) => this.onEvent(d.chatEvents as Record<string, unknown>), () => {
@@ -212,6 +223,57 @@ export class FtEngageChat {
         this.onScreen(String(e.action ?? ''), String(e.data ?? ''));
         break;
     }
+  }
+
+  private stopSocket() {
+    this.stopLive?.();
+    this.stopLive = null;
+  }
+
+  private switchTo(conversation: ChatConversation | null) {
+    this.stopSocket();
+    this.set({ conversation, messages: conversation ? [] : this.pendingMessages(), hasOlder: false, agentTyping: null });
+  }
+
+  /** Shows one chat from the history. */
+  async view(conversationId: string): Promise<void> {
+    this.pinned = conversationId;
+    this.fresh = false;
+    if (this.snap.conversation?.id === conversationId) return this.refresh();
+    this.switchTo(null);
+    try {
+      const page = await this.api.messages(conversationId, {});
+      if (!page.conversation || this.pinned !== conversationId) return;
+      this.switchTo(page.conversation);
+      this.set({ status: 'ready', messages: mergeMessages(page.messages, this.pendingMessages()), hasOlder: (page.messages[0]?.seq ?? 1) > 1 });
+      if (this.visible) {
+        this.seen();
+        this.goLive();
+      }
+    } catch (e) {
+      this.set({ status: e instanceof ChatPaused ? 'paused' : 'offline' });
+    }
+  }
+
+  openNewConversation(): void {
+    this.pinned = null;
+    this.fresh = true;
+    this.switchTo(null);
+  }
+
+  leaveView(): void {
+    this.pinned = null;
+    this.fresh = false;
+  }
+
+  /** What the messenger needs from this chat: its API, storage and live endpoint. */
+  get messenger() {
+    return { api: this.api, store: this.store, liveEndpoint: this.opts.liveEndpoint, openSocket: this.opts.openSocket, seal: this.opts as SealPolicy, userId: this.opts.user?.id ?? null };
+  }
+
+  async reopen(): Promise<void> {
+    await this.api.open(true).catch(() => undefined);
+    await this.refresh();
   }
 
   private queue(o: Outgoing) {

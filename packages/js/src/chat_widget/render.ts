@@ -32,7 +32,7 @@ export const preview = (m: ChatMessage) =>
   m.deleted ? 'Deleted message' : m.kind === 'image' ? `📷 ${m.body || 'Photo'}` : m.kind === 'voice' ? '🎤 Voice note' : m.kind === 'file' ? `📄 ${m.attachment?.name ?? 'Document'}` : m.body;
 
 const who = (m: ChatMessage) => (m.author === 'customer' ? 'You' : m.author === 'bot' ? 'AI assistant' : (m.authorName ?? 'Team'));
-const safeUrl = (u: string | null | undefined) => (u && /^https:\/\//.test(u) ? u : null);
+export const safeUrl = (u: string | null | undefined) => (u && /^https:\/\//.test(u) ? u : null);
 
 /** A rep's photo or initial, or a sparkle for the AI assistant, beside the first bubble of a group. */
 const rep = (m: ChatMessage, first: boolean) => {

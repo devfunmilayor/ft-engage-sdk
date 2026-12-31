@@ -10,11 +10,13 @@ export interface Composer {
   el: HTMLElement;
   replyTo(m: ChatMessage | null): void;
   focus(): void;
+  allow(parts: { attachments: boolean; voiceNotes: boolean }): void;
 }
 
 /** The writing area: text, pictures, documents (PDF, Word, Excel, PowerPoint, CSV, text) and voice notes; the mic turns into send as soon as there is text. */
 export const composer = (chat: FtEngageChat, onProblem: (text: string) => void = () => undefined): Composer => {
   let reply: ChatMessage | null = null;
+  let voiceNotes = true;
   let recorder: Awaited<ReturnType<typeof recordVoice>> | null = null;
   const replying = h('div', { class: 'replying', hidden: true });
   const text = h('textarea', { rows: 1, placeholder: 'Write a message', 'aria-label': 'Message', maxlength: 4000 }) as HTMLTextAreaElement;
@@ -35,6 +37,7 @@ export const composer = (chat: FtEngageChat, onProblem: (text: string) => void =
     const has = text.value.trim().length > 0;
     primary.innerHTML = has ? icons.send : icons.mic;
     primary.setAttribute('aria-label', has ? 'Send' : 'Record a voice note');
+    primary.hidden = !has && !voiceNotes;
     text.style.height = 'auto';
     text.style.height = `${Math.min(120, text.scrollHeight)}px`;
   };
@@ -104,5 +107,10 @@ export const composer = (chat: FtEngageChat, onProblem: (text: string) => void =
     setReply(null);
     morph();
   });
-  return { el, replyTo: setReply, focus: () => text.focus() };
+  const allow = (parts: { attachments: boolean; voiceNotes: boolean }) => {
+    voiceNotes = parts.voiceNotes;
+    attach.hidden = !parts.attachments;
+    morph();
+  };
+  return { el, replyTo: setReply, focus: () => text.focus(), allow };
 };
