@@ -1,8 +1,7 @@
 import 'edge_ai.dart';
-import 'text_redactor.dart';
+import 'screen_text.dart';
 
-String? _hidden(String value, int max) =>
-    redactText(hideNames(value), max: max);
+String? _hidden(String value, int max) => screenText(value, max: max);
 
 /// A form field as the person sees it. The value is never kept, only
 /// whether something was typed and the error shown under it.

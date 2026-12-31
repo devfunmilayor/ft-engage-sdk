@@ -84,7 +84,7 @@ class FormWatcher {
       track(
         'form.field',
         props: {
-          'field': FieldPolicy.slug(label),
+          'field': FieldPolicy.slug(screenText(label, max: 80) ?? ''),
           'state': length == 0 ? 'empty' : 'filled',
           if (!FieldPolicy.sensitive(facts))
             'chars': FieldPolicy.lengthBucket(length),

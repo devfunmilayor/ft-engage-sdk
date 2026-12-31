@@ -913,14 +913,14 @@ class FtEngage(
         return ai?.names?.let { maskNames(it, hidden) } ?: hidden
     }
 
-    @Synchronized fun tap(x: Double, y: Double, label: String? = null, dead: Boolean = false) {
+    @Synchronized fun tap(x: Double, y: Double, label: String? = null, dead: Boolean = false, vw: Int? = null, vh: Int? = null) {
         if (screenName == null) return
         val session = active()
         val cx = Math.round(x.coerceIn(0.0, 1.0) * 1000) / 1000.0
         val cy = Math.round(y.coerceIn(0.0, 1.0) * 1000) / 1000.0
-        val clean = label?.takeUnless(::keyLabel)?.let { redactText(withoutNames(it), 32) }
+        val clean = label?.takeUnless(::keyLabel)?.let { screenText(it, 32, ::withoutNames) }
         trail.add(clean?.let { "tap $it" } ?: "tap")
-        val props = buildMap<String, Any?> { put("sid", session); put("x", cx); put("y", cy); clean?.let { put("label", it) }; if (dead) put("dead", true) }
+        val props = buildMap<String, Any?> { put("sid", session); put("x", cx); put("y", cy); if (vw != null && vh != null && vw > 0 && vh > 0) { put("vw", vw); put("vh", vh) }; clean?.let { put("label", it) }; if (dead) put("dead", true) }
         enqueue("ui.tap", props)
         val t = now()
         taps.removeAll { t - it.third > 1000 || hypot(it.first - cx, it.second - cy) > 0.06 }

@@ -25,6 +25,7 @@ import { pushSend, pushTarget } from './push.ts';
 import { parseInbox } from './inbox.ts';
 import type { Inbox } from './inbox.ts';
 import { redactText } from './redact.ts';
+import { screenText } from './screen_text.ts';
 import { MemoryStorage } from './storage.ts';
 import type { KeyValueStorage } from './storage.ts';
 import { parseSupportChat, watchSupportChat } from './support_chat.ts';
@@ -670,17 +671,19 @@ export class FtEngage {
     return this.ai?.names ? maskNames(this.ai.names, hidden) : hidden;
   }
 
-  tap(tap: { x: number; y: number; label?: string | null; dead?: boolean }) {
+  /** A tap, `x` and `y` as fractions of the viewport. `vw` and `vh` are its size, and are left out when unknown. */
+  tap(tap: { x: number; y: number; label?: string | null; dead?: boolean; vw?: number; vh?: number }) {
     if (!this.screenName) return;
     const sid = this.active();
     const x = Math.round(Math.min(1, Math.max(0, tap.x)) * 1000) / 1000;
     const y = Math.round(Math.min(1, Math.max(0, tap.y)) * 1000) / 1000;
-    const label = tap.label && !/^(?=.*\d)[^\p{L}]*$/u.test(tap.label) ? redactText(this.withoutNames(tap.label), 32) : null;
+    const label = tap.label && !/^(?=.*\d)[^\p{L}]*$/u.test(tap.label) ? screenText(tap.label, 32, (t) => this.withoutNames(t)) : null;
     this.trail.add(label ? `tap ${label}` : 'tap');
-    this.enqueue('ui.tap', { sid, x, y, ...(label ? { label } : {}), ...(tap.dead ? { dead: true } : {}) });
+    const size: Props = tap.vw! > 0 && tap.vh! > 0 ? { vw: Math.round(tap.vw!), vh: Math.round(tap.vh!) } : {};
+    this.enqueue('ui.tap', { sid, x, y, ...size, ...(label ? { label } : {}), ...(tap.dead ? { dead: true } : {}) });
     const now = this.now().getTime();
     this.taps = [...this.taps.filter((t) => now - t.at <= 1000 && Math.hypot(t.x - x, t.y - y) <= 0.06), { x, y, at: now }];
-    if (this.taps.length === 3) this.enqueue('ui.rage_tap', { sid, x, y, taps: 3, ...(label ? { label } : {}) });
+    if (this.taps.length === 3) this.enqueue('ui.rage_tap', { sid, x, y, taps: 3, ...size, ...(label ? { label } : {}) });
   }
 
   error(error: unknown, options: { fatal?: boolean; source?: string } = {}) {

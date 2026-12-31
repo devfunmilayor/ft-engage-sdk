@@ -40,7 +40,9 @@ class SharedPreferencesStorage(context: Context) : EngageStorage {
     }
 }
 
-/** Reads what is on an activity's screen in words. Field values are never read. */
+private fun isList(view: View) = view is AbsListView || view.javaClass.name.endsWith("RecyclerView")
+
+/** Reads what is on an activity's screen in words. Field values and the words of list rows are never read. */
 fun readScreen(activity: Activity): ScreenContent {
     val root = activity.window?.decorView ?: return ScreenContent()
     val texts = mutableListOf<String>()
@@ -51,7 +53,7 @@ fun readScreen(activity: Activity): ScreenContent {
     var items = 0
     val screen = Rect()
     root.getGlobalVisibleRect(screen)
-    fun visit(view: View) {
+    fun visit(view: View, inRow: Boolean) {
         if (view.visibility != View.VISIBLE || view.alpha < 0.01f || view.engageSensitive) return
         val rect = Rect()
         if (!view.getGlobalVisibleRect(rect) || !Rect.intersects(rect, screen)) return
@@ -64,20 +66,21 @@ fun readScreen(activity: Activity): ScreenContent {
                 return
             }
             is Button, is CompoundButton -> {
-                (view.text?.toString()?.takeIf { it.isNotBlank() } ?: view.contentDescription?.toString())?.let { buttons += it }
+                if (!inRow) (view.text?.toString()?.takeIf { it.isNotBlank() } ?: view.contentDescription?.toString())?.let { buttons += it }
                 return
             }
-            is TextView -> view.text?.toString()?.takeIf { it.isNotBlank() }?.let {
+            is TextView -> view.text?.toString()?.takeIf { !inRow && it.isNotBlank() }?.let {
                 if (view.isClickable) buttons += it else texts += it
                 val red = view.currentTextColor
                 if (Color.red(red) > 180 && Color.green(red) < 90 && Color.blue(red) < 90 && errorWords.containsMatchIn(it)) errors += ScreenError("inline", it)
             }
             is ImageView -> images += 1
         }
-        if (view is AbsListView || view.javaClass.name.endsWith("RecyclerView")) items += (view as ViewGroup).childCount
-        if (view is ViewGroup) for (i in 0 until view.childCount) visit(view.getChildAt(i))
+        val list = isList(view)
+        if (list) items += (view as ViewGroup).childCount
+        if (view is ViewGroup) for (i in 0 until view.childCount) visit(view.getChildAt(i), inRow || list)
     }
-    visit(root)
+    visit(root, false)
     return ScreenContent(title = activity.title?.toString(), texts = texts, buttons = buttons, fields = fields, errors = errors, images = images, listItems = items)
 }
 
@@ -145,7 +148,7 @@ private class TouchCallback(private val inner: Window.Callback, private val enga
                     runCatching { moved(event) }
                     val hit = find(root, event.rawX.toInt(), event.rawY.toInt())
                     val label = tapLabel(hit)
-                    engage.tap(event.rawX.toDouble() / root.width, event.rawY.toDouble() / root.height, label, dead = hit == null)
+                    engage.tap(event.rawX.toDouble() / root.width, event.rawY.toDouble() / root.height, label, dead = hit == null, vw = root.width, vh = root.height)
                 }
             }
         }
@@ -166,7 +169,7 @@ internal fun tapLabel(hit: View?): String? {
     if (hit == null || hit is EditText) return null
     var parent: Any? = hit
     while (parent is View) {
-        if (parent is AbsListView || parent.javaClass.name.endsWith("RecyclerView")) return null
+        if (isList(parent)) return null
         parent = parent.parent
     }
     return (hit as? TextView)?.text?.toString() ?: hit.contentDescription?.toString()

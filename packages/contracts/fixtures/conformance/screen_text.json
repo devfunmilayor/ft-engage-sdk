@@ -1,0 +1,29 @@
+{
+  "about": "Text read off a screen on every SDK. An address is dropped whole, a capitalised word outside the common interface words is covered, then the usual masking applies.",
+  "cases": [
+    { "in": "Chinedu", "out": "•••••••" },
+    { "in": "Folasade", "out": "••••••••" },
+    { "in": "Hi, Emeka", "out": "Hi, •••••" },
+    { "in": "Send money to Ifeanyi", "out": "Send money to •••••••" },
+    { "in": "Aisha's wallet", "out": "••••••• wallet" },
+    { "in": "TRANSFER FROM OLUWASEUN", "out": "TRANSFER FROM •••••••••" },
+    { "in": "Ṣadé Àlàó", "out": "•••• ••••" },
+    { "in": "محمد", "out": "••••" },
+    { "in": "12 Adeola Odeku Street, Victoria Island", "out": "•••" },
+    { "in": "Deliver to 4b, admiralty road, lekki", "out": "•••" },
+    { "in": "No. 7 Bode Thomas Close", "out": "•••" },
+    { "in": "Plot 1412, Ahmadu Bello Way, Abuja", "out": "•••" },
+    { "in": "Flat 3, Ocean View", "out": "•••" },
+    { "in": "P.O. Box 4521 Ibadan", "out": "•••" },
+    { "in": "Adeola Odeku Street", "out": "•••••• ••••• Street" },
+    { "in": "Send Money", "out": "Send Money" },
+    { "in": "Choose an amount", "out": "Choose an amount" },
+    { "in": "Insufficient balance. Please try again", "out": "Insufficient balance. Please try again" },
+    { "in": "Wallet balance ₦12,500.00", "out": "Wallet balance ₦•••" },
+    { "in": "Step 2 of 3", "out": "Step 2 of 3" },
+    { "in": "You can't withdraw more than NGN 50,000 today", "out": "You can't withdraw more than NGN ••• today" },
+    { "in": "Due 12 June 2026", "out": "Due 12 June ••••" },
+    { "in": "June", "out": "••••" },
+    { "in": "   ", "out": null }
+  ]
+}

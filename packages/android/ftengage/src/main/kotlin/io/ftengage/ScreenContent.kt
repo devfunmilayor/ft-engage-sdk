@@ -17,7 +17,7 @@ data class ScreenContent(
 ) {
     internal class Normalised(val props: Map<String, Any>, val errors: List<ScreenError>, val fingerprint: String, val empty: Boolean)
 
-    private fun hidden(value: String, max: Int = 120) = redactText(hideNames(value), max)
+    private fun hidden(value: String, max: Int = 120) = screenText(value, max)
 
     private fun clean(items: List<String>, cap: Int): List<String> {
         val out = mutableListOf<String>()

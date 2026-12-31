@@ -926,14 +926,18 @@ public actor FtEngage {
         return ai?.names.map { maskNames($0, hidden) } ?? hidden
     }
 
-    public func tap(x: Double, y: Double, label: String? = nil, dead: Bool = false) {
+    public func tap(x: Double, y: Double, label: String? = nil, dead: Bool = false, width: Double? = nil, height: Double? = nil) {
         guard screenName != nil else { return }
         let session = active()
         let cx = (min(1, max(0, x)) * 1000).rounded() / 1000
         let cy = (min(1, max(0, y)) * 1000).rounded() / 1000
-        let clean = label.flatMap { keyLabel($0) ? nil : redactText(withoutNames($0), max: 32) }
+        let clean = label.flatMap { keyLabel($0) ? nil : screenText($0, max: 32, names: withoutNames) }
         trail.add(clean.map { "tap \($0)" } ?? "tap")
         var props: [String: Any] = ["sid": session, "x": cx, "y": cy]
+        if let width, let height, width > 0, height > 0 {
+            props["vw"] = Int(width.rounded())
+            props["vh"] = Int(height.rounded())
+        }
         props["label"] = clean
         if dead { props["dead"] = true }
         enqueue("ui.tap", props)

@@ -9,6 +9,7 @@ export { DeepLinkHub, deepLinkFromBody } from './deep_link.ts';
 export type { EngageDeepLink } from './deep_link.ts';
 export type { LinkSource } from './links.ts';
 export { redactText } from './redact.ts';
+export { looksLikeAddress, screenText } from './screen_text.ts';
 export { buildIssue } from './issues.ts';
 export { BUTTON_PARAM, pushButtons, pushLink, pushSend, pushTarget } from './push.ts';
 export type { PushButton } from './push.ts';

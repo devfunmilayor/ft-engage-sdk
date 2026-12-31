@@ -1,5 +1,5 @@
 import { hideNames } from './edge_ai.ts';
-import { redactText } from './redact.ts';
+import { screenText } from './screen_text.ts';
 
 export interface ScreenField {
   label: string;
@@ -24,7 +24,7 @@ export interface ScreenContent {
   dialog?: string | null;
 }
 
-const hidden = (value: string, max = 120) => redactText(hideNames(value), max);
+const hidden = (value: string, max = 120) => screenText(value, max);
 
 const clean = (items: string[] | undefined, cap: number) => {
   const out: string[] = [];

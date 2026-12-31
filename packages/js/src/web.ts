@@ -164,7 +164,7 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
       }
       engage.touched({ k: 'tap', x: Math.max(0, Math.round(e.clientX)), y: Math.max(0, Math.round(e.clientY)), ...(hit ? {} : { dead: true as const }) });
       frame('change', undefined, 300);
-      engage.tap({ x: e.clientX / Math.max(1, w.innerWidth), y: e.clientY / Math.max(1, w.innerHeight), label, dead: !hit });
+      engage.tap({ x: e.clientX / Math.max(1, w.innerWidth), y: e.clientY / Math.max(1, w.innerHeight), label, dead: !hit, vw: w.innerWidth, vh: w.innerHeight });
     };
     w.document.addEventListener('click', onClick, true);
     stops.push(() => w.document.removeEventListener('click', onClick, true));

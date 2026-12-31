@@ -51,7 +51,7 @@ public struct ScreenContent: Equatable {
         let empty: Bool
     }
 
-    private static func hidden(_ value: String, _ max: Int = 120) -> String? { redactText(hideNames(value), max: max) }
+    private static func hidden(_ value: String, _ max: Int = 120) -> String? { screenText(value, max: max) }
 
     private static func clean(_ items: [String], _ cap: Int) -> [String] {
         var out: [String] = []

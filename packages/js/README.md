@@ -23,7 +23,7 @@ await engage.identify('user_1001', { email: 'ada@example.com' });
 engage.track('transfer.sent', { method: 'bank' });
 ```
 
-`autoTrack` records route changes as screens, clicks with their button or link text (and clicks that hit nothing), uncaught errors and promise rejections, the link that opened the page (UTM tags and Meta, TikTok, Snapchat, Google, X and LinkedIn click ids), and what is on the page in words: the heading, text, buttons, form fields (filled or not, never their values), alerts and dialogs. Everything is masked before it leaves the browser: emails, amounts of money and runs of four or more digits. Add `data-engage-sensitive` to any element to keep it out entirely. Turn parts off with `autoTrack(engage, { content: false, taps: false })`.
+`autoTrack` records route changes as screens, clicks with their button or link text (and clicks that hit nothing), uncaught errors and promise rejections, the link that opened the page (UTM tags and Meta, TikTok, Snapchat, Google, X and LinkedIn click ids), and what is on the page in words: the heading, text, buttons, form fields (filled or not, never their values), alerts and dialogs. Everything is masked before it leaves the browser: emails, amounts of money, runs of four or more digits, street addresses, and any capitalised word that is not a common interface word, so names do not leave. Add `data-engage-sensitive` to any element to keep it out entirely. Turn parts off with `autoTrack(engage, { content: false, taps: false })`.
 
 ## What was bought
 

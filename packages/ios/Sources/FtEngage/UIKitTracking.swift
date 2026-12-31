@@ -20,7 +20,7 @@ private func looksLikeError(_ text: String) -> Bool {
     errorWords.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) != nil
 }
 
-/// Reads what is on screen in UIKit, in words. Field values are never read.
+/// Reads what is on screen in UIKit, in words. Field values and the words of table and collection cells are never read.
 @MainActor public func readScreen(window: UIWindow? = nil) -> ScreenContent {
     let key = window ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first { $0.isKeyWindow } }.first
     var content = ScreenContent()
@@ -37,7 +37,7 @@ private func looksLikeError(_ text: String) -> Bool {
     while let tab = visibleVC as? UITabBarController { visibleVC = tab.selectedViewController }
     content.title = visibleVC?.navigationItem.title ?? visibleVC?.title
     let bounds = root.bounds
-    func visit(_ view: UIView, inButton: Bool) {
+    func visit(_ view: UIView, inButton: Bool, inRow: Bool) {
         if view.isHidden || view.alpha < 0.01 || view.engageSensitive { return }
         guard view.convert(view.bounds, to: root).intersects(bounds) else { return }
         switch view {
@@ -49,10 +49,10 @@ private func looksLikeError(_ text: String) -> Bool {
             content.fields.append(ScreenField(label: text.accessibilityLabel ?? "Text", filled: !text.text.isEmpty))
             return
         case let button as UIButton:
-            if let title = button.currentTitle ?? button.accessibilityLabel { content.buttons.append(title) }
+            if !inRow, let title = button.currentTitle ?? button.accessibilityLabel { content.buttons.append(title) }
             return
         case let label as UILabel:
-            if let text = label.text, !inButton {
+            if let text = label.text, !inButton, !inRow {
                 content.texts.append(text)
                 if label.textColor == .systemRed && looksLikeError(text) { content.errors.append(ScreenError(placement: "inline", message: text)) }
             }
@@ -63,9 +63,10 @@ private func looksLikeError(_ text: String) -> Bool {
         default:
             break
         }
-        for sub in view.subviews { visit(sub, inButton: inButton || view is UIControl) }
+        let row = inRow || view is UITableViewCell || view is UICollectionViewCell
+        for sub in view.subviews { visit(sub, inButton: inButton || view is UIControl, inRow: row) }
     }
-    if let view = visibleVC?.view { visit(view, inButton: false) }
+    if let view = visibleVC?.view { visit(view, inButton: false, inRow: false) }
     return content
 }
 
@@ -124,7 +125,8 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
         }
         let x = point.x / max(1, window.bounds.width)
         let y = point.y / max(1, window.bounds.height)
-        Task { await engage.tap(x: x, y: y, label: label, dead: control == nil) }
+        let size = window.bounds.size
+        Task { await engage.tap(x: x, y: y, label: label, dead: control == nil, width: size.width, height: size.height) }
     }
 
     private var began = (point: CGPoint.zero, at: Date())
