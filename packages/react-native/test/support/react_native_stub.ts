@@ -34,3 +34,6 @@ export const I18nManager = {
 };
 export const useColorScheme = () => (device.dark ? 'dark' : 'light');
 export const useWindowDimensions = () => ({ width: device.width, height: device.height, fontScale: device.fontScale });
+export const TextInput = 'TextInput';
+export const Alert = { alert: () => undefined };
+export const AppState = { addEventListener: () => ({ remove: () => undefined }) };
