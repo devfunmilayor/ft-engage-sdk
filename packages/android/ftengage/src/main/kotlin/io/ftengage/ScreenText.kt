@@ -37,3 +37,7 @@ fun screenText(value: String, max: Int = 120, names: (String) -> String = ::hide
     if (looksLikeAddress(value)) return "•••"
     return redactText(names(value), max)?.let { cover(it, value.any(Char::isDigit)) }
 }
+
+/** [value] as it may be sent: [screenText] when [strict], otherwise names, emails, money and long numbers masked. */
+fun shownText(value: String, strict: Boolean, max: Int = 120, names: (String) -> String = ::hideNames): String? =
+    if (strict) screenText(value, max, names) else redactText(names(value), max)

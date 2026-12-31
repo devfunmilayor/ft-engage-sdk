@@ -389,6 +389,23 @@ class FtEngage(
         return sid!!
     }
 
+    private val screenRules = ScreenRules(storage, now)
+
+    /** Whether the project masks names and addresses more strictly. True until the server has said. */
+    val strictMasking: Boolean get() = screenRules.strict
+
+    /** Reads the project's masking setting, and keeps reading it. Called by whatever reads words off the screen. */
+    fun refreshScreenRules() {
+        screenRules.wanted = true
+        if (!canCollect || !screenRules.claim()) return
+        executor.execute {
+            val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
+            config.appId?.let { headers["x-engage-app"] = it }
+            val (status, body) = runCatching { transport.get(config.endpoint.trimEnd('/') + "/v1/sdk/settings", headers) }.getOrNull() ?: return@execute
+            screenRules.answer(status, body)
+        }
+    }
+
     /** False while consent is required and not granted. Nothing is queued or sent then. */
     val canCollect: Boolean @Synchronized get() = !config.requireConsent || consent == "granted"
 
@@ -409,6 +426,7 @@ class FtEngage(
             }
         }
         if (granted) flush(force = true)
+        if (screenRules.wanted) refreshScreenRules()
     }
 
     /** Clears identity, queue, consent and registration, and starts again with a new install id. */
@@ -870,7 +888,9 @@ class FtEngage(
 
     @Synchronized fun content(content: ScreenContent): ContentChange {
         if (screenName == null || entering) return ContentChange.None
-        val n = content.normalised()
+        refreshScreenRules()
+        if (!screenRules.known) return ContentChange.None
+        val n = content.normalised(screenRules.strict)
         if (n.empty || n.fingerprint == fingerprint || contentOnScreen >= 30) return ContentChange.None
         fingerprint = n.fingerprint
         contentOnScreen += 1
@@ -918,7 +938,7 @@ class FtEngage(
         val session = active()
         val cx = Math.round(x.coerceIn(0.0, 1.0) * 1000) / 1000.0
         val cy = Math.round(y.coerceIn(0.0, 1.0) * 1000) / 1000.0
-        val clean = label?.takeUnless(::keyLabel)?.let { screenText(it, 32, ::withoutNames) }
+        val clean = label?.takeUnless(::keyLabel)?.let { shownText(it, screenRules.strict, 32, ::withoutNames) }
         trail.add(clean?.let { "tap $it" } ?: "tap")
         val props = buildMap<String, Any?> { put("sid", session); put("x", cx); put("y", cy); if (vw != null && vh != null && vw > 0 && vh > 0) { put("vw", vw); put("vh", vh) }; clean?.let { put("label", it) }; if (dead) put("dead", true) }
         enqueue("ui.tap", props)
@@ -1195,6 +1215,7 @@ class FtEngage(
     /** Sends everything waiting, on the calling thread. */
     fun flushNow(force: Boolean = false) {
         if (!canCollect) return
+        if (screenRules.wanted) refreshScreenRules()
         if (!force && now() < synchronized(this) { retryAt }) return
         if (config.sync && !synchronized(this) { syncOff }) {
             when (syncNow()) {

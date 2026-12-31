@@ -109,7 +109,7 @@ class EdgeAITest {
 
     @Test fun labelsNamesAndHelpOnTheDevice() {
         val t = ServingModels()
-        val engage = FtEngage(EngageConfig("pk_test_android", "https://api.example.com"), MemoryStorage(), t, { clock }, direct)
+        val engage = FtEngage(EngageConfig("pk_test_android", "https://api.example.com"), MemoryStorage().also { it.set("screen.strict", "off") }, t, { clock }, direct)
         engage.loadAi()
         val shown = mutableListOf<String>()
         engage.inApp?.subscribe { shown += it.title }
@@ -135,7 +135,7 @@ class NamesWithoutEdgeAiTest {
 
     @Test fun namesAreMaskedWithEdgeAiOff() {
         val t = ServingModels()
-        val engage = FtEngage(EngageConfig("pk_test_android", "https://api.example.com"), MemoryStorage(), t, { clock }, Executor { it.run() })
+        val engage = FtEngage(EngageConfig("pk_test_android", "https://api.example.com"), MemoryStorage().also { it.set("screen.strict", "off") }, t, { clock }, Executor { it.run() })
         engage.screen("Transfer")
         val change = engage.content(
             ScreenContent(

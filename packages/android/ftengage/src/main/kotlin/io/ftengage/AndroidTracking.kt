@@ -42,8 +42,8 @@ class SharedPreferencesStorage(context: Context) : EngageStorage {
 
 private fun isList(view: View) = view is AbsListView || view.javaClass.name.endsWith("RecyclerView")
 
-/** Reads what is on an activity's screen in words. Field values and the words of list rows are never read. */
-fun readScreen(activity: Activity): ScreenContent {
+/** Reads what is on an activity's screen in words. Field values are never read; with [strict], the words of list rows are not either. */
+fun readScreen(activity: Activity, strict: Boolean = false): ScreenContent {
     val root = activity.window?.decorView ?: return ScreenContent()
     val texts = mutableListOf<String>()
     val buttons = mutableListOf<String>()
@@ -78,7 +78,7 @@ fun readScreen(activity: Activity): ScreenContent {
         }
         val list = isList(view)
         if (list) items += (view as ViewGroup).childCount
-        if (view is ViewGroup) for (i in 0 until view.childCount) visit(view.getChildAt(i), inRow || list)
+        if (view is ViewGroup) for (i in 0 until view.childCount) visit(view.getChildAt(i), inRow || (strict && list))
     }
     visit(root, false)
     return ScreenContent(title = activity.title?.toString(), texts = texts, buttons = buttons, fields = fields, errors = errors, images = images, listItems = items)
@@ -201,7 +201,7 @@ object FtEngageAndroid {
         val reader = object : Runnable {
             override fun run() {
                 current?.get()?.let { activity ->
-                    when (val change = runCatching { engage.content(readScreen(activity)) }.getOrNull()) {
+                    when (val change = runCatching { engage.content(readScreen(activity, engage.strictMasking)) }.getOrNull()) {
                         is ContentChange.Error -> frame(engage, activity, FrameReason.ERROR, change.message)
                         ContentChange.Changed -> frame(engage, activity, FrameReason.CHANGE)
                         else -> Unit
