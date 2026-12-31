@@ -25,7 +25,7 @@ final class Clock: @unchecked Sendable {
 final class FtEngageTests: XCTestCase {
     private func make(_ t: FakeTransport, _ s: MemoryStorage = MemoryStorage(), _ c: Clock = Clock()) throws -> FtEngage {
         s.set("screen.strict", "off")
-        try FtEngage(config: EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com/")!, appVersion: "3.0.0", appId: "examplewallet-ios"), storage: s, transport: t, now: { c.date })
+        return try FtEngage(config: EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com/")!, appVersion: "3.0.0", appId: "examplewallet-ios"), storage: s, transport: t, now: { c.date })
     }
 
     func testMaskingMatchesTheOtherPlatforms() {
