@@ -600,6 +600,22 @@ class EngageClient {
     if (listener != null) listener(name, screen);
   }
 
+  /// Says where a task of yours begins and ends, such as
+  /// `taskStarted('renew_licence')`, so that FT.Engage can show where people
+  /// stop in it. Name the task, never the person or what they typed.
+  Future<void> taskStarted(String task) => _task(task, 'started');
+
+  Future<void> taskFinished(String task) => _task(task, 'finished');
+
+  Future<void> taskFailed(String task) => _task(task, 'failed');
+
+  Future<void> _task(String task, String state) async {
+    var name = task.trim();
+    if (name.length > 48) name = name.substring(0, 48);
+    if (name.isEmpty) return;
+    await track('ft.task', props: {'task': name, 'state': state});
+  }
+
   /// Reports one of our notifications that arrived while the app was open, from
   /// its payload data. Other senders' notifications and the silent uninstall
   /// checks are ignored. The console counts it as delivered.

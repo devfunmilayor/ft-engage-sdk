@@ -107,6 +107,23 @@ namespace FtEngage
         private void SaveQueue() => store.Set(QueueKey, string.Join("\n", queue));
 
         /// <summary>Records that a screen appeared. Later events carry it.</summary>
+        /// <summary>
+        /// Says where a task of yours begins and ends, such as TaskStarted("renew_licence"), so that FT.Engage can show
+        /// where people stop in it. Name the task, never the person or what they typed.
+        /// </summary>
+        public void TaskStarted(string task) => DeclareTask(task, "started");
+
+        public void TaskFinished(string task) => DeclareTask(task, "finished");
+
+        public void TaskFailed(string task) => DeclareTask(task, "failed");
+
+        private void DeclareTask(string task, string state)
+        {
+            var name = (task ?? "").Trim();
+            if (name.Length > 48) name = name.Substring(0, 48);
+            if (name.Length > 0) Track("ft.task", new Dictionary<string, object> { { "task", name }, { "state", state } });
+        }
+
         public void Screen(string name)
         {
             Rules.Screen(name);

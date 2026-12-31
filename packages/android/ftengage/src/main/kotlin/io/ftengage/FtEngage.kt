@@ -745,6 +745,21 @@ class FtEngage(
         enqueue(name, cleanProps(props), revenue = revenue)
     }
 
+    /**
+     * Says where a task of yours begins and ends, such as `taskStarted("renew_licence")`, so that FT.Engage can
+     * show where people stop in it. Name the task, never the person or what they typed.
+     */
+    fun taskStarted(task: String) = task(task, "started")
+
+    fun taskFinished(task: String) = task(task, "finished")
+
+    fun taskFailed(task: String) = task(task, "failed")
+
+    private fun task(task: String, state: String) {
+        val name = task.trim().take(48)
+        if (name.isNotEmpty()) track("ft.task", mapOf("task" to name, "state" to state))
+    }
+
     private var screensSent: String? = null
 
     /**

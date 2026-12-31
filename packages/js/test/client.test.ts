@@ -185,3 +185,15 @@ test('revenue is sent beside the props in the smallest unit and is checked', asy
   assert.deepEqual(sent.props, { plan: 'pro' });
   assert.equal(r.named('x.y').length, 0);
 });
+
+test('a declared task is sent as its own event, and an empty name as nothing', async () => {
+  const r = await rig();
+  r.engage.taskStarted(' renew_licence ');
+  r.engage.taskFinished('renew_licence');
+  r.engage.taskFailed('  ');
+  await r.engage.flush();
+  assert.deepEqual(r.named('ft.task').map((e: { props: unknown }) => e.props), [
+    { task: 'renew_licence', state: 'started' },
+    { task: 'renew_licence', state: 'finished' },
+  ]);
+});

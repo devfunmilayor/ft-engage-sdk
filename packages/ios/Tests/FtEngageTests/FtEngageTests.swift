@@ -37,6 +37,16 @@ final class FtEngageTests: XCTestCase {
         XCTAssertThrowsError(try FtEngage(config: EngageConfig(publicKey: "sk_live_x", endpoint: URL(string: "https://x")!)))
     }
 
+    func testADeclaredTaskIsSentAsItsOwnEventAndAnEmptyNameAsNothing() async throws {
+        let t = FakeTransport()
+        let engage = try make(t)
+        await engage.taskStarted(" renew_licence ")
+        await engage.taskFinished("  ")
+        await engage.flush()
+        XCTAssertEqual(t.named("ft.task").count, 1)
+        XCTAssertEqual(t.named("ft.task").first?["props"] as? [String: String], ["task": "renew_licence", "state": "started"])
+    }
+
     func testRegistersIdentifiesThenSendsEvents() async throws {
         let t = FakeTransport()
         let engage = try make(t)

@@ -260,6 +260,15 @@ class FtEngage with WidgetsBindingObserver {
     Revenue? revenue,
   }) => client.track(name, props: props, screen: screen, revenue: revenue);
 
+  /// Says where a task of yours begins and ends, such as
+  /// `taskStarted('renew_licence')`, so that FT.Engage can show where people
+  /// stop in it. Name the task, never the person or what they typed.
+  Future<void> taskStarted(String task) => client.taskStarted(task);
+
+  Future<void> taskFinished(String task) => client.taskFinished(task);
+
+  Future<void> taskFailed(String task) => client.taskFailed(task);
+
   void screen(String name) {
     insights?.screenViewed(name);
     inApp?.screenChanged(insights?.screen ?? name);

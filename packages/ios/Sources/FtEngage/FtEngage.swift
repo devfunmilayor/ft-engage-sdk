@@ -774,6 +774,19 @@ public actor FtEngage {
         enqueue(name, props, revenue: revenue)
     }
 
+    /// Says where a task of yours begins and ends, such as `taskStarted("renew_licence")`, so that FT.Engage can
+    /// show where people stop in it. Name the task, never the person or what they typed.
+    public func taskStarted(_ task: String) { self.task(task, "started") }
+
+    public func taskFinished(_ task: String) { self.task(task, "finished") }
+
+    public func taskFailed(_ task: String) { self.task(task, "failed") }
+
+    private func task(_ task: String, _ state: String) {
+        let name = String(task.trimmingCharacters(in: .whitespaces).prefix(48))
+        if !name.isEmpty { track("ft.task", ["task": name, "state": state]) }
+    }
+
     public func screen(_ name: String) {
         let clean = String(name.trimmingCharacters(in: .whitespaces).prefix(128))
         guard !clean.isEmpty, clean != screenName else { return }

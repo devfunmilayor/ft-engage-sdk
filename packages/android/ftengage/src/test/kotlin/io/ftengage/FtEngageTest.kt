@@ -55,6 +55,17 @@ class FtEngageTest {
         assertThrows(IllegalArgumentException::class.java) { FtEngage(EngageConfig("sk_live_x", "https://x"), MemoryStorage(), FakeTransport()) }
     }
 
+    @Test fun aDeclaredTaskIsSentAsItsOwnEventAndAnEmptyNameAsNothing() {
+        val t = FakeTransport()
+        val e = make(t)
+        e.taskStarted(" renew_licence ")
+        e.taskFinished("  ")
+        e.flushNow()
+        val sent = t.named("ft.task").single().getJSONObject("props")
+        assertEquals("renew_licence", sent.getString("task"))
+        assertEquals("started", sent.getString("state"))
+    }
+
     @Test fun registersIdentifiesThenSendsEvents() {
         val t = FakeTransport()
         val e = make(t)

@@ -504,6 +504,27 @@ export class FtEngage {
     if (name.startsWith('inapp.') && this.config.flushIntervalMs !== null) void this.flush().catch(() => {});
   }
 
+  /**
+   * Says where a task of yours begins and ends, such as `taskStarted('renew_licence')`, so that FT.Engage can show
+   * where people stop in it. Name the task, never the person or what they typed.
+   */
+  taskStarted(task: string) {
+    this.task(task, 'started');
+  }
+
+  taskFinished(task: string) {
+    this.task(task, 'finished');
+  }
+
+  taskFailed(task: string) {
+    this.task(task, 'failed');
+  }
+
+  private task(task: string, state: 'started' | 'finished' | 'failed') {
+    const name = task.trim().slice(0, 48);
+    if (name) this.track('ft.task', { task: name, state });
+  }
+
   screen(name: string) {
     const clean = name.trim().slice(0, 128);
     if (!clean || clean === this.screenName) return;
