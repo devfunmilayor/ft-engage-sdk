@@ -145,7 +145,10 @@ class Chips<T> extends StatelessWidget {
   final ValueChanged<T> onSelected;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
+  Widget build(BuildContext context) =>
+      Align(alignment: AlignmentDirectional.centerStart, child: _row());
+
+  Widget _row() => SingleChildScrollView(
     scrollDirection: Axis.horizontal,
     padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
     child: Row(

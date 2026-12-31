@@ -110,7 +110,12 @@ mixin _Actions on State<EngageMessenger> implements MessengerHost {
   @override
   void replayTour() => setState(() {
     detail = null;
-    touring = tourSteps(snapshot, help: options.help != null, calls: canCall);
+    touring = tourSteps(
+      snapshot,
+      help: options.help != null,
+      calls: canCall,
+      topics: options.topics.isNotEmpty,
+    );
   });
 
   void _tourStep(TourStep step) {

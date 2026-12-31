@@ -174,7 +174,9 @@ void main() {
 
   testWidgets('parts switched off are not shown', (tester) async {
     final server = _Server();
-    final features = server.replies['GET /v1/chat/state']!['features'] as Map;
+    final features =
+        server.replies['GET /v1/chat/state']!['features']
+            as Map<String, dynamic>;
     features.addAll({
       'calls': false,
       'customerCalls': false,
@@ -195,15 +197,16 @@ void main() {
 
   testWidgets('chat switched off says so and keeps updates', (tester) async {
     final server = _Server();
-    (server.replies['GET /v1/chat/state']!['features'] as Map).addAll({
-      'chats': false,
-      'calls': false,
-      'history': false,
-      'tabs': {
-        'order': ['chats', 'updates'],
-        'first': 'updates',
-      },
-    });
+    (server.replies['GET /v1/chat/state']!['features'] as Map<String, dynamic>)
+        .addAll({
+          'chats': false,
+          'calls': false,
+          'history': false,
+          'tabs': {
+            'order': ['chats', 'updates'],
+            'first': 'updates',
+          },
+        });
     await _open(tester, server);
     expect(find.text('Your virtual card is ready'), findsOneWidget);
     expect(find.text('Chats'), findsNothing);

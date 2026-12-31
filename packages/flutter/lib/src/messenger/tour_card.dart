@@ -1,19 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'colors.dart';
+import 'tour_art.dart';
 import 'tour_steps.dart';
-
-IconData _art(String step) => switch (step) {
-  'history' => Icons.manage_search_rounded,
-  'newChat' => Icons.edit_square,
-  'composer' => Icons.mic_none_rounded,
-  'callButton' || 'calls' => Icons.call_rounded,
-  'share' => Icons.screen_share_outlined,
-  'updates' => Icons.notifications_none_rounded,
-  'help' => Icons.menu_book_outlined,
-  'done' => Icons.check_circle_rounded,
-  _ => Icons.forum_rounded,
-};
 
 class TourCard extends StatelessWidget {
   const TourCard({
@@ -47,29 +36,14 @@ class TourCard extends StatelessWidget {
       child: Material(
         color: c.bg,
         elevation: 12,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                height: 96,
-                color: c.soft,
-                child: TweenAnimationBuilder<double>(
-                  key: ValueKey(step.name),
-                  tween: Tween(
-                    begin: MediaQuery.of(context).disableAnimations ? 1 : 0.5,
-                    end: 1,
-                  ),
-                  duration: const Duration(milliseconds: 500),
-                  curve: Curves.easeOutBack,
-                  builder: (_, t, child) =>
-                      Transform.scale(scale: t, child: child),
-                  child: Icon(_art(step.name), size: 44, color: c.accentText),
-                ),
-              ),
+              TourArt(key: ValueKey(step.name), step: step.name, colors: c),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
                 child: Column(
@@ -94,7 +68,7 @@ class TourCard extends StatelessWidget {
                     Text(
                       step.title,
                       style: TextStyle(
-                        fontSize: 17,
+                        fontSize: 18,
                         fontWeight: FontWeight.w700,
                         color: c.ink,
                       ),
@@ -104,13 +78,14 @@ class TourCard extends StatelessWidget {
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            foregroundColor: c.accentText,
+                        if (index < count - 1)
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              foregroundColor: c.accentText,
+                            ),
+                            onPressed: onSkip,
+                            child: const Text('Skip'),
                           ),
-                          onPressed: onSkip,
-                          child: const Text('Skip'),
-                        ),
                         const Spacer(),
                         if (onPause != null)
                           IconButton(
@@ -142,7 +117,7 @@ class TourCard extends StatelessWidget {
                             index == 0
                                 ? 'Show me'
                                 : index == count - 1
-                                ? 'Done'
+                                ? 'Start chatting'
                                 : 'Next',
                           ),
                         ),

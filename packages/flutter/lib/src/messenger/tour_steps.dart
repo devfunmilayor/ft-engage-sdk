@@ -24,6 +24,7 @@ List<TourStep> tourSteps(
   MessengerSnapshot s, {
   required bool help,
   required bool calls,
+  bool topics = false,
 }) {
   final f = s.features;
   final team = s.theme.teamName ?? 'our';
@@ -48,10 +49,12 @@ List<TourStep> tourSteps(
         tab: MessengerTab.chats,
       ),
     if (chats)
-      const TourStep(
+      TourStep(
         'newChat',
         'Start a new chat',
-        'One tap and you are talking to the team.',
+        topics
+            ? 'Pick a topic and you reach the right team first time.'
+            : 'One tap and you are talking to the team.',
         anchor: 'newChat',
         tab: MessengerTab.chats,
       ),
@@ -95,7 +98,7 @@ List<TourStep> tourSteps(
       const TourStep(
         'updates',
         'News from us lands here',
-        'Offers, safety notices and account updates.',
+        'Offers, safety notices and account news, with a badge when unread.',
         anchor: 'tab-updates',
         tab: MessengerTab.updates,
       ),
@@ -110,8 +113,8 @@ List<TourStep> tourSteps(
       ),
     const TourStep(
       'done',
-      'You are ready',
-      'You can replay this from the More menu at any time.',
+      'You are set',
+      'You can replay this tour from the More menu at any time.',
     ),
   ];
   return [
