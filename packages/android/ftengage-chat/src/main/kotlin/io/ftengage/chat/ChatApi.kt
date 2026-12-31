@@ -72,22 +72,34 @@ internal class ChatApi(
 
     val token get() = session?.token ?: ""
 
+    /** Set by the messenger: the session then carries its features and works while chat is paused. */
+    @Volatile var messenger = false
+    private var askedAsMessenger = false
+
+    val raw: JSONObject get() = session?.json ?: JSONObject()
+    val paused get() = raw.optString("state") == "paused"
+    val userId get() = user?.first
+
     private fun body(text: String) = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
 
     suspend fun open(force: Boolean = false): ChatSession = lock.withLock {
-        session?.takeIf { !force && it.expiresAt - now() > 5 * 60_000 }?.let { return it }
+        val asMessenger = messenger
+        session?.takeIf { !force && askedAsMessenger == asMessenger && it.expiresAt - now() > 5 * 60_000 }?.let { return it }
         val payload = JSONObject().put("installId", installId).put("notify", notify)
+        if (asMessenger) payload.put("client", JSONObject().put("messenger", 1))
         user?.let { (id, hash, exp) -> payload.put("userId", id); hash?.let { payload.put("userHash", it) }; exp?.let { payload.put("userHashExpiresAt", it) } }
         val (status, text) = http.send("POST", "$base/v1/chat/session", buildMap { put("authorization", "Bearer $chatKey"); put("content-type", "application/json"); deviceSecret?.let { put("x-engage-device-secret", it) } }, payload.toString())
         val b = body(text)
         if (status == 402) throw ChatPaused(b.optString("state", "paused"))
         if (status == 403 && b.optString("error") == "chat_not_enabled") throw ChatPaused("off")
         if (status != 200) throw ChatProblem(status, b.optString("error", "session_failed"))
+        askedAsMessenger = asMessenger
         ChatSession(b.optString("token"), parseTime(b.optString("expiresAt")).time, b).also { session = it }
     }
 
     suspend fun call(method: String, path: String, payload: JSONObject? = null, retried: Boolean = false): JSONObject {
         open()
+        if (paused && PAUSED_PATHS.none { path.startsWith(it) }) throw ChatPaused("paused")
         val headers = buildMap { put("authorization", "Bearer $token"); if (payload != null) put("content-type", "application/json") }
         val (status, text) = http.send(method, base + path, headers, payload?.toString())
         if (status == 401 && !retried) {
@@ -115,4 +127,8 @@ internal class ChatApi(
     suspend fun mediaUrl(key: String): String? = call("GET", "/v1/chat/media?key=${enc(key)}").optStringOrNull("url")
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    private companion object {
+        val PAUSED_PATHS = listOf("/v1/chat/state", "/v1/chat/inbox", "/v1/chat/tour")
+    }
 }

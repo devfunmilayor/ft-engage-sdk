@@ -47,7 +47,7 @@ data class ChatAttachment(
 }
 
 /** What a system line is about, so each side words it for itself. */
-data class ChatMeta(val event: String, val by: String? = null, val name: String? = null, val rating: Int? = null, val avatarUrl: String? = null)
+data class ChatMeta(val event: String, val by: String? = null, val name: String? = null, val rating: Int? = null, val avatarUrl: String? = null, val seconds: Int? = null, val callId: String? = null, val callStatus: String? = null)
 
 data class ChatMessage(
     val id: String,
@@ -80,7 +80,7 @@ data class ChatMessage(
         attachment?.let { put("attachment", it.toJson()) }
         if (masked) put("masked", true)
         if (deleted) put("deleted", true)
-        meta?.let { m -> put("meta", JSONObject().put("event", m.event).apply { m.by?.let { put("by", it) }; m.name?.let { put("name", it) }; m.rating?.let { put("rating", it) }; m.avatarUrl?.let { put("avatarUrl", it) } }) }
+        meta?.let { m -> put("meta", JSONObject().put("event", m.event).apply { m.by?.let { put("by", it) }; m.name?.let { put("name", it) }; m.rating?.let { put("rating", it) }; m.avatarUrl?.let { put("avatarUrl", it) }; m.seconds?.let { put("seconds", it) }; m.callId?.let { put("callId", it) }; m.callStatus?.let { put("callStatus", it) } }) }
         clientId?.let { put("clientId", it) }
     }
 
@@ -97,7 +97,7 @@ data class ChatMessage(
             attachment = ChatAttachment.from(o.optJSONObject("attachment")),
             masked = o.optBoolean("masked"),
             deleted = o.optBoolean("deleted"),
-            meta = o.optJSONObject("meta")?.let { ChatMeta(it.optString("event"), it.optStringOrNull("by"), it.optStringOrNull("name"), it.optIntOrNull("rating"), it.optStringOrNull("avatarUrl")) },
+            meta = o.optJSONObject("meta")?.let { ChatMeta(it.optString("event"), it.optStringOrNull("by"), it.optStringOrNull("name"), it.optIntOrNull("rating"), it.optStringOrNull("avatarUrl"), it.optIntOrNull("seconds"), it.optStringOrNull("callId"), it.optStringOrNull("callStatus")) },
             clientId = o.optStringOrNull("clientId"),
             at = o.optString("at"),
         )
@@ -205,6 +205,9 @@ data class ChatTheme(
 
 data class ChatPoint(val x: Double, val y: Double, val at: Long)
 
+/** The area the team marked on the shared screen, as fractions of its size. */
+data class ChatHighlight(val x: Double, val y: Double, val w: Double, val h: Double)
+
 /** Everything a chat screen draws. `status`: loading, ready, paused (trial over, unpaid), off, or offline. */
 /** A notice about how the customer writes: a warning for foul language, or the strict warning once it keeps happening. */
 data class ChatConduct(
@@ -245,6 +248,10 @@ data class ChatSnapshot(
     val notify: Boolean = true,
     /** Set when the last message used foul language; show it to the customer, then clear it with `dismissConduct()`. */
     val conduct: ChatConduct? = null,
+    val highlight: ChatHighlight? = null,
+    /** The latest picture of the team member's own screen, as a data URL. */
+    val agentFrame: String? = null,
+    val agentSharing: Boolean = false,
 ) {
     fun message(id: String?): ChatMessage? = id?.let { i -> messages.firstOrNull { it.id == i } }
 }
