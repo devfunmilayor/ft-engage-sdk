@@ -6,6 +6,7 @@
 
 ## 0.42.0
 
+- New messenger in `ftengage-chat`: `EngageMessenger.open(context, chat)` shows chats, calls, updates and help in one place, with a first-run walkthrough. Voice calls use `EngageCallAudio` from `ftengage-calls`. Customers can share this app's screen from a call, after agreeing, with a red Stop bar; the team can point and highlight. `EngageChatScreen` works as before.
 - Names of people are masked on the device whether or not Edge AI is on, using a small model carried in the package: in screen titles, texts, button labels, field names, errors, dialogs, tap labels, error explanations and crash report messages. A single name that does not follow a greeting can still be missed.
 - A tap on a text field no longer reports what was typed in it, and taps on list rows carry no label.
 
