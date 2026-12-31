@@ -109,11 +109,13 @@ test('with Edge AI on, events carry labels, names are masked, and a struggling p
   const { files, manifest } = serving();
   const sent: any[] = [];
   let clock = new Date('2026-12-01T10:00:00Z');
+  const storage = new MemoryStorage();
+  await storage.set('screen.strict', 'off');
   const engage = await FtEngage.init({
     publicKey: 'pk_test_abc',
     endpoint: 'https://api.example.com',
     platform: 'web',
-    storage: new MemoryStorage(),
+    storage,
     flushIntervalMs: null,
     inApp: false,
     ai: true,

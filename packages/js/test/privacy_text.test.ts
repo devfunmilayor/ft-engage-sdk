@@ -15,11 +15,13 @@ const NAMES = ['Chiamaka', 'Okonkwo', 'Adeyemi', 'Balogun'];
 
 test('with Edge AI off, names are masked in everything read off a screen and in tap labels', async () => {
   const sent: any[] = [];
+  const storage = new MemoryStorage();
+  await storage.set('screen.strict', 'off');
   const engage = await FtEngage.init({
     publicKey: 'pk_test_abc',
     endpoint: 'https://api.example.com',
     platform: 'web',
-    storage: new MemoryStorage(),
+    storage,
     flushIntervalMs: null,
     inApp: false,
     fetch: async (url, init) => {

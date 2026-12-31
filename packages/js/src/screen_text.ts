@@ -10,7 +10,6 @@ const STREET = /\b\d+[a-z]?\b[,./-]?\s*(?:[\p{L}\p{M}'’.-]+[\s,]+){0,4}?(?:str
 const NAMED_PLACE = /\b\d+[A-Za-z]?\b[,./-]?\s*(?:\p{Lu}[\p{L}\p{M}'’.-]*[\s,]+){1,4}(?:Close|CLOSE|Lane|LANE|Drive|DRIVE|Way|WAY|Court|COURT|Estate|ESTATE|Layout|LAYOUT|Place|PLACE|Terrace|TERRACE)\b/u;
 const UNIT = /\b(?:p\.?\s?o\.?\s?box|pmb)\s*\d|\b(?:plot|flat|block|house|apartment|apt|suite)\s*\d+[a-z]?\b[,\s]+\p{L}/iu;
 
-/** Whether screen text reads like a street or postal address. */
 export const looksLikeAddress = (value: string): boolean => {
   const text = value.replace(/\s+/g, ' ');
   return STREET.test(text) || NAMED_PLACE.test(text) || UNIT.test(text);
@@ -23,12 +22,11 @@ const cover = (text: string, dated: boolean) =>
     return SCREEN_WORDS.has(base) || (dated && SCREEN_MONTHS.has(base)) ? word : '•'.repeat(Array.from(word).length);
   });
 
-/**
- * Text read off a screen, ready to leave the device. An address is dropped whole. Any capitalised word that is not a
- * common interface word is covered, so a person's name on its own never leaves. Then the usual masking applies.
- */
 export const screenText = (value: string, max = 120, names: (text: string) => string = hideNames): string | null => {
   if (looksLikeAddress(value)) return '•••';
   const masked = redactText(names(value), max);
   return masked === null ? null : cover(masked, /\d/.test(value));
 };
+
+export const shownText = (value: string, strict: boolean, max = 120, names: (text: string) => string = hideNames): string | null =>
+  strict ? screenText(value, max, names) : redactText(names(value), max);

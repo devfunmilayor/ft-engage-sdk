@@ -7,6 +7,7 @@ const rig = async (extra: Partial<Parameters<typeof FtEngage.init>[0]> = {}) => 
   let status = 200;
   let clock = new Date('2026-11-30T10:00:00Z');
   const storage = new MemoryStorage();
+  await storage.set('screen.strict', 'off');
   const engage = await FtEngage.init({
     publicKey: 'pk_test_abc',
     endpoint: 'https://api.example.com/',

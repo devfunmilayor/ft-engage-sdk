@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { bind } from '../src/bind.ts';
 
 test('names in an alert are masked with Edge AI off', async () => {
-  const store = new Map<string, string>();
+  const store = new Map<string, string>([['ft_engage.screen.strict', 'off']]);
   const sent: any[] = [];
   const alert = { alert: (_title: string, _message?: string) => undefined };
   const { engage, stop } = await bind(

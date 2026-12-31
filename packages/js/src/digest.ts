@@ -1,5 +1,5 @@
 import { hideNames } from './edge_ai.ts';
-import { screenText } from './screen_text.ts';
+import { shownText } from './screen_text.ts';
 
 export interface ScreenField {
   label: string;
@@ -24,9 +24,9 @@ export interface ScreenContent {
   dialog?: string | null;
 }
 
-const hidden = (value: string, max = 120) => screenText(value, max);
+type Hide = (value: string, max?: number) => string | null;
 
-const clean = (items: string[] | undefined, cap: number) => {
+const clean = (hidden: Hide, items: string[] | undefined, cap: number) => {
   const out: string[] = [];
   for (const raw of items ?? []) {
     const t = hidden(raw, 60);
@@ -46,7 +46,8 @@ const join = (parts: string[]) => {
   return out === '' ? undefined : hideNames(out);
 };
 
-export const normaliseContent = (c: ScreenContent) => {
+export const normaliseContent = (c: ScreenContent, strict = false) => {
+  const hidden: Hide = (value, max = 120) => shownText(value, strict, max);
   const fields = (c.fields ?? []).slice(0, 16).map((f) => ({
     label: hidden(f.label, 60) ?? 'Field',
     filled: f.filled,
@@ -56,8 +57,8 @@ export const normaliseContent = (c: ScreenContent) => {
     const message = hidden(e.message);
     return message ? [{ where: e.where, message, field: e.field ? hidden(e.field, 60) : null }] : [];
   });
-  const texts = clean(c.texts, 24);
-  const buttons = clean(c.buttons, 16);
+  const texts = clean(hidden, c.texts, 24);
+  const buttons = clean(hidden, c.buttons, 16);
   const title = c.title ? hidden(c.title) : null;
   const dialog = c.dialog ? hidden(c.dialog) : null;
   const fieldText = fields.map((f) => `${f.label} (${f.filled ? 'filled' : 'empty'}${f.error ? ', error' : ''})`);

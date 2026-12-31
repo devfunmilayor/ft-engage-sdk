@@ -120,6 +120,7 @@ export const readPage = (doc: Document = document): ScreenContent => {
 };
 
 export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (() => void) => {
+  void engage.refreshScreenRules();
   const w = globalThis.window;
   if (!w) return () => undefined;
   const stops: Array<() => void> = [];

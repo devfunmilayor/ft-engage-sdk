@@ -25,7 +25,8 @@ import { pushSend, pushTarget } from './push.ts';
 import { parseInbox } from './inbox.ts';
 import type { Inbox } from './inbox.ts';
 import { redactText } from './redact.ts';
-import { screenText } from './screen_text.ts';
+import { shownText } from './screen_text.ts';
+import { SCREEN_SETTINGS_PATH, ScreenRules } from './screen_rules.ts';
 import { MemoryStorage } from './storage.ts';
 import type { KeyValueStorage } from './storage.ts';
 import { parseSupportChat, watchSupportChat } from './support_chat.ts';
@@ -219,6 +220,8 @@ export class FtEngage {
   private readonly links: DeepLinkHub;
   private openedAt = 0;
 
+  private readonly screenRules = new ScreenRules();
+
   private constructor(config: EngageConfig) {
     this.config = config;
     this.storage = config.storage ?? new MemoryStorage();
@@ -273,6 +276,7 @@ export class FtEngage {
 
   private async load() {
     const s = this.storage;
+    await this.screenRules.load(s);
     this.installId = (await s.get('install')) ?? newInstallId();
     await s.set('install', this.installId);
     this.deviceSecret = await deviceSecret(s);
@@ -347,6 +351,7 @@ export class FtEngage {
       await this.clearQueue();
       await this.forgetReports();
     }
+    if (this.screenRules.wanted) void this.refreshScreenRules();
     this.inApp?.changed();
   }
 
@@ -522,6 +527,15 @@ export class FtEngage {
     if (this.recordingFrames) this.replay.add({ k: 'screen', name: clean }, this.now());
   }
 
+  async refreshScreenRules(): Promise<void> {
+    this.screenRules.wanted = true;
+    if (!this.consent) return;
+    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
+    if (this.config.appId) headers['x-engage-app'] = this.config.appId;
+    const url = `${this.config.endpoint.replace(/\/+$/, '')}${SCREEN_SETTINGS_PATH}`;
+    await this.screenRules.refresh(this.now().getTime(), this.storage, () => this.send(url, { method: 'GET', headers }));
+  }
+
   private amounts = false;
 
   /** The project's switch to show amounts in replay. Amounts are hidden until the server says otherwise. */
@@ -581,7 +595,9 @@ export class FtEngage {
 
   content(content: ScreenContent): ContentChange {
     if (!this.screenName || this.entering) return { kind: 'none' };
-    const n = normaliseContent(content);
+    void this.refreshScreenRules();
+    if (!this.screenRules.known) return { kind: 'none' };
+    const n = normaliseContent(content, this.screenRules.strict);
     if (n.empty || n.fingerprint === this.fingerprint || this.contentOnScreen >= 30) return { kind: 'none' };
     this.fingerprint = n.fingerprint;
     this.contentOnScreen += 1;
@@ -677,7 +693,7 @@ export class FtEngage {
     const sid = this.active();
     const x = Math.round(Math.min(1, Math.max(0, tap.x)) * 1000) / 1000;
     const y = Math.round(Math.min(1, Math.max(0, tap.y)) * 1000) / 1000;
-    const label = tap.label && !/^(?=.*\d)[^\p{L}]*$/u.test(tap.label) ? screenText(tap.label, 32, (t) => this.withoutNames(t)) : null;
+    const label = tap.label && !/^(?=.*\d)[^\p{L}]*$/u.test(tap.label) ? shownText(tap.label, this.screenRules.strict, 32, (t) => this.withoutNames(t)) : null;
     this.trail.add(label ? `tap ${label}` : 'tap');
     const size: Props = tap.vw! > 0 && tap.vh! > 0 ? { vw: Math.round(tap.vw!), vh: Math.round(tap.vh!) } : {};
     this.enqueue('ui.tap', { sid, x, y, ...size, ...(label ? { label } : {}), ...(tap.dead ? { dead: true } : {}) });
@@ -1374,6 +1390,7 @@ export class FtEngage {
   }
 
   private async run(force: boolean) {
+    if (this.screenRules.wanted) void this.refreshScreenRules();
     if (!this.consent || (!force && this.now().getTime() < this.retryAt)) return;
     if (this.config.sync !== false && !this.syncOff) {
       if (!(await this.runSync())) return;

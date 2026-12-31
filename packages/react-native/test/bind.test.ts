@@ -4,7 +4,7 @@ import { bind, currentRoute, parseOsVersion, trackNavigation } from '../src/bind
 import { watchDeepLinks } from '../src/deep_link.ts';
 
 const fakes = () => {
-  const store = new Map<string, string>();
+  const store = new Map<string, string>([['ft_engage.screen.strict', 'off']]);
   const listeners: Record<string, (v: any) => void> = {};
   let handler: (e: unknown, f?: boolean) => void = () => undefined;
   const seen: unknown[] = [];
