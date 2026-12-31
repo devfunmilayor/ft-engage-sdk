@@ -19,6 +19,7 @@ jobs:
           channel: stable
       - run: npm ci
       - run: npm run test:contracts
+      - run: cd packages/js && npm ci
       - run: flutter pub get
       - run: npm run verify:wire
 
