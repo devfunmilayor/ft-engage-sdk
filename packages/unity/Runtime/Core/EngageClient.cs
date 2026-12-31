@@ -10,7 +10,7 @@ namespace FtEngage
     /// <summary>Call it from one thread. In Unity that is the main thread.</summary>
     public sealed partial class EngageClient
     {
-        public const string SdkVersion = "unity-0.1.1";
+        public const string SdkVersion = "unity-0.2.0";
 
         private const string InstallKey = "install_id";
         private const string UserKey = "user_id";

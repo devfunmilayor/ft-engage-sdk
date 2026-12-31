@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.43.0
 
 - `keepBackgroundPush`, for your Firebase background handler: notifications that arrive on Android while the app is in the background or closed are reported as `push.received` when the app is next started or resumed.
+- Works with `ft_engage_core` and `ft_engage_flutter` 0.43.0.
 
 ## 0.42.0
 

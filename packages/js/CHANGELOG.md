@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.41.0
 
+- Web messenger: `startMessenger` from `@ft-engage/sdk/web` adds chats with history and search, voice calls (received, missed, dialled), updates, optional help articles and a walkthrough, and stays in step with the console. Switched off features are hidden. `startChatWidget` is unchanged. The messenger needs a server with the messenger endpoints; the older chat screens work with the server you have.
+- `MessengerData`, `MessengerCall` and `visibleTabs` are exported for other platforms. Chat: `shareScreen`, `answerScreenShare(accept, tools)`, and `highlight` and `agentFrame` in the snapshot.
+- Chat: an upload or message the server refuses for good (for example attachments switched off) is marked failed and no longer blocks what is queued behind it.
+- A new project setting, off by default, masks names and addresses in screen text more strictly. While it is off, screen text, tap labels, field names and list rows are read and masked as before. While it is on, an address drops the whole piece of text and any capitalised word that is not a common interface word is covered (so product names, places and unusual words are covered too, and apps written in other languages will show little screen text). Until a new install has read the setting it sends no screen contents, so deploy a server with `GET /v1/sdk/settings` before shipping this.
+- Taps and rage taps now carry the window size (`vw`, `vh`), so the console can place them on a screen picture. It is left out when unknown.
+- `screenText`, `looksLikeAddress` and `readScreenSettings` are exported.
+- `taskStarted`, `taskFinished` and `taskFailed` say where a task of yours begins and ends, so the console can show where people stop in it. Name the task, never the person or what they typed.
 - Each part of an in-app message (heading, text, picture, button, divider, spacer, rating, countdown, code) can have its own width, height and space above, chosen in the console. No part's size changes another's. A part is never wider than the screen, and words in a fixed height scroll. Messages without these sizes are drawn as before.
 
 ## 0.40.0

@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.43.0
 
 - `engageCallAudio` gives the messenger voice calls: `EngageMessenger.open(context, chat, calls: engageCallAudio)`.
+- Works with `ft_engage_core` and `ft_engage_flutter` 0.43.0.
 
 ## 0.42.0
 

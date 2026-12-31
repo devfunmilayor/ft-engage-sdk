@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.43.0
 
+- Messenger chat: new `chat_*` schemas and fixtures (features, badges, state, history, calls, inbox, tour, screen requests). `chat_session` may answer `paused` with `features` and `badges`, and `chat_session_request` may carry `client.messenger`; `chat_message` system events add `call`. Deploy the server with these before an app opens the messenger.
 - Each part of an in-app message (heading, text, picture, button, divider, spacer, rating, countdown, code) can have its own width, height and space above, chosen in the console. No part's size changes another's. A part is never wider than the screen, and words in a fixed height scroll. Messages without these sizes are drawn as before. Adds the optional `box` field on in-app design blocks and the `in_app_element_size` conformance fixtures.
 
 ## 0.42.0
