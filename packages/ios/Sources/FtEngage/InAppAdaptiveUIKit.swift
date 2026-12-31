@@ -191,11 +191,18 @@ import UIKit
         var last: InAppBlock?
         for row in rows {
             let view = rowView(row, blocks, pageLook, columnWidth)
+            let asked = InAppSizedBlock.gap(design.blockLayout(page, row.blocks[0]).box)
+            if column.arrangedSubviews.isEmpty, let asked {
+                let space = UIView()
+                space.heightAnchor.constraint(equalToConstant: asked).isActive = true
+                column.addArrangedSubview(space)
+                column.setCustomSpacing(0, after: space)
+            }
             if let previous = column.arrangedSubviews.last {
                 var spaced = false
                 if case .spacer = last { spaced = true }
                 if case .spacer = blocks[row.blocks[0]] { spaced = true }
-                column.setCustomSpacing(spaced ? 0 : gap, after: previous)
+                if !column.arrangedSubviews.isEmpty, last != nil { column.setCustomSpacing(asked ?? (spaced ? 0 : gap), after: previous) }
             }
             column.addArrangedSubview(view)
             last = blocks[row.blocks[row.blocks.count - 1]]
@@ -259,13 +266,20 @@ import UIKit
     }
 
     private func blockView(_ index: Int, _ blocks: [InAppBlock], _ pageLook: EngagePageLook, _ width: CGFloat) -> UIView {
+        let box = design.blockLayout(page, index).box
+        let placed = pageLook.aligns[index] ?? (banner ? .start : .center)
+        return InAppSizedBlock.holding(plainView(index, blocks, pageLook, width), blocks[index], box, align: placed, traits: traits)
+    }
+
+    private func plainView(_ index: Int, _ blocks: [InAppBlock], _ pageLook: EngagePageLook, _ width: CGFloat) -> UIView {
+        let tall = design.blockLayout(page, index).box?.box(for: InAppSizedBlock.windowWidth).height != nil
         let block = blocks[index]
         let align = pageLook.aligns[index]
         let own = design.blockLayout(page, index).font
         let placed = align ?? (banner ? .start : .center)
         switch block {
         case .heading(let text): return lines(text, font(20, .bold, heading: true), color(look.colors.onSurface), placed, width, header: true, own: own)
-        case .text(let text): return lines(text, font(14, .regular), color(look.colors.muted), placed, width, own: own)
+        case .text(let text): return lines(text, font(14, .regular), color(look.colors.muted), placed, width, own: own, whole: tall)
         case .button(let title, let style, let actions):
             let button = button(title, style) { [weak runner] in runner?.run(actions, label: title) }
             own?.apply(to: button, traits: traits)
@@ -299,7 +313,7 @@ import UIKit
         view.subviews.forEach { apply(to: $0, align, keepingFonts: keepingFonts) }
     }
 
-    private func lines(_ text: String, _ font: UIFont, _ color: UIColor, _ align: InAppAlign, _ width: CGFloat, header: Bool = false, own: InAppFont? = nil) -> UIView {
+    private func lines(_ text: String, _ font: UIFont, _ color: UIColor, _ align: InAppAlign, _ width: CGFloat, header: Bool = false, own: InAppFont? = nil, whole: Bool = false) -> UIView {
         let font = own?.resolve(over: font, traits: traits) ?? font
         let label = UILabel()
         label.text = text
@@ -314,7 +328,7 @@ import UIKit
             if let height = own.lineHeight { paragraph.lineHeightMultiple = CGFloat(height) * font.pointSize / font.lineHeight }
             label.attributedText = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .kern: CGFloat(own.letterSpacing ?? 0), .paragraphStyle: paragraph])
         }
-        guard let most = look.frame.maxLines, !inline,
+        guard let most = look.frame.maxLines, !inline, !whole,
               (text as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin, attributes: [.font: font], context: nil).height > font.lineHeight * CGFloat(most) + 1
         else { return label }
         label.numberOfLines = most

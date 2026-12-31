@@ -216,6 +216,21 @@ final class InAppImageBlock: UIView {
 
     required init?(coder: NSCoder) { nil }
 
+    /// The size and fit chosen for this picture alone. A width and height in points keep that shape when narrowed.
+    @MainActor func fix(width: Int?, height: CGFloat?, fit: String?) {
+        if let fit { picture.contentMode = fit == "contain" ? .scaleAspectFit : .scaleAspectFill }
+        guard let height else { return }
+        chosenRatio = true
+        if let width {
+            setRatio(height / CGFloat(width))
+        } else {
+            ratio?.isActive = false
+            ratio = heightAnchor.constraint(equalToConstant: height)
+            ratio?.priority = .required - 1
+            ratio?.isActive = true
+        }
+    }
+
     private func setRatio(_ r: CGFloat) {
         ratio?.isActive = false
         ratio = heightAnchor.constraint(equalTo: widthAnchor, multiplier: r)

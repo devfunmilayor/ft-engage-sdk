@@ -80,7 +80,10 @@ public struct InAppBlockLayout: Sendable, Equatable {
     public let row: Int?
     /// How the block's words are set, or nil for your app's own look.
     public let font: InAppFont?
-    public init(align: InAppAlign? = nil, row: Int? = nil, font: InAppFont? = nil) {
+    /// This block's own size, or nil to draw it as usual.
+    public let box: InAppBlockBox?
+    public init(align: InAppAlign? = nil, row: Int? = nil, font: InAppFont? = nil, box: InAppBlockBox? = nil) {
+        self.box = box
         self.font = font
         self.align = align
         self.row = row
@@ -96,7 +99,7 @@ public struct InAppBlockLayout: Sendable, Equatable {
         case .image, .divider, .spacer: font = nil
         default: break
         }
-        return InAppBlockLayout(align: align, row: row, font: font)
+        return InAppBlockLayout(align: align, row: row, font: font, box: InAppBlockBox.parse(j?["box"]))
     }
 }
 
