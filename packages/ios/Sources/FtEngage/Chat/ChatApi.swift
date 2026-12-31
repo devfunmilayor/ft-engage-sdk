@@ -69,6 +69,14 @@ final class ChatApi {
     private var opening: Task<ChatSession, Error>?
     /// The customer's chat notification switch, sent with each session.
     var notify = true
+    /// Set by the messenger: the session then carries its features and works while chat is paused.
+    var messenger = false
+    private var askedAsMessenger = false
+    /// The session as the server sent it.
+    private(set) var raw = Data()
+    var userId: String? { user?.id }
+    var paused: Bool { session?.state == "paused" }
+    private static let pausedPaths = ["/v1/chat/state", "/v1/chat/inbox", "/v1/chat/tour"]
 
     init(endpoint: URL, chatKey: String, installId: String, user: (id: String, hash: String?, expiresAt: Int?)?, http: ChatHttp, deviceSecret: String? = nil) {
         var b = endpoint.absoluteString
@@ -94,10 +102,12 @@ final class ChatApi {
     }
 
     func open(force: Bool = false) async throws -> ChatSession {
-        if !force, let s = session, s.expires.timeIntervalSinceNow > 300 { return s }
+        if !force, let s = session, askedAsMessenger == messenger, s.expires.timeIntervalSinceNow > 300 { return s }
         if let o = opening { return try await o.value }
+        let asMessenger = messenger
         let task = Task { () throws -> ChatSession in
             var body: [String: Any] = ["installId": installId, "notify": notify]
+            if asMessenger { body["client"] = ["messenger": 1] }
             if let u = user {
                 body["userId"] = u.id
                 if let h = u.hash { body["userHash"] = h }
@@ -108,17 +118,20 @@ final class ChatApi {
             if status == 402 { throw ChatError.paused(err["state"] as? String ?? "paused") }
             if status == 403, err["error"] as? String == "chat_not_enabled" { throw ChatError.paused("off") }
             if status != 200 { throw ChatError.problem(status, err["error"] as? String ?? "session_failed") }
+            raw = data
             return try JSONDecoder().decode(ChatSession.self, from: data)
         }
         opening = task
         defer { opening = nil }
         let s = try await task.value
         session = s
+        askedAsMessenger = asMessenger
         return s
     }
 
     func call(_ method: String, _ path: String, _ body: Data? = nil, retried: Bool = false) async throws -> Data {
         _ = try await open()
+        if paused, !Self.pausedPaths.contains(where: path.hasPrefix) { throw ChatError.paused("paused") }
         var headers = ["authorization": "Bearer \(token)"]
         if body != nil { headers["content-type"] = "application/json" }
         let (status, data) = try await http.send(method, URL(string: base + path)!, headers: headers, body: body)
