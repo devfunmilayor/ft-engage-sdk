@@ -37,6 +37,7 @@ mixin _Actions on State<EngageMessenger> implements MessengerHost {
   bool get canCall =>
       options.calls != null &&
       data.socket != null &&
+      snapshot.features.calls &&
       snapshot.features.customerCalls &&
       snapshot.status != 'paused';
 

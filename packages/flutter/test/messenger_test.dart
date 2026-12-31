@@ -172,6 +172,43 @@ void main() {
     expect(find.text('Your virtual card is ready'), findsOneWidget);
   });
 
+  testWidgets('parts switched off are not shown', (tester) async {
+    final server = _Server();
+    final features = server.replies['GET /v1/chat/state']!['features'] as Map;
+    features.addAll({
+      'calls': false,
+      'customerCalls': false,
+      'inbox': false,
+      'attachments': false,
+      'voiceNotes': false,
+      'screenShare': false,
+    });
+    await _open(tester, server);
+    expect(find.text('Calls'), findsNothing);
+    expect(find.text('Updates'), findsNothing);
+    await tester.tap(find.text('Transfer not received'));
+    await _pump(tester);
+    expect(find.byTooltip('Send'), findsOneWidget);
+    expect(find.byTooltip('Attach'), findsNothing);
+    expect(find.byTooltip('Record a voice note'), findsNothing);
+  });
+
+  testWidgets('chat switched off says so and keeps updates', (tester) async {
+    final server = _Server();
+    (server.replies['GET /v1/chat/state']!['features'] as Map).addAll({
+      'chats': false,
+      'calls': false,
+      'history': false,
+      'tabs': {
+        'order': ['chats', 'updates'],
+        'first': 'updates',
+      },
+    });
+    await _open(tester, server);
+    expect(find.text('Your virtual card is ready'), findsOneWidget);
+    expect(find.text('Chats'), findsNothing);
+  });
+
   testWidgets('tablet in dark uses a rail with list and detail', (
     tester,
   ) async {
