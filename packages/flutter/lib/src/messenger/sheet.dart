@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../insights/own_screens.dart';
 import 'colors.dart';
 
 Future<T?> messengerSheet<T>(
@@ -13,28 +14,30 @@ Future<T?> messengerSheet<T>(
   showDragHandle: true,
   backgroundColor: colors.bg,
   constraints: const BoxConstraints(maxWidth: 440),
-  builder: (sheet) => SafeArea(
-    child: ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(sheet).height * 0.85,
-      ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: colors.ink,
+  builder: (sheet) => ConversationContent(
+    child: SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheet).height * 0.85,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: colors.ink,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            ...children(sheet),
-          ],
+              const SizedBox(height: 8),
+              ...children(sheet),
+            ],
+          ),
         ),
       ),
     ),

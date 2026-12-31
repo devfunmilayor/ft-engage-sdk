@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../chat/engage_screen_share.dart';
+import '../insights/own_screens.dart';
 import 'call_button.dart';
 import 'call_controls.dart';
 import 'data_image.dart';
@@ -30,14 +31,16 @@ OverlayEntry showFloatingCall(
   }
 
   entry = OverlayEntry(
-    builder: (_) => FloatingCall(
-      live: live,
-      onExpand: () {
-        LiveCall.current.removeListener(watch);
-        remove();
-        live.minimized.value = false;
-        reopen();
-      },
+    builder: (_) => ConversationContent(
+      child: FloatingCall(
+        live: live,
+        onExpand: () {
+          LiveCall.current.removeListener(watch);
+          remove();
+          live.minimized.value = false;
+          reopen();
+        },
+      ),
     ),
   );
   LiveCall.current.addListener(watch);

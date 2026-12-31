@@ -5,12 +5,11 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ft_engage_flutter/ft_engage_flutter.dart';
+import 'package:ft_engage_flutter/src/insights/screen_reader.dart';
 
-Map<String, dynamic> _fixture(String name) =>
-    jsonDecode(
-          File('../contracts/fixtures/valid/$name.json').readAsStringSync(),
-        )
-        as Map<String, dynamic>;
+Map<String, dynamic> _fixture(String name) => jsonDecode(
+  File('../contracts/fixtures/valid/$name.json').readAsStringSync(),
+) as Map<String, dynamic>;
 
 class _Server implements ChatHttp {
   _Server() {
@@ -89,7 +88,27 @@ Future<void> _open(
   });
 }
 
+List<String> _words() {
+  final digest = readScreen();
+  return [...digest.texts, ...digest.buttons, ?digest.title];
+}
+
 void main() {
+  testWidgets('nothing on the messenger is read as screen text', (
+    tester,
+  ) async {
+    await _open(tester, _Server());
+    expect(find.text('Transfer not received'), findsOneWidget);
+    expect(_words(), isEmpty);
+    await tester.tap(find.text('Transfer not received'));
+    await _pump(tester);
+    expect(_words(), isEmpty);
+    await tester.tap(find.byTooltip('Chat details'));
+    await _pump(tester);
+    expect(find.text('Search in this chat'), findsOneWidget);
+    expect(_words(), isEmpty);
+  });
+
   testWidgets('chats list, tabs and unread badges', (tester) async {
     await _open(tester, _Server());
     expect(find.text('Transfer not received'), findsOneWidget);
