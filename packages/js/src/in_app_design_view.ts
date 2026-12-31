@@ -5,6 +5,7 @@ import { adaptiveCss } from './in_app_adaptive_css.ts';
 import type { ActionEnv, EngageAction } from './in_app_actions.ts';
 import { countdownText } from './in_app_design.ts';
 import { sizeOnPage, sizedCss } from './in_app_size_css.ts';
+import { sizeElements } from './in_app_element_css.ts';
 import { fontCss } from './in_app_font.ts';
 import type { DesignBlock, InAppDesign } from './in_app_design.ts';
 import type { InAppMessage } from './in_app.ts';
@@ -137,7 +138,7 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
     gone = true;
     timers.forEach((t) => t.clear());
     doc.removeEventListener('keydown', onKey);
-    if (d.size) doc.defaultView?.removeEventListener('resize', paint);
+    if (d.size || boxed) doc.defaultView?.removeEventListener('resize', paint);
     unwatch?.();
     host.remove();
     try {
@@ -286,6 +287,17 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
     pages.appendChild(pe);
   }
   card.appendChild(pages);
+  const boxed = d.pages.some((p) => p.blocks.some((b) => b.box));
+  const bases = blockEls.map((nodes) => nodes.map((node) => node.getAttribute('style')));
+  const gaps: Array<Array<number | undefined>> = [];
+  /** Each block at the size chosen for it, for this window and text size. */
+  const sizeBlocks = () => {
+    const view = doc.defaultView;
+    const slot = inline ? (host.parentElement?.clientWidth ?? 0) : 0;
+    const root = parseFloat(view?.getComputedStyle?.(doc.documentElement).fontSize ?? '') || 16;
+    const to = { windowWidth: slot > 0 ? slot : (view?.innerWidth ?? 0), textScale: adaptive?.textScale ?? root / 16, banner: d.layout === 'banner' };
+    d.pages.forEach((p, n) => (gaps[n] = sizeElements(p.blocks, blockEls[n]!, bases[n]!, to)));
+  };
   if (d.layout === 'carousel' && d.pages.length > 1) {
     const dots = el('div', 'dots');
     d.pages.forEach((_p, i) => {
@@ -318,12 +330,22 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
     box.appendChild(node);
     return box;
   };
+  /** Where the space above was chosen, it replaces the one the block before would leave. */
+  const spaceSavedPage = (n: number) =>
+    blockEls[n]!.forEach((node, i) => {
+      const gap = gaps[n]?.[i];
+      if (gap === undefined) return;
+      const before = blockEls[n]![i - 1];
+      if (before) before.style.marginBottom = '0';
+      node.style.marginTop = `${gap}px`;
+    });
   const arrange = () => {
     d.pages.forEach((p, n) => {
       const pe = pageEls[n]!;
       while (pe.firstChild) pe.removeChild(pe.firstChild);
       if (!adaptive) {
         for (const node of blockEls[n]!) pe.appendChild(node);
+        if (boxed) spaceSavedPage(n);
         return;
       }
       const picture = adaptive.frame.imageBeside && !inline ? p.blocks.findIndex((b) => b.type === 'image') : -1;
@@ -338,16 +360,19 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
       } else if (picture >= 0) pe.appendChild(placed(p.blocks[picture]!, blockEls[n]![picture]!));
       for (const r of rows) {
         const boxes = r.blocks.map((i) => placed(p.blocks[i]!, blockEls[n]![i]!));
-        if (boxes.length === 1) column.appendChild(boxes[0]!);
-        else {
-          const row = el('div', `b row${r.stacked ? ' stacked' : ''}`);
-          for (const box of boxes) row.appendChild(box);
-          column.appendChild(row);
+        let line = boxes[0]!;
+        if (boxes.length > 1) {
+          line = el('div', `b row${r.stacked ? ' stacked' : ''}`);
+          for (const box of boxes) line.appendChild(box);
         }
+        const gap = gaps[n]?.[r.blocks[0]!];
+        if (gap !== undefined) line.setAttribute('style', `margin-top:${gap}px`);
+        column.appendChild(line);
       }
     });
   };
   const paint = () => {
+    if (boxed) sizeBlocks();
     if (!adaptive) {
       style.textContent = css(d, env.look) + (inline ? SLOT_CSS : '');
       wrap.className = `wrap ${d.layout} ${d.position}${inline ? ' slot' : ''}`;
@@ -357,16 +382,18 @@ export const drawDesign = (doc: Document, m: InAppMessage, d: InAppDesign, env: 
       wrap.className = inline ? `wrap ${d.layout} slot` : `wrap ${d.layout} p-${adaptive.frame.presentation} ${adaptive.frame.place}`;
       wrap.setAttribute('dir', adaptive.dir);
       const clamp = adaptive.frame.maxLines !== null && !inline;
-      for (const page of blockEls) for (const node of page) if (node.tagName === 'H2' || node.tagName === 'P') node.className = clamp ? 'clamp' : '';
+      for (const page of blockEls)
+        for (const node of page)
+          if (node.tagName === 'H2' || node.tagName === 'P') node.className = clamp && !node.hasAttribute('data-tall') ? 'clamp' : '';
     }
     const sized = sizeOnPage(doc, d, inline, host);
     if (sized) style.textContent += sizedCss(sized, d.layout, inline);
     arrange();
   };
   paint();
-  if (d.size) doc.defaultView?.addEventListener('resize', paint);
+  if (d.size || boxed) doc.defaultView?.addEventListener('resize', paint);
   const measure = () => {
-    if (inline && d.size) paint();
+    if (inline && (d.size || boxed)) paint();
     if (!adaptive) return;
     for (const node of Array.from(card.querySelectorAll('.clamp')) as HTMLElement[]) {
       if (!(node.scrollHeight > node.clientHeight + 1)) continue;

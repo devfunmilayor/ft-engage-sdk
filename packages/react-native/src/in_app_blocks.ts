@@ -1,7 +1,9 @@
 import { createElement as h, useEffect, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { countdownText } from '@ft-engage/sdk';
 import type { DesignBlock, EngageAction } from '@ft-engage/sdk';
+import { sizedBlock } from './in_app_element.ts';
+import type { Sized } from './in_app_element.ts';
 import { fontStyle } from './in_app_font.ts';
 import type { EngageFonts } from './in_app_font.ts';
 
@@ -43,6 +45,8 @@ export interface Look {
   /** How a sized message shows its pictures. */
   imageFit?: 'cover' | 'contain' | null | undefined;
   imageAspect?: number | null | undefined;
+  /** A banner holds sized blocks at its start, not its middle. */
+  banner?: boolean | undefined;
 }
 
 export interface BlockContext {
@@ -56,15 +60,18 @@ export interface BlockContext {
 const ASPECT = { wide: 16 / 9, square: 1, tall: 3 / 4 } as const;
 const FACES = ['😠', '🙁', '😐', '🙂', '😍'];
 
-const Img = ({ block, ctx }: { block: Extract<DesignBlock, { type: 'image' }>; ctx: BlockContext }) => {
+const Img = ({ block, ctx, sized }: { block: Extract<DesignBlock, { type: 'image' }>; ctx: BlockContext; sized?: Sized | null }) => {
   const [broken, setBroken] = useState(false);
   if (broken) return null;
   const fit = block.aspect === 'fit';
   const ratio = block.aspect === 'fit' ? 1 : ASPECT[block.aspect];
+  const shape = ctx.look.imageAspect ? { aspectRatio: ctx.look.imageAspect } : fit ? { height: 180 } : { aspectRatio: ratio };
+  // A width and height in points keep that shape where the screen is narrower; otherwise the height is exact.
+  const chosen = sized?.height === undefined ? shape : sized.own.width === undefined ? { height: sized.height } : { aspectRatio: sized.own.width / sized.height };
   return h(
     View,
-    { style: { width: '100%', ...(ctx.look.imageAspect ? { aspectRatio: ctx.look.imageAspect } : fit ? { height: 180 } : { aspectRatio: ratio }), borderRadius: Math.max(0, ctx.look.radius - 6), overflow: 'hidden', backgroundColor: ctx.look.line, marginBottom: ctx.look.adaptive ? 0 : 12 } },
-    h(Image, { source: { uri: block.url }, accessibilityLabel: block.alt || undefined, accessibilityIgnoresInvertColors: true, resizeMode: ctx.look.imageFit ?? (fit ? 'contain' : 'cover'), onError: () => setBroken(true), style: { width: '100%', height: '100%' } }),
+    { style: { width: '100%', ...chosen, borderRadius: Math.max(0, ctx.look.radius - 6), overflow: 'hidden', backgroundColor: ctx.look.line, marginBottom: ctx.look.adaptive ? 0 : 12 } },
+    h(Image, { source: { uri: block.url }, accessibilityLabel: block.alt || undefined, accessibilityIgnoresInvertColors: true, resizeMode: sized?.own.fit ?? ctx.look.imageFit ?? (fit ? 'contain' : 'cover'), onError: () => setBroken(true), style: { width: '100%', height: '100%' } }),
     ...block.hotspots.map((s, i) =>
       h(Pressable, {
         key: `hot${i}`,
@@ -151,6 +158,12 @@ const Code = ({ block, ctx }: { block: Extract<DesignBlock, { type: 'code' }>; c
   );
 };
 
+/** A button fills the width chosen for it and is at least the height chosen. */
+const pressed = (sized: Sized | null) => ({
+  ...(sized?.own.width !== undefined || sized?.own.widthPct !== undefined ? { alignSelf: 'stretch' } : {}),
+  ...(sized?.height === undefined ? {} : { minHeight: sized.height, paddingVertical: 2, justifyContent: 'center' }),
+});
+
 /** Body or heading text of an adaptive design, cut with "More" where the screen is short. */
 const AdaptiveText = ({ text, header, look, font }: { text: string; header: boolean; look: Look; font?: DesignBlock['font'] }) => {
   const [all, setAll] = useState(false);
@@ -178,22 +191,41 @@ const AdaptiveText = ({ text, header, look, font }: { text: string; header: bool
   );
 };
 
-/** One block of a design, drawn with React Native components. */
-export const Block = ({ block, ctx, index }: { block: DesignBlock; ctx: BlockContext; index: number }) => {
+/**
+ * One block of a design at the size chosen for it. `flush` drops the space under it, because the block below chose
+ * its own space above.
+ */
+export const Block = ({ block, ctx, index, flush }: { block: DesignBlock; ctx: BlockContext; index: number; flush?: boolean }) => {
+  const screen = useWindowDimensions();
+  const sized = sizedBlock(block, screen, ctx.look.banner === true);
+  const drawn = draw(block, ctx, index, sized, flush === true);
+  if (!sized) return drawn;
+  const tall = sized.height;
+  if (tall !== undefined && (block.type === 'heading' || block.type === 'text')) {
+    return h(View, { style: sized.wrap }, h(ScrollView, { nestedScrollEnabled: true, style: { height: tall, flexGrow: 0 } }, drawn));
+  }
+  const least = tall !== undefined && (block.type === 'rating' || block.type === 'countdown' || block.type === 'code') ? { minHeight: tall } : {};
+  return h(View, { style: { ...sized.wrap, ...least } }, drawn);
+};
+
+/** The block itself, drawn with React Native components. */
+const draw = (block: DesignBlock, ctx: BlockContext, index: number, sized: Sized | null, flush: boolean) => {
   const { look } = ctx;
+  const tall = sized?.height;
+  const under = flush ? { marginBottom: 0 } : {};
   switch (block.type) {
     case 'heading':
       if (look.adaptive) return h(AdaptiveText, { key: index, text: block.text, header: true, look, font: block.font });
-      return h(Text, { key: index, accessibilityRole: 'header', style: { fontSize: 20, fontWeight: '700', color: look.text, marginBottom: 8, ...fontStyle(block.font, 20, look.fonts) } }, block.text);
+      return h(Text, { key: index, accessibilityRole: 'header', style: { fontSize: 20, fontWeight: '700', color: look.text, marginBottom: 8, ...fontStyle(block.font, 20, look.fonts), ...under } }, block.text);
     case 'text':
       if (look.adaptive) return h(AdaptiveText, { key: index, text: block.text, header: false, look, font: block.font });
-      return h(Text, { key: index, style: { fontSize: 14, lineHeight: 21, color: look.text, opacity: 0.85, marginBottom: 12, ...fontStyle(block.font, 14, look.fonts) } }, block.text);
+      return h(Text, { key: index, style: { fontSize: 14, lineHeight: 21, color: look.text, opacity: 0.85, marginBottom: 12, ...fontStyle(block.font, 14, look.fonts), ...under } }, block.text);
     case 'divider':
-      return h(View, { key: index, style: { height: 1, backgroundColor: look.line, marginVertical: look.adaptive ? 0 : 12 } });
+      return h(View, { key: index, style: { height: tall ?? 1, backgroundColor: look.line, marginVertical: look.adaptive ? 0 : 12, ...under } });
     case 'spacer':
-      return h(View, { key: index, style: { height: block.size } });
+      return h(View, { key: index, style: { height: tall ?? block.size } });
     case 'image':
-      return h(Img, { key: index, block, ctx });
+      return h(Img, { key: index, block, ctx, sized });
     case 'rating':
       return h(Rating, { key: index, block, ctx });
     case 'countdown':
@@ -222,6 +254,7 @@ export const Block = ({ block, ctx, index }: { block: DesignBlock; ctx: BlockCon
               alignItems: 'center',
               justifyContent: 'center',
               ...(a.self ? { alignSelf: a.self } : {}),
+              ...pressed(sized),
             },
           },
           h(Text, { ...grow(look), style: { fontWeight: '600', color: primary ? look.buttonText : a.accentText, ...type(look, 14, a.family), ...fontStyle(block.font, 14, look.fonts), textAlign: 'center' } }, block.label),
@@ -233,7 +266,7 @@ export const Block = ({ block, ctx, index }: { block: DesignBlock; ctx: BlockCon
           key: index,
           accessibilityRole: 'button',
           onPress: () => ctx.press(block.actions, block.label),
-          style: { backgroundColor: primary ? look.accent : 'transparent', borderWidth: outline ? 1.5 : 0, borderColor: look.accent, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginBottom: 8 },
+          style: { backgroundColor: primary ? look.accent : 'transparent', borderWidth: outline ? 1.5 : 0, borderColor: look.accent, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginBottom: 8, ...under, ...pressed(sized) },
         },
         h(Text, { style: { fontWeight: '600', color: primary ? look.buttonText : outline ? look.accent : look.text, ...fontStyle(block.font, 14, look.fonts) } }, block.label),
       );

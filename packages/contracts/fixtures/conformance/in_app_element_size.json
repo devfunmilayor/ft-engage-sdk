@@ -1,0 +1,317 @@
+[
+  {
+    "name": "no box is drawn as before",
+    "box": null,
+    "type": "button",
+    "windowWidth": 390,
+    "room": 320,
+    "textScale": 1,
+    "expected": null
+  },
+  {
+    "name": "an empty box is drawn as before",
+    "box": {
+      "phone": {}
+    },
+    "type": "button",
+    "windowWidth": 390,
+    "room": 320,
+    "textScale": 1,
+    "expected": null
+  },
+  {
+    "name": "points within the room",
+    "box": {
+      "phone": {
+        "width": 200,
+        "height": 56
+      }
+    },
+    "type": "button",
+    "windowWidth": 390,
+    "room": 320,
+    "textScale": 1,
+    "expected": {
+      "width": 200,
+      "height": 56,
+      "fit": null,
+      "gap": null
+    }
+  },
+  {
+    "name": "a share of the room",
+    "box": {
+      "phone": {
+        "widthPct": 50
+      }
+    },
+    "type": "text",
+    "windowWidth": 390,
+    "room": 321,
+    "textScale": 1,
+    "expected": {
+      "width": 161,
+      "height": null,
+      "fit": null,
+      "gap": null
+    }
+  },
+  {
+    "name": "never wider than the room",
+    "box": {
+      "phone": {
+        "width": 900
+      }
+    },
+    "type": "button",
+    "windowWidth": 390,
+    "room": 320,
+    "textScale": 1,
+    "expected": {
+      "width": 320,
+      "height": null,
+      "fit": null,
+      "gap": null
+    }
+  },
+  {
+    "name": "never narrower than 24",
+    "box": {
+      "phone": {
+        "widthPct": 5
+      }
+    },
+    "type": "button",
+    "windowWidth": 390,
+    "room": 200,
+    "textScale": 1,
+    "expected": {
+      "width": 24,
+      "height": null,
+      "fit": null,
+      "gap": null
+    }
+  },
+  {
+    "name": "a narrow room wins over the floor",
+    "box": {
+      "phone": {
+        "width": 100
+      }
+    },
+    "type": "button",
+    "windowWidth": 390,
+    "room": 20,
+    "textScale": 1,
+    "expected": {
+      "width": 20,
+      "height": null,
+      "fit": null,
+      "gap": null
+    }
+  },
+  {
+    "name": "a narrowed picture keeps its shape",
+    "box": {
+      "phone": {
+        "width": 640,
+        "height": 360,
+        "fit": "contain"
+      }
+    },
+    "type": "image",
+    "windowWidth": 390,
+    "room": 320,
+    "textScale": 1,
+    "expected": {
+      "width": 320,
+      "height": 180,
+      "fit": "contain",
+      "gap": null
+    }
+  },
+  {
+    "name": "a picture that fits keeps both",
+    "box": {
+      "phone": {
+        "width": 100,
+        "height": 300
+      }
+    },
+    "type": "image",
+    "windowWidth": 390,
+    "room": 320,
+    "textScale": 2,
+    "expected": {
+      "width": 100,
+      "height": 300,
+      "fit": null,
+      "gap": null
+    }
+  },
+  {
+    "name": "words grow with the text size",
+    "box": {
+      "phone": {
+        "height": 50
+      }
+    },
+    "type": "button",
+    "windowWidth": 390,
+    "room": 320,
+    "textScale": 1.5,
+    "expected": {
+      "width": null,
+      "height": 75,
+      "fit": null,
+      "gap": null
+    }
+  },
+  {
+    "name": "words grow at most twice",
+    "box": {
+      "phone": {
+        "height": 50
+      }
+    },
+    "type": "heading",
+    "windowWidth": 390,
+    "room": 320,
+    "textScale": 3,
+    "expected": {
+      "width": null,
+      "height": 100,
+      "fit": null,
+      "gap": null
+    }
+  },
+  {
+    "name": "small text does not shrink a box",
+    "box": {
+      "phone": {
+        "height": 50
+      }
+    },
+    "type": "code",
+    "windowWidth": 390,
+    "room": 320,
+    "textScale": 0.8,
+    "expected": {
+      "width": null,
+      "height": 50,
+      "fit": null,
+      "gap": null
+    }
+  },
+  {
+    "name": "a divider does not grow with text",
+    "box": {
+      "phone": {
+        "height": 4,
+        "widthPct": 100
+      }
+    },
+    "type": "divider",
+    "windowWidth": 390,
+    "room": 320,
+    "textScale": 2,
+    "expected": {
+      "width": 320,
+      "height": 4,
+      "fit": null,
+      "gap": null
+    }
+  },
+  {
+    "name": "a gap alone",
+    "box": {
+      "phone": {
+        "gap": 0
+      }
+    },
+    "type": "spacer",
+    "windowWidth": 390,
+    "room": 320,
+    "textScale": 1,
+    "expected": {
+      "width": null,
+      "height": null,
+      "fit": null,
+      "gap": 0
+    }
+  },
+  {
+    "name": "wide falls back to phone by field",
+    "box": {
+      "phone": {
+        "width": 200,
+        "height": 48
+      },
+      "wide": {
+        "height": 64
+      }
+    },
+    "type": "button",
+    "windowWidth": 800,
+    "room": 500,
+    "textScale": 1,
+    "expected": {
+      "width": 200,
+      "height": 64,
+      "fit": null,
+      "gap": null
+    }
+  },
+  {
+    "name": "wide takes its own width in either unit",
+    "box": {
+      "phone": {
+        "width": 200
+      },
+      "wide": {
+        "widthPct": 50
+      }
+    },
+    "type": "button",
+    "windowWidth": 800,
+    "room": 500,
+    "textScale": 1,
+    "expected": {
+      "width": 250,
+      "height": null,
+      "fit": null,
+      "gap": null
+    }
+  },
+  {
+    "name": "wide is not used on a phone",
+    "box": {
+      "wide": {
+        "width": 300
+      }
+    },
+    "type": "button",
+    "windowWidth": 599,
+    "room": 500,
+    "textScale": 1,
+    "expected": null
+  },
+  {
+    "name": "wide starts at 600",
+    "box": {
+      "wide": {
+        "width": 300
+      }
+    },
+    "type": "button",
+    "windowWidth": 600,
+    "room": 500,
+    "textScale": 1,
+    "expected": {
+      "width": 300,
+      "height": null,
+      "fit": null,
+      "gap": null
+    }
+  }
+]

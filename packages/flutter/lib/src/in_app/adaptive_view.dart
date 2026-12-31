@@ -6,6 +6,7 @@ import 'package:ft_engage_core/ft_engage_core.dart';
 
 import 'app_theme.dart';
 import 'design_blocks.dart';
+import 'element_frame.dart';
 import 'font_style.dart';
 import 'sized_frame.dart';
 
@@ -386,7 +387,9 @@ class AdaptiveDesignView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final (n, r) in rows.indexed) ...[
-          if (n > 0 &&
+          if (gapAbove(context, blocks[r.blocks.first]) case final gap?)
+            SizedBox(height: gap)
+          else if (n > 0 &&
               blocks[r.blocks.first] is! SpacerBlock &&
               blocks[rows[n - 1].blocks.last] is! SpacerBlock)
             SizedBox(height: _gap),
@@ -471,7 +474,20 @@ class AdaptiveDesignView extends StatelessWidget {
     return width;
   }
 
-  Widget _block(BuildContext context, DesignTheme theme, InAppBlock b, int i) {
+  Widget _block(BuildContext context, DesignTheme theme, InAppBlock b, int i) =>
+      ElementFrame(
+        block: b,
+        banner: _banner,
+        builder: (context, size) => _part(context, theme, b, i, size),
+      );
+
+  Widget _part(
+    BuildContext context,
+    DesignTheme theme,
+    InAppBlock b,
+    int i,
+    InAppElementSize? size,
+  ) {
     final text = switch (b.align) {
       InAppAlign.start => TextAlign.start,
       InAppAlign.center => TextAlign.center,
@@ -494,7 +510,7 @@ class AdaptiveDesignView extends StatelessWidget {
           b.text,
           textKey: const Key('ft-in-app-heading'),
           align: text,
-          maxLines: _maxLines,
+          maxLines: size?.height == null ? _maxLines : null,
           style: withBlockFont(
             theme.textTheme.titleLarge!.copyWith(color: theme.text),
             b.font,
@@ -506,20 +522,30 @@ class AdaptiveDesignView extends StatelessWidget {
         b.text,
         textKey: const Key('ft-in-app-text'),
         align: text,
-        maxLines: _maxLines,
+        maxLines: size?.height == null ? _maxLines : null,
         style: withBlockFont(
           theme.textTheme.bodyMedium!.copyWith(color: theme.muted),
           b.font,
         )!,
         accent: theme.accent,
       ),
-      ImageBlock() => DesignImage(block: b, run: run, radius: theme.radius),
+      ImageBlock() => DesignImage(
+        block: b,
+        run: run,
+        radius: theme.radius,
+        size: size,
+      ),
       ButtonBlock() =>
-        b.align == null && !_banner
-            ? _button(theme, b, i)
-            : placed(_button(theme, b, i)),
-      DividerBlock() => Divider(color: Color(look.colors.outline)),
-      SpacerBlock() => SizedBox(height: b.size.toDouble()),
+        size?.width != null || (b.align == null && !_banner)
+            ? _button(theme, b, i, size)
+            : placed(_button(theme, b, i, size)),
+      DividerBlock() =>
+        size == null
+            ? Divider(color: Color(look.colors.outline))
+            : boxedDivider(size, Color(look.colors.outline)),
+      SpacerBlock() => SizedBox(
+        height: size?.height?.toDouble() ?? b.size.toDouble(),
+      ),
       RatingBlock() => placed(
         DesignRating(block: b, theme: theme, onRate: onRate, adaptive: true),
       ),
@@ -532,12 +558,17 @@ class AdaptiveDesignView extends StatelessWidget {
     };
   }
 
-  Widget _button(DesignTheme theme, ButtonBlock b, int i) {
+  Widget _button(
+    DesignTheme theme,
+    ButtonBlock b,
+    int i,
+    InAppElementSize? size,
+  ) {
     final key = Key('ft-in-app-button-$i');
     void tap() => run(b.actions);
     final colors = look.colors;
     final least = defaultTargetPlatform == TargetPlatform.android ? 48.0 : 44.0;
-    final style = ButtonStyle(
+    final usual = ButtonStyle(
       minimumSize: WidgetStatePropertyAll(
         Size(48, max(least, look.buttonHeight.toDouble())),
       ),
@@ -557,6 +588,7 @@ class AdaptiveDesignView extends StatelessWidget {
         ),
       ),
     );
+    final style = boxedButton(usual, size, side: 16)!;
     final label = Text(b.label, textAlign: TextAlign.center);
     return switch (b.style) {
       InAppButtonStyle.primary => FilledButton(

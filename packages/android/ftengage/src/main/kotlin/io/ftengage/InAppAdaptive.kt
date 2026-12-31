@@ -129,32 +129,40 @@ internal class AdaptiveCard(
 
     private fun page(blocks: List<DesignBlock>, layout: EngagePageLook, index: Int): LinearLayout {
         val column = LinearLayout(activity).apply { orientation = VERTICAL }
-        fun add(to: LinearLayout, view: View, spaced: Boolean) {
+        fun add(to: LinearLayout, view: View, spaced: Boolean, asked: Int? = null) {
             val params = view.layoutParams as? LayoutParams ?: match()
-            params.topMargin = if (to.childCount > 0 && spaced) gap else 0
+            params.topMargin = asked?.let { dp(it.toDouble()) } ?: if (to.childCount > 0 && spaced) gap else 0
             to.addView(view, params)
         }
+        fun sizedView(i: Int, inRow: Boolean): View {
+            val own = design.blockLayout(index, i)
+            val align = layout.aligns[i] ?: if (banner) "start" else "center"
+            return sized(activity, view(blocks[i], layout.aligns[i], inRow, own.font, own.box?.phone?.height != null || own.box?.wide?.height != null), blocks[i], own.box, align)
+        }
+        val gaps = HashMap<View, Int>()
         val views = layout.rows.map { row ->
-            if (row.blocks.size == 1) {
+            val made: Pair<DesignBlock?, View> = if (row.blocks.size == 1) {
                 val i = row.blocks[0]
-                blocks[i] to view(blocks[i], layout.aligns[i], inRow = false, design.blockLayout(index, i).font)
+                blocks[i] to sizedView(i, inRow = false)
             } else {
                 val line = Columns(row.stacked, row.blocks.map { blocks[it] })
-                for (i in row.blocks) line.addView(view(blocks[i], layout.aligns[i], inRow = true, design.blockLayout(index, i).font))
+                for (i in row.blocks) line.addView(sizedView(i, inRow = true))
                 null to line
             }
+            gapAbove(activity, design.blockLayout(index, row.blocks[0]).box)?.let { gaps[made.second] = it }
+            made
         }
         val picture = views.indexOfFirst { it.first is DesignBlock.Image }
         if (look.frame.imageBeside && picture >= 0 && views.size > 1) {
             val rest = LinearLayout(activity).apply { orientation = VERTICAL }
-            views.forEachIndexed { n, (block, view) -> if (n != picture) add(rest, view, block !is DesignBlock.Spacer) }
+            views.forEachIndexed { n, (block, view) -> if (n != picture) add(rest, view, block !is DesignBlock.Spacer, gaps[view]) }
             column.orientation = HORIZONTAL
             column.addView(views[picture].second, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = gap })
             column.addView(rest, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         } else {
             var previous: DesignBlock? = null
             for ((block, view) in views) {
-                add(column, view, block !is DesignBlock.Spacer && previous !is DesignBlock.Spacer)
+                add(column, view, block !is DesignBlock.Spacer && previous !is DesignBlock.Spacer, gaps[view])
                 previous = block
             }
         }
@@ -167,7 +175,8 @@ internal class AdaptiveCard(
             val w = MeasureSpec.getSize(widthSpec)
             val each = (w - gap * (childCount - 1)) / maxOf(1, childCount)
             val cramped = blocks.indices.any { i ->
-                val button = (getChildAt(i) as? ViewGroup)?.getChildAt(0) as? TextView
+                val cell = getChildAt(i).let { (it as? SizedBlock)?.view ?: it }
+                val button = (cell as? ViewGroup)?.getChildAt(0) as? TextView
                 blocks[i] is DesignBlock.Button && button != null && button.paint.measureText(button.text.toString()) + button.paddingLeft + button.paddingRight > each
             }
             val down = stacked || (w > 0 && cramped)
@@ -182,7 +191,7 @@ internal class AdaptiveCard(
         }
     }
 
-    private fun view(block: DesignBlock, asked: String?, inRow: Boolean, font: InAppFont?): View {
+    private fun view(block: DesignBlock, asked: String?, inRow: Boolean, font: InAppFont?, tall: Boolean = false): View {
         val align = asked ?: if (banner) "start" else "center"
         return when (block) {
             is DesignBlock.Heading -> text(block.text, 20.0, onSurface, align, headingFace, Typeface.BOLD).apply {
@@ -190,7 +199,7 @@ internal class AdaptiveCard(
                 if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
                 set(font)
             }
-            is DesignBlock.Body -> body(block.text, align, font)
+            is DesignBlock.Body -> body(block.text, align, font, tall)
             is DesignBlock.Image -> AspectImage(activity, plain, block) { actions, _ -> onButton(actions, null) }
             is DesignBlock.Button -> button(block, asked, align, inRow, font)
             DesignBlock.Divider -> View(activity).apply {
@@ -211,9 +220,9 @@ internal class AdaptiveCard(
     /** A size the design names is exact; only the person's text size setting grows it, up to the same limit. */
     private fun TextView.set(font: InAppFont?) = setInAppFont(font, (look.textScale * density).toFloat())
 
-    private fun body(value: String, align: String, font: InAppFont?): View {
+    private fun body(value: String, align: String, font: InAppFont?, tall: Boolean): View {
         val view = text(value, 14.0, muted, align).apply { set(font) }
-        val lines = look.frame.maxLines ?: return view
+        val lines = look.frame.maxLines?.takeUnless { tall } ?: return view
         view.maxLines = lines
         view.ellipsize = TextUtils.TruncateAt.END
         val more = text("More", 14.0, accentText, align).apply {

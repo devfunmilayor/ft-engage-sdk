@@ -3,6 +3,7 @@ import { createElement as h, useState } from 'react';
 import { I18nManager, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { DesignBlock, EngageLook, InAppDesign, InAppMessage } from '@ft-engage/sdk';
 import { Block } from './in_app_blocks.ts';
+import { sizedBlock } from './in_app_element.ts';
 import { sizeOnScreen, sizedBody, sizedStyle } from './in_app_sized.ts';
 import type { AdaptiveStyle, BlockContext, Look } from './in_app_blocks.ts';
 import type { inAppController } from './in_app_controller.ts';
@@ -55,7 +56,7 @@ const blockLook = (design: InAppDesign, look: EngageLook, block: DesignBlock): L
     row: align === 'start' ? 'flex-start' : align === 'end' ? 'flex-end' : 'center',
     lines: look.frame.maxLines,
   };
-  return { accent: c.primary, background: c.surface, text: c.onSurface, buttonText: c.onPrimary, radius: look.shape.card, line: c.outline, adaptive };
+  return { accent: c.primary, background: c.surface, text: c.onSurface, buttonText: c.onPrimary, radius: look.shape.card, line: c.outline, adaptive, banner };
 };
 
 export const AdaptiveCard = ({
@@ -103,7 +104,8 @@ export const AdaptiveCard = ({
   const picture = frame.imageBeside && !inline ? blocks.findIndex((b) => b.type === 'image') : -1;
   const rows = (look.pages[page]?.rows ?? []).map((r) => ({ ...r, blocks: r.blocks.filter((i) => i !== picture) })).filter((r) => r.blocks.length > 0);
   const drawn = rows.map((r, n) => {
-    const top = n > 0 && !spaced(r.blocks[0]!) && !spaced(rows[n - 1]!.blocks.at(-1)!) ? gap : 0;
+    const asked = sizedBlock(blocks[r.blocks[0]!]!, screen, banner)?.own.gap;
+    const top = asked !== undefined ? 0 : n > 0 && !spaced(r.blocks[0]!) && !spaced(rows[n - 1]!.blocks.at(-1)!) ? gap : 0;
     if (r.blocks.length === 1) return h(View, { key: `${page}-r${n}`, style: { marginTop: top } }, draw(r.blocks[0]!));
     const stacked = rowStacks(blocks, r, look, width - side * 2);
     return h(

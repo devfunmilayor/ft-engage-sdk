@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Each part of an in-app message (heading, text, picture, button, divider, spacer, rating, countdown, code) can have its own width, height and space above, chosen in the console. No part's size changes another's. A part is never wider than the screen, and words in a fixed height scroll. Messages without these sizes are drawn as before. Needs the matching ft_engage_core release.
+
 ## 0.42.0
 
 - Names of people are masked on the device whether or not Edge AI is on, using a small model carried in the package: in screen titles, texts, button labels, field names, errors, dialogs, tap labels, error explanations and crash report messages. A single name that does not follow a greeting can still be missed. Needs ft_engage_core 0.42.0.

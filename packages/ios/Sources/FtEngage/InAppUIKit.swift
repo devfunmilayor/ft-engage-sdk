@@ -200,10 +200,24 @@ public struct InAppStyle: Sendable {
     required init?(coder: NSCoder) { nil }
 
     private func page(_ index: Int) -> UIStackView {
-        let views = design.pages[index].enumerated().map { InAppBlocks.view($0.element, look, runner, font: design.blockLayout(index, $0.offset).font) }
-        let stack = UIStackView(arrangedSubviews: views)
+        let stack = UIStackView()
         stack.axis = .vertical
         stack.spacing = layout == .image ? 0 : 10
+        for (i, block) in design.pages[index].enumerated() {
+            let own = design.blockLayout(index, i)
+            let made = InAppBlocks.view(block, look, runner, font: own.font)
+            if let gap = InAppSizedBlock.gap(own.box) {
+                if let previous = stack.arrangedSubviews.last {
+                    stack.setCustomSpacing(gap, after: previous)
+                } else {
+                    let space = UIView()
+                    space.heightAnchor.constraint(equalToConstant: gap).isActive = true
+                    stack.addArrangedSubview(space)
+                    stack.setCustomSpacing(0, after: space)
+                }
+            }
+            stack.addArrangedSubview(InAppSizedBlock.holding(made, block, own.box, align: own.align ?? (layout == .banner ? .start : .center)))
+        }
         return stack
     }
 

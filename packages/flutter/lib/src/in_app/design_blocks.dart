@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
+import 'element_frame.dart';
 import 'sized_frame.dart';
 
 import 'font_style.dart';
@@ -55,14 +56,25 @@ class DesignBlocks extends StatelessWidget {
         : CrossAxisAlignment.start,
     children: [
       for (final (i, b) in blocks.indexed) ...[
-        if (i > 0 && b is! SpacerBlock && blocks[i - 1] is! SpacerBlock)
+        if (gapAbove(context, b) case final gap?)
+          SizedBox(height: gap)
+        else if (i > 0 && b is! SpacerBlock && blocks[i - 1] is! SpacerBlock)
           const SizedBox(height: 10),
-        _block(context, b, i),
+        ElementFrame(
+          block: b,
+          banner: !stretch,
+          builder: (context, size) => _block(context, b, i, size),
+        ),
       ],
     ],
   );
 
-  Widget _block(BuildContext context, InAppBlock b, int i) => switch (b) {
+  Widget _block(
+    BuildContext context,
+    InAppBlock b,
+    int i,
+    InAppElementSize? size,
+  ) => switch (b) {
     HeadingBlock() => Semantics(
       header: true,
       child: Text(
@@ -84,16 +96,26 @@ class DesignBlocks extends StatelessWidget {
         b.font,
       ),
     ),
-    ImageBlock() => DesignImage(block: b, run: run, radius: theme.radius),
-    ButtonBlock() => _button(b, i),
-    DividerBlock() => Divider(color: theme.muted.withValues(alpha: 0.3)),
-    SpacerBlock() => SizedBox(height: b.size.toDouble()),
+    ImageBlock() => DesignImage(
+      block: b,
+      run: run,
+      radius: theme.radius,
+      size: size,
+    ),
+    ButtonBlock() => _button(b, i, size),
+    DividerBlock() =>
+      size == null
+          ? Divider(color: theme.muted.withValues(alpha: 0.3))
+          : boxedDivider(size, theme.muted.withValues(alpha: 0.3)),
+    SpacerBlock() => SizedBox(
+      height: size?.height?.toDouble() ?? b.size.toDouble(),
+    ),
     RatingBlock() => DesignRating(block: b, theme: theme, onRate: onRate),
     CountdownBlock() => DesignCountdown(block: b, theme: theme),
     CodeBlock() => DesignCode(block: b, theme: theme),
   };
 
-  Widget _button(ButtonBlock b, int i) {
+  Widget _button(ButtonBlock b, int i, InAppElementSize? size) {
     final key = Key('ft-in-app-button-$i');
     void tap() => unawaited(run(b.actions));
     final shape = RoundedRectangleBorder(
@@ -102,27 +124,39 @@ class DesignBlocks extends StatelessWidget {
     return switch (b.style) {
       InAppButtonStyle.primary => FilledButton(
         key: key,
-        style: FilledButton.styleFrom(
-          backgroundColor: theme.accent,
-          foregroundColor: theme.onAccent,
-          shape: shape,
+        style: boxedButton(
+          FilledButton.styleFrom(
+            backgroundColor: theme.accent,
+            foregroundColor: theme.onAccent,
+            shape: shape,
+          ),
+          size,
+          side: 24,
         ),
         onPressed: tap,
         child: Text(b.label, style: withBlockFont(null, b.font)),
       ),
       InAppButtonStyle.secondary => OutlinedButton(
         key: key,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: theme.accent,
-          side: BorderSide(color: theme.accent),
-          shape: shape,
+        style: boxedButton(
+          OutlinedButton.styleFrom(
+            foregroundColor: theme.accent,
+            side: BorderSide(color: theme.accent),
+            shape: shape,
+          ),
+          size,
+          side: 24,
         ),
         onPressed: tap,
         child: Text(b.label, style: withBlockFont(null, b.font)),
       ),
       InAppButtonStyle.text => TextButton(
         key: key,
-        style: TextButton.styleFrom(foregroundColor: theme.muted),
+        style: boxedButton(
+          TextButton.styleFrom(foregroundColor: theme.muted),
+          size,
+          side: 12,
+        ),
         onPressed: tap,
         child: Text(b.label, style: withBlockFont(null, b.font)),
       ),
@@ -137,19 +171,23 @@ class DesignImage extends StatelessWidget {
     required this.block,
     required this.run,
     required this.radius,
+    this.size,
   });
 
   final ImageBlock block;
   final RunActions run;
   final double radius;
+  final InAppElementSize? size;
 
   @override
   Widget build(BuildContext context) {
     final fit = block.aspect == InAppImageAspect.fit;
     final chosen = PictureSizing.of(context);
+    final tall = size?.height?.toDouble();
     Widget image = Image.network(
       block.url,
-      fit: switch (chosen?.fit) {
+      height: tall,
+      fit: switch (size?.fit ?? chosen?.fit) {
         'contain' => BoxFit.contain,
         'cover' => BoxFit.cover,
         _ => fit ? BoxFit.fitWidth : BoxFit.cover,
@@ -208,7 +246,9 @@ class DesignImage extends StatelessWidget {
     return ClipRRect(
       key: const Key('ft-in-app-image'),
       borderRadius: BorderRadius.circular(radius.clamp(0, 16)),
-      child: ratio == null
+      child: tall != null
+          ? SizedBox(height: tall, width: double.infinity, child: image)
+          : ratio == null
           ? image
           : AspectRatio(aspectRatio: ratio, child: image),
     );

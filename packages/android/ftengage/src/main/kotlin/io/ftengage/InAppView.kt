@@ -360,7 +360,14 @@ object FtEngageInApp {
         val pageViews = design.pages.mapIndexed { p, page ->
             LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                page.forEachIndexed { i, b -> blocks.view(b, design.blockLayout(p, i).font)?.let { addView(it) } }
+                page.forEachIndexed { i, b ->
+                    val own = design.blockLayout(p, i)
+                    blocks.view(b, own.font)?.let { made ->
+                        val view = sized(activity, made, b, own.box, own.align ?: if (layout == "banner") "start" else "center")
+                        gapAbove(activity, own.box)?.let { gap -> ((view.layoutParams as? LinearLayout.LayoutParams) ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { view.layoutParams = it }).topMargin = look.dp(gap.toFloat()) }
+                        addView(view)
+                    }
+                }
             }
         }
         var pager: Pager? = null
