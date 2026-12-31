@@ -148,6 +148,7 @@ private struct ShareOverlay: View {
             }
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: s.screen)
         }
+        .background(ConversationMark())
     }
 }
 

@@ -22,6 +22,17 @@ public struct EngageMessengerOptions {
     }
 }
 
+/// Keeps the messenger and its own cards out of screen text and tap labels.
+struct ConversationMark: UIViewRepresentable {
+    func makeUIView(context: Context) -> EngageConversationView {
+        let view = EngageConversationView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: EngageConversationView, context: Context) {}
+}
+
 enum MessengerDetail: Equatable {
     case thread
     case update(String)

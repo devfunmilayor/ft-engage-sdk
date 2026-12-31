@@ -143,6 +143,7 @@ public struct EngageMessengerView: View {
                 .ignoresSafeArea()
             }
         }
+        .background(ConversationMark())
         .onPreferenceChange(AnchorKey.self) { anchors = $0 }
         .alert("This call is recorded", isPresented: Binding(get: { calls.consent != nil }, set: { if !$0 { calls.consent = nil } })) {
             Button("Agree and call") {

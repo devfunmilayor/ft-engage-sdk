@@ -14,6 +14,38 @@ public extension UIView {
     }
 }
 
+@MainActor private let conversationMarks = NSHashTable<UIView>.weakObjects()
+
+/// Put in by the messenger. While it is on screen, nothing in its view controller, or in anything presented over it,
+/// is read as screen text and a tap there carries no words. Replay pictures are not changed.
+public final class EngageConversationView: UIView {
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { conversationMarks.add(self) }
+    }
+}
+
+@MainActor private func inConversation(_ view: UIView) -> Bool {
+    let owners = conversationMarks.allObjects.filter { $0.window != nil }.compactMap { controller(of: $0)?.view }
+    if owners.isEmpty { return false }
+    if owners.contains(where: { view.isDescendant(of: $0) }) { return true }
+    var presented = controller(of: view)
+    while let under = presented?.presentingViewController {
+        if owners.contains(where: { $0.isDescendant(of: under.view) }) { return true }
+        presented = under
+    }
+    return false
+}
+
+@MainActor private func controller(of view: UIView) -> UIViewController? {
+    var next: UIResponder? = view
+    while let current = next {
+        if let found = current as? UIViewController { return found }
+        next = current.next
+    }
+    return nil
+}
+
 private let errorWords = try! NSRegularExpression(pattern: "\\b(error|failed|invalid|unable|wrong|declined|insufficient|try again|not found|denied|expired|incorrect|required|could not|cannot)\\b", options: .caseInsensitive)
 
 private func looksLikeError(_ text: String) -> Bool {
@@ -28,6 +60,7 @@ private func looksLikeError(_ text: String) -> Bool {
     guard let root = key else { return content }
     var top = root.rootViewController
     while let presented = top?.presentedViewController { top = presented }
+    if let view = top?.view, inConversation(view) { return content }
     if let alert = top as? UIAlertController {
         content.dialog = alert.title
         let message = [alert.title, alert.message].compactMap { $0 }.joined(separator: " ")
@@ -36,10 +69,11 @@ private func looksLikeError(_ text: String) -> Bool {
     var visibleVC = top
     while let nav = visibleVC as? UINavigationController { visibleVC = nav.visibleViewController }
     while let tab = visibleVC as? UITabBarController { visibleVC = tab.selectedViewController }
+    if let view = visibleVC?.view, inConversation(view) { return ScreenContent() }
     content.title = visibleVC?.navigationItem.title ?? visibleVC?.title
     let bounds = root.bounds
     func visit(_ view: UIView, inButton: Bool, inRow: Bool) {
-        if view.isHidden || view.alpha < 0.01 || view.engageSensitive { return }
+        if view.isHidden || view.alpha < 0.01 || view.engageSensitive || inConversation(view) { return }
         guard view.convert(view.bounds, to: root).intersects(bounds) else { return }
         switch view {
         case let field as UITextField:
@@ -74,6 +108,7 @@ private func looksLikeError(_ text: String) -> Bool {
 /// The words a tap may report. Never what was typed, and never anything from a list row, which is customer data.
 @MainActor func tapLabel(_ control: UIView?) -> String? {
     var node = control
+    if let control, inConversation(control) { return nil }
     while let view = node {
         if view is UITextField || view is UITextView || view is UITableViewCell || view is UICollectionViewCell { return nil }
         node = view.superview
