@@ -1,3 +1,5 @@
+import { parseBlockBox } from './adapt/element_size.ts';
+import type { BlockBox } from './adapt/element_size.ts';
 import { parseSize } from './adapt/size.ts';
 import type { InAppSize } from './adapt/size.ts';
 import { parseAction } from './in_app_actions.ts';
@@ -21,7 +23,7 @@ export interface Hotspot {
 
 export type DesignAlign = 'start' | 'center' | 'end' | 'justify';
 
-export type DesignBlock = { align?: DesignAlign; row?: number; font?: DesignFont } & (
+export type DesignBlock = { align?: DesignAlign; row?: number; font?: DesignFont; box?: BlockBox } & (
   | { type: 'heading'; text: string }
   | { type: 'text'; text: string }
   | { type: 'image'; url: string; alt: string; aspect: 'wide' | 'square' | 'tall' | 'fit'; hotspots: Hotspot[] }
@@ -85,11 +87,12 @@ const actions = (raw: unknown): EngageAction[] => (Array.isArray(raw) ? raw.slic
 const parseBlock = (raw: unknown): DesignBlock | null => {
   const block = parseContent(raw);
   if (!block) return null;
-  const { align, row, font } = raw as Record<string, unknown>;
+  const { align, row, font, box } = raw as Record<string, unknown>;
+  const sized = parseBlockBox(box);
   const set = ['image', 'divider', 'spacer'].includes(block.type) ? null : parseFont(font);
   const aligned = ALIGNS.includes(align as DesignAlign) && (align !== 'justify' || block.type === 'text') ? (align as DesignAlign) : null;
   const grouped = Number.isInteger(row) && (row as number) >= 1 && (row as number) <= 12 ? (row as number) : null;
-  return { ...block, ...(aligned ? { align: aligned } : {}), ...(grouped ? { row: grouped } : {}), ...(set ? { font: set } : {}) };
+  return { ...block, ...(aligned ? { align: aligned } : {}), ...(grouped ? { row: grouped } : {}), ...(set ? { font: set } : {}), ...(sized ? { box: sized } : {}) };
 };
 
 const parseContent = (raw: unknown): DesignBlock | null => {

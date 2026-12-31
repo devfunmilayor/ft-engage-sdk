@@ -36,6 +36,8 @@ export type { DesignAlign, DesignAnimation, DesignBlock, DesignDarkColors, Desig
 export { contrastRatio, ensureContrast } from './adapt/color.ts';
 export { resolveLook } from './adapt/resolve.ts';
 export { parseSize, resolveSize, WIDE_FROM } from './adapt/size.ts';
+export { boxFor, parseBlockBox, resolveElementSize, WORD_BLOCKS } from './adapt/element_size.ts';
+export type { BlockBox, ElementBox, ElementSize } from './adapt/element_size.ts';
 export type { FrameSize, InAppSize, SizeAxis, SizeBox, SizeWindow } from './adapt/size.ts';
 export type { EngageLook, EngageLookEnv, EngageScheme, EngageShape } from './adapt/types.ts';
 export type { InAppLayout, InAppMessage, InAppPart, InAppPosition } from './in_app.ts';
