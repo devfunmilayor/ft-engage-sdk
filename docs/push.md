@@ -82,7 +82,19 @@ await tracker.start();
 - A notification the person taps, including the one that launched the app, is sent as `push.opened`, once per notification.
 - Both carry `send`, the id FT.Engage put in the notification's data. FT.Engage counts them only for the device the notification was sent to.
 - Notifications from other senders and the silent checks used to estimate uninstalls are ignored.
-- Arrivals while the app is in the background or closed are not reported, because Firebase handles those in a separate isolate. A later open still counts the notification as delivered.
+- On Android, arrivals while the app is in the background or closed are reported once you call `keepBackgroundPush` from your background handler. The id is kept on the phone and sent as `push.received` when the app is next started or resumed, so the figure rises then, not when the notification arrived.
+
+```dart
+@pragma('vm:entry-point')
+Future<void> onBackground(RemoteMessage message) => keepBackgroundPush(message.data);
+
+FirebaseMessaging.onBackgroundMessage(onBackground);
+```
+
+- Firebase keeps one background handler. If your app registers more than one, call `keepBackgroundPush` from the one registered last.
+- On iOS, a notification that arrives while the app is in the background or closed is not reported: iOS runs no app code for it. A later tap still counts it as delivered and opened.
+- A notification your app draws itself, for example with flutter_local_notifications, is not known to Firebase when tapped. Report that tap with `tracker.opened(data)`.
+- `getInitialMessage` hands out the launch notification only once. If your app also calls it, pass what you get to `tracker.opened(message.data)`, or whichever call runs second sees nothing.
 
 ## What this does not do
 
