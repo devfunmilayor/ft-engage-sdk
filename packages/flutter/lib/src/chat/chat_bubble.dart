@@ -74,6 +74,7 @@ class _ChatBubbleState extends State<ChatBubble>
             if (open &&
                 m.mine &&
                 !m.pending &&
+                !m.failed &&
                 !m.deleted &&
                 DateTime.now().difference(m.at).inMinutes < 60)
               ListTile(
