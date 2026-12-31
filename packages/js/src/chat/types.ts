@@ -20,6 +20,8 @@ export interface ChatMeta {
   avatarUrl?: string | null;
   rating?: number;
   seconds?: number;
+  callId?: string | null;
+  callStatus?: string | null;
 }
 
 export interface ChatMessage {
@@ -118,6 +120,10 @@ export interface ChatSnapshot {
   screenAskedBy?: string | null;
   /** Where the team last pointed on the shared screen, as fractions of its width and height. */
   point?: { x: number; y: number; at: number } | null;
+  /** The area the team marked on the shared screen, as fractions of its size. */
+  highlight?: { x: number; y: number; w: number; h: number } | null;
+  /** The latest picture of the team member's own screen, as a data URL. */
+  agentFrame?: string | null;
   /** The customer's chat notification switch: when off, replies do not push to this device. */
   notify?: boolean;
   /** Set when the last message used foul language; show it to the customer, then clear it with `dismissConduct`. */

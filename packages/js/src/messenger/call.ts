@@ -13,6 +13,7 @@ const webrtc: MakeCall = (data, callId, iceServers, onEnd) => {
   return Object.assign(call, {
     onConnected: (fn: () => void) => {
       if (call.audio) call.audio.onplaying = fn;
+      else call.onLive = fn;
     },
   });
 };
@@ -24,7 +25,7 @@ export class MessengerCall {
   muted = false;
   onChange: () => void = () => undefined;
   private peer: ReturnType<MakeCall> | null = null;
-  private readonly data: MessengerData;
+  readonly data: MessengerData;
   private readonly make: MakeCall;
   callId: string | null;
   readonly name: string;

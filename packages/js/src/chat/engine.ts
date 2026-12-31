@@ -350,9 +350,20 @@ export class FtEngageChat {
   private onScreen(action: string, data: string) {
     if (action === 'ask') this.set({ screen: 'asked', screenAskedBy: data || null });
     else if (action === 'on') this.set({ screen: 'on' });
-    else if (action === 'declined' || action === 'stopped') {
-      this.set({ screen: null, point: null });
+    else if (action === 'declined' || action === 'stopped' || action === 'withdrawn') {
+      this.set({ screen: null, point: null, highlight: null });
       if (!this.visible) this.hide();
+    } else if (action === 'highlight') {
+      const [x, y, w, h] = data.split(',').map(Number);
+      if ([x, y, w, h].every(Number.isFinite)) this.set({ highlight: { x: x!, y: y!, w: w!, h: h! } });
+    } else if (action === 'clear') {
+      this.set({ highlight: null, point: null });
+    } else if (action === 'agent_on') {
+      if (this.showsAgentScreen) void this.viewing();
+    } else if (action === 'agent_frame') {
+      if (data.startsWith('data:image/')) this.set({ agentFrame: data });
+    } else if (action === 'agent_off') {
+      this.set({ agentFrame: null });
     } else if (action === 'point') {
       const [x, y] = data.split(',').map(Number);
       if (Number.isFinite(x) && Number.isFinite(y)) this.set({ point: { x: x!, y: y!, at: Date.now() } });
@@ -360,16 +371,40 @@ export class FtEngageChat {
   }
 
   /** Answers the team's ask to see this app's screen. Only the app is shared, masked like replay, never the device. */
-  async answerScreenShare(accept: boolean): Promise<void> {
+  async answerScreenShare(accept: boolean, tools: string[] = []): Promise<void> {
     const c = this.snap.conversation;
     if (!c || this.snap.screen !== 'asked') return;
     this.set({ screen: accept ? 'on' : null });
     try {
-      await this.api.call('POST', '/v1/chat/screen', { conversationId: c.id, action: accept ? 'accept' : 'decline' });
+      await this.api.call('POST', '/v1/chat/screen', { conversationId: c.id, action: accept ? 'accept' : 'decline', ...(accept && tools.length ? { tools } : {}) });
       if (accept) this.goLive();
     } catch {
       this.set({ screen: null });
     }
+  }
+
+  /** Set by a screen that can show the team member's screen; only then is the team told it is being watched. */
+  showsAgentScreen = false;
+
+  private async viewing(): Promise<void> {
+    const c = this.snap.conversation;
+    if (c) await this.api.call('POST', '/v1/chat/screen', { conversationId: c.id, action: 'viewing' }).catch(() => undefined);
+  }
+
+  /** The customer offers to show this app's screen; `tools` is what the team may draw on it. */
+  async shareScreen(tools: string[] = []): Promise<void> {
+    const c = this.snap.conversation;
+    if (!c || c.state === 'ended' || this.snap.screen === 'on') return;
+    if (this.snap.screen !== 'asked') {
+      try {
+        await this.api.call('POST', '/v1/chat/screen', { conversationId: c.id, action: 'offer' });
+      } catch {
+        this.set({ error: 'screen_offer_failed' });
+        return;
+      }
+      this.set({ screen: 'asked' });
+    }
+    await this.answerScreenShare(true, tools);
   }
 
   /** Clears the foul language notice after the customer has seen it. */
@@ -381,7 +416,7 @@ export class FtEngageChat {
   async stopScreenShare(): Promise<void> {
     const c = this.snap.conversation;
     if (!c || !this.snap.screen) return;
-    this.set({ screen: null, point: null });
+    this.set({ screen: null, point: null, highlight: null });
     if (!this.visible) this.hide();
     await this.api.call('POST', '/v1/chat/screen', { conversationId: c.id, action: 'stop' }).catch(() => undefined);
   }
