@@ -28,7 +28,7 @@ class CallRowTile extends StatelessWidget {
       child: InkWell(
         onTap: () => host.select(CallDetailPage(call)),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+          padding: EdgeInsets.fromLTRB(14, 10, host.canCall ? 6 : 14, 10),
           child: Row(
             children: [
               Avatar(colors: c, name: call.agentName, url: call.agentAvatarUrl),
