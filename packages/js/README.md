@@ -96,6 +96,16 @@ A launcher and panel in a shadow root, with replies, photos, voice notes, read t
 
 **Colours, reps and notifications (0.26).** The widget takes every colour from the console's palette, in light and dark mode. In a chat with a person the header shows the rep's photo and name; while the AI answers, an "AI assistant" badge. The ⋮ menu has a "Chat notifications" switch (`chat.setNotifications(on)` in your own screen).
 
+### Messenger
+
+```ts
+import { startMessenger } from '@ft-engage/sdk/web';
+
+startMessenger({ chatKey: 'ck_live_…', endpoint: 'https://api.example.com', liveEndpoint: 'wss://live.example.com/v1/graphql/ws' });
+```
+
+It takes the same options as the chat widget, plus `help` (your article source) and `onOpenUpdate`. Voice calls and live updates need `liveEndpoint`. Screen sharing is not available on the web: a request from the team is declined with a note to the customer.
+
 ## In-app messages (0.27)
 
 `autoTrack(engage)` draws the messages you build in the console: cards, banners, sheets, full screens, carousels and image areas with buttons. Tell it what your buttons should do:

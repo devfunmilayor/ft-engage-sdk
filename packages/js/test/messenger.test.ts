@@ -1,0 +1,162 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseHTML } from 'linkedom';
+import { FtEngageChat } from '../src/index.ts';
+import { MessengerData } from '../src/messenger/data.ts';
+import { mountMessenger } from '../src/messenger/widget.ts';
+
+const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../../contracts/fixtures/valid/${name}.json`, import.meta.url), 'utf8'));
+const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+
+const server = (change: (replies: Record<string, any>) => void = () => undefined) => {
+  const session = { ...fixture('chatsession-messenger'), expiresAt: new Date(Date.now() + 3600_000).toISOString() };
+  const state = fixture('chatstate-quiet');
+  state.features.walkthrough.done = true;
+  const replies: Record<string, any> = {
+    'POST /v1/chat/session': session,
+    'GET /v1/chat/state': state,
+    'GET /v1/chat/history': fixture('chathistory-page'),
+    'GET /v1/chat/calls': fixture('chatcalls-page'),
+    'GET /v1/chat/inbox': fixture('chatinbox-page'),
+    'GET /v1/chat/messages': { conversation: session.conversations[0], messages: [], more: false },
+    'POST /v1/chat/calls': fixture('chatcallaction-ringing'),
+  };
+  change(replies);
+  const requests: string[] = [];
+  const bodies: Record<string, any> = {};
+  const fetch = async (url: string, init: any = {}) => {
+    const key = `${init.method ?? 'GET'} ${new URL(url).pathname}`;
+    requests.push(key);
+    if (init.body) bodies[key] = JSON.parse(init.body);
+    return { status: 200, json: async () => replies[key] ?? {} };
+  };
+  return { replies, requests, bodies, fetch: fetch as any };
+};
+
+const start = (s: ReturnType<typeof server>) => FtEngageChat.start({ chatKey: 'ck_test_key', endpoint: 'https://api.test', fetch: s.fetch });
+
+const dom = () => {
+  const { window, document } = parseHTML('<html><body></body></html>');
+  Object.assign(globalThis, { window, document, Audio: class {} });
+};
+
+const click = (el: Element | null | undefined) => {
+  assert.ok(el, 'the control is on screen');
+  el.dispatchEvent(new (globalThis as any).window.Event('click'));
+};
+
+test('the messenger says what it is, reads the switches and keeps unknown values unknown', async () => {
+  const s = server();
+  const chat = await start(s);
+  const data = new MessengerData(chat, { jitter: () => 0, presenceMs: 40 });
+  await data.start();
+  assert.deepEqual(s.bodies['POST /v1/chat/session'].client, { messenger: 1 });
+  assert.equal(data.snapshot.status, 'ready');
+  assert.equal(data.snapshot.teamOnline, true);
+  await data.loadHistory();
+  await tick(80);
+  assert.equal(data.snapshot.teamOnline, null);
+  assert.ok(data.snapshot.history!.every((h) => h.agentOnline === null));
+  data.dispose();
+  chat.dispose();
+});
+
+test('a paused session sends nothing to chat routes until a settings event reopens it', async () => {
+  const s = server((r) => {
+    r['POST /v1/chat/session'] = { ...r['POST /v1/chat/session'], state: 'paused', conversations: [] };
+    r['GET /v1/chat/state'] = { ...r['GET /v1/chat/state'], state: 'paused' };
+  });
+  const chat = await start(s);
+  const data = new MessengerData(chat, { jitter: () => 0 });
+  await data.start();
+  chat.send('held back');
+  chat.show();
+  await tick();
+  const chatRoutes = () => s.requests.filter((r) => /messages|history|read/.test(r));
+  assert.deepEqual(chatRoutes(), []);
+  assert.equal(data.snapshot.status, 'paused');
+  s.replies['POST /v1/chat/session'] = { ...s.replies['POST /v1/chat/session'], state: 'active' };
+  s.replies['GET /v1/chat/state'] = { ...s.replies['GET /v1/chat/state'], state: 'active' };
+  data.overview(['settings']);
+  await tick(60);
+  assert.equal(data.snapshot.status, 'ready');
+  assert.ok(chatRoutes().length > 0);
+  data.dispose();
+  chat.dispose();
+});
+
+test('the widget shows chats, calls and updates, and hides what is switched off', async () => {
+  dom();
+  const s = server();
+  const chat = await start(s);
+  const m = mountMessenger(chat, { open: true, jitter: () => 0 });
+  await m.ready;
+  await tick();
+  const q = (sel: string) => m.root.querySelector(sel);
+  const text = () => m.root.querySelector('.msgr')!.textContent!;
+  assert.match(text(), /Transfer not received/);
+  click(q('[data-tour="tab-calls"]'));
+  await tick();
+  assert.match(text(), /Received, 4 min 12 s/);
+  assert.ok(s.requests.includes('POST /v1/chat/calls/seen'));
+  click(q('[data-tour="tab-updates"]'));
+  await tick();
+  click(q('.read-all'));
+  await tick();
+  assert.ok(s.requests.includes('POST /v1/chat/inbox/read'));
+  s.replies['GET /v1/chat/state'].features = { ...s.replies['GET /v1/chat/state'].features, calls: false, inbox: false };
+  m.data.overview(['settings']);
+  await tick(60);
+  assert.equal(q('[data-tour="tab-calls"]'), null);
+  assert.equal(q('[data-tour="tab-updates"]'), null);
+  m.destroy();
+  chat.dispose();
+});
+
+test('a call asks for consent first, then is placed and can be ended', async () => {
+  dom();
+  const s = server();
+  const chat = await start(s);
+  const started: boolean[] = [];
+  const m = mountMessenger(chat, { open: true, jitter: () => 0, makeCall: () => ({ start: async (offerer: boolean) => void started.push(offerer), mute: () => undefined, hangUp: async () => undefined }) });
+  (m.data as any).link = { subscribe: () => () => undefined };
+  await m.ready;
+  await tick();
+  const q = (sel: string) => m.root.querySelector(sel);
+  click(q('[data-tour="tab-calls"]'));
+  await tick();
+  click(q('.call-us'));
+  await tick();
+  assert.match(q('.sheet')!.textContent!, /This call is recorded/);
+  assert.ok(!s.requests.includes('POST /v1/chat/calls'));
+  click(q('.sheet .yes'));
+  await tick();
+  assert.ok(s.requests.includes('POST /v1/chat/calls'));
+  assert.deepEqual(started, [false]);
+  click(q('.callscreen .hang'));
+  await tick();
+  assert.equal(q('.callscreen'), null);
+  assert.ok(s.requests.some((r) => r.endsWith('/end')));
+  m.destroy();
+  chat.dispose();
+});
+
+test('the walkthrough shows once and skipping it is saved', async () => {
+  dom();
+  const s = server((r) => (r['GET /v1/chat/state'].features.walkthrough.done = false));
+  const chat = await start(s);
+  const m = mountMessenger(chat, { open: true, jitter: () => 0 });
+  await m.ready;
+  await tick(40);
+  const q = (sel: string) => m.root.querySelector(sel);
+  assert.match(q('.coach')!.textContent!, /Welcome to Marula support/);
+  click(q('.coach .next'));
+  assert.match(q('.coach')!.textContent!, /Every chat is kept/);
+  click(q('.coach .skip'));
+  await tick();
+  assert.equal(q('.coach'), null);
+  assert.deepEqual(s.bodies['PUT /v1/chat/tour'], { version: 1, status: 'skipped', step: 1 });
+  m.destroy();
+  chat.dispose();
+});

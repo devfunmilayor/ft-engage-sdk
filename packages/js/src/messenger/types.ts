@@ -1,0 +1,72 @@
+export type Tab = 'chats' | 'calls' | 'updates' | 'help';
+export type CallFilter = 'all' | 'missed' | 'received' | 'dialled';
+
+export interface Features {
+  chats: boolean;
+  calls: boolean;
+  customerCalls: boolean;
+  history: boolean;
+  inbox: boolean;
+  help: boolean;
+  attachments: boolean;
+  voiceNotes: boolean;
+  screenShare: boolean;
+  assistant: boolean;
+  walkthrough: { on: boolean; version: number; done: boolean; step: number; text: Record<string, string> };
+  tabs: { order: Tab[]; first: Tab | null };
+  replyTime: string | null;
+}
+
+export interface Badges {
+  chats: number | null;
+  missedCalls: number | null;
+  inbox: number | null;
+}
+
+export interface HistoryItem {
+  id: string;
+  title: string | null;
+  state: string;
+  agentName: string | null;
+  agentAvatarUrl: string | null;
+  agentOnline: boolean | null;
+  lastMessage: { author: string; kind: string; preview: string; deleted?: boolean } | null;
+  unread: number;
+  lastMessageAt: string;
+  canReply?: boolean;
+  thisDevice?: boolean;
+}
+
+export interface CallItem {
+  id: string;
+  conversationId: string;
+  chatTitle: string | null;
+  direction: 'missed' | 'dialled' | 'received';
+  reason: string | null;
+  startedAt: string;
+  seconds: number | null;
+  agentName: string | null;
+}
+
+export interface ActiveCall {
+  id: string;
+  conversationId: string;
+  status: string;
+  startedBy: string;
+  agentName: string | null;
+}
+
+export interface HelpArticle {
+  id: string;
+  title: string;
+  topic: string;
+  summary: string;
+  steps: string[];
+}
+
+export interface HelpSource {
+  search(query: string): Promise<HelpArticle[]>;
+  helpful?(id: string, yes: boolean): void;
+}
+
+export const NO_FEATURES: Features = { chats: true, calls: false, customerCalls: false, history: false, inbox: false, help: false, attachments: true, voiceNotes: true, screenShare: false, assistant: false, walkthrough: { on: false, version: 1, done: false, step: 0, text: {} }, tabs: { order: ['chats'], first: null }, replyTime: null };
