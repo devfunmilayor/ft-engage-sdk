@@ -20,8 +20,9 @@ private func looksLikeError(_ text: String) -> Bool {
     errorWords.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) != nil
 }
 
-/// Reads what is on screen in UIKit, in words. Field values and the words of table and collection cells are never read.
-@MainActor public func readScreen(window: UIWindow? = nil) -> ScreenContent {
+/// Reads what is on screen in UIKit, in words. Field values are never read; with `strict`, the words of table and
+/// collection cells are not either.
+@MainActor public func readScreen(window: UIWindow? = nil, strict: Bool = false) -> ScreenContent {
     let key = window ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first { $0.isKeyWindow } }.first
     var content = ScreenContent()
     guard let root = key else { return content }
@@ -63,7 +64,7 @@ private func looksLikeError(_ text: String) -> Bool {
         default:
             break
         }
-        let row = inRow || view is UITableViewCell || view is UICollectionViewCell
+        let row = inRow || (strict && (view is UITableViewCell || view is UICollectionViewCell))
         for sub in view.subviews { visit(sub, inButton: inButton || view is UIControl, inRow: row) }
     }
     if let view = visibleVC?.view { visit(view, inButton: false, inRow: false) }
@@ -168,6 +169,7 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
         guard engageInstance == nil else { return }
         engageInstance = engage
         Task { await engage.reportAppleSearchAds() }
+        Task { await engage.refreshScreenRules() }
         if let original = class_getInstanceMethod(UIViewController.self, #selector(UIViewController.viewDidAppear(_:))),
            let swizzled = class_getInstanceMethod(UIViewController.self, #selector(UIViewController.ftEngage_viewDidAppear(_:))) {
             method_exchangeImplementations(original, swizzled)
@@ -178,14 +180,12 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
             previousExceptionHandler?(exception)
         }
         timer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: true) { _ in
-            MainActor.assumeIsolated {
-                let content = readScreen()
-                Task {
-                    switch await engage.content(content) {
-                    case .error(let message): await FtEngageUIKit.frame(engage, .error, error: message)
-                    case .changed: await FtEngageUIKit.frame(engage, .change)
-                    case .none: break
-                    }
+            Task { @MainActor in
+                let content = readScreen(strict: await engage.strictMasking)
+                switch await engage.content(content) {
+                case .error(let message): await FtEngageUIKit.frame(engage, .error, error: message)
+                case .changed: await FtEngageUIKit.frame(engage, .change)
+                case .none: break
                 }
             }
         }

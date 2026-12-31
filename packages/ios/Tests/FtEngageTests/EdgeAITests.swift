@@ -94,7 +94,9 @@ final class EdgeAITests: XCTestCase {
         let clock = Clock()
         var config = EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com")!)
         config.ai = false
-        let engage = try FtEngage(config: config, storage: MemoryStorage(), transport: t, now: { clock.date })
+        let storage = MemoryStorage()
+        storage.set("screen.strict", "off")
+        let engage = try FtEngage(config: config, storage: storage, transport: t, now: { clock.date })
         _ = await engage.loadAi()
         let shown = Shown()
         _ = engage.inApp?.subscribe { m in shown.add(m.title) }
@@ -124,7 +126,9 @@ final class NamesWithoutEdgeAITests: XCTestCase {
         let t = ServingModels()
         var config = EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com")!)
         config.ai = false
-        let engage = try FtEngage(config: config, storage: MemoryStorage(), transport: t)
+        let storage = MemoryStorage()
+        storage.set("screen.strict", "off")
+        let engage = try FtEngage(config: config, storage: storage, transport: t)
         await engage.screen("Transfer")
         await engage.content(ScreenContent(
             title: "Welcome back Chiamaka Okonkwo",

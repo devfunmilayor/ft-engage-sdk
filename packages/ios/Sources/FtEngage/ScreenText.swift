@@ -42,3 +42,9 @@ public func screenText(_ value: String, max: Int = 120, names: ((String) -> Stri
     let named = names?(value) ?? hideNames(value)
     return redactText(named, max: max).map { cover($0, dated: value.contains(where: \.isNumber)) }
 }
+
+/// `value` as it may be sent: `screenText` when `strict`, otherwise names, emails, money and long numbers masked.
+public func shownText(_ value: String, strict: Bool, max: Int = 120, names: ((String) -> String)? = nil) -> String? {
+    if strict { return screenText(value, max: max, names: names) }
+    return redactText(names?(value) ?? hideNames(value), max: max)
+}

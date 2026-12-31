@@ -201,6 +201,7 @@ public actor FtEngage {
         storage.set("install", id)
         installId = id
         deviceSecret = keptDeviceSecret(storage)
+        screenRules = ScreenRules(storage: storage)
         userId = storage.get("user")
         renderer = storage.get("inapp.renderer") == String(inAppRenderer) ? inAppRenderer : nil
         slots = EngageSlotSeen.load(storage.get("slots.seen"))
@@ -542,6 +543,23 @@ public actor FtEngage {
         return sid!
     }
 
+    private var screenRules: ScreenRules
+
+    /// Whether the project masks names and addresses more strictly. True until the server has said.
+    public var strictMasking: Bool { screenRules.strict }
+
+    /// Reads the project's masking setting, and keeps reading it. Called by whatever reads words off the screen.
+    public func refreshScreenRules() async {
+        screenRules.wanted = true
+        guard canCollect, let reader = transport as? EngageReader, screenRules.claim(now()) else { return }
+        var base = config.endpoint.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        var headers = ["authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret]
+        headers["x-engage-app"] = config.appId
+        guard let (status, body) = try? await reader.get(URL(string: base + "/v1/sdk/settings")!, headers: headers) else { return }
+        screenRules.answer(status, body, storage: storage)
+    }
+
     /// False while consent is required and not granted. Nothing is queued or sent then.
     public var canCollect: Bool { !config.requireConsent || consent == "granted" }
 
@@ -550,6 +568,7 @@ public actor FtEngage {
         consent = granted ? "granted" : "denied"
         storage.set("consent", consent)
         inApp?.setConsented(canCollect)
+        if screenRules.wanted { await refreshScreenRules() }
         if granted {
             await flush(force: true)
             return
@@ -879,7 +898,9 @@ public actor FtEngage {
     @discardableResult
     public func content(_ content: ScreenContent) -> ContentChange {
         guard screenName != nil, !entering else { return .none }
-        let n = content.normalised()
+        Task { await refreshScreenRules() }
+        guard screenRules.known else { return .none }
+        let n = content.normalised(strict: screenRules.strict)
         guard !n.empty, n.fingerprint != fingerprint, contentOnScreen < 30 else { return .none }
         fingerprint = n.fingerprint
         contentOnScreen += 1
@@ -931,7 +952,7 @@ public actor FtEngage {
         let session = active()
         let cx = (min(1, max(0, x)) * 1000).rounded() / 1000
         let cy = (min(1, max(0, y)) * 1000).rounded() / 1000
-        let clean = label.flatMap { keyLabel($0) ? nil : screenText($0, max: 32, names: withoutNames) }
+        let clean = label.flatMap { keyLabel($0) ? nil : shownText($0, strict: screenRules.strict, max: 32, names: withoutNames) }
         trail.add(clean.map { "tap \($0)" } ?? "tap")
         var props: [String: Any] = ["sid": session, "x": cx, "y": cy]
         if let width, let height, width > 0, height > 0 {
@@ -1175,7 +1196,9 @@ public actor FtEngage {
     }
 
     public func flush(force: Bool = false) async {
-        guard canCollect, force || now() >= retryAt else { return }
+        guard canCollect else { return }
+        if screenRules.wanted { await refreshScreenRules() }
+        guard force || now() >= retryAt else { return }
         if config.sync, !syncOff {
             switch await syncNow() {
             case .some(false): return
