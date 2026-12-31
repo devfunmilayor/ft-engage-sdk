@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Each part of an in-app message (heading, text, picture, button, divider, spacer, rating, countdown, code) can have its own width, height and space above, chosen in the console. No part's size changes another's. A part is never wider than the screen, and words in a fixed height scroll. Messages without these sizes are drawn as before. Adds the optional `box` field on in-app design blocks and the `in_app_element_size` conformance fixtures.
+
 ## 0.42.0
 
 - Edge AI recipe: names are masked in `buttons`, `fields`, `errors` and tap labels too, and every SDK carries the `person-name` model so that masking does not depend on Edge AI. No schema changes.
