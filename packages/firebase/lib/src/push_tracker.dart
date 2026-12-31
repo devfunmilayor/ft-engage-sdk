@@ -9,10 +9,8 @@ import 'push_messages.dart';
 
 export 'push_messages.dart';
 
-typedef PushTrack = Future<void> Function(
-  String name, {
-  Map<String, Object?> props,
-});
+typedef PushTrack =
+    Future<void> Function(String name, {Map<String, Object?> props});
 
 /// Reports what happens to FT.Engage notifications on this device.
 ///
