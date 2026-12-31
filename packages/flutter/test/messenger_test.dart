@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ft_engage_flutter/ft_engage_flutter.dart';
-import 'package:ft_engage_flutter/src/insights/screen_reader.dart';
 
 Map<String, dynamic> _fixture(String name) =>
     jsonDecode(
