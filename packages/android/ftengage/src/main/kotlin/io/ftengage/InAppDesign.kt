@@ -92,7 +92,7 @@ internal data class DesignStyle(
 internal data class DarkColors(val background: String? = null, val text: String? = null, val accent: String? = null, val buttonText: String? = null)
 
 /** Where one block sits, used by designs that match the app. Neighbours with the same [row] sit side by side. */
-internal data class BlockLayout(val align: String? = null, val row: Int? = null, val font: InAppFont? = null)
+internal data class BlockLayout(val align: String? = null, val row: Int? = null, val font: InAppFont? = null, val box: InAppBlockBox? = null)
 
 /** A version 2 design: a layout, pages of blocks, a style and, for custom messages, the app's own payload. */
 class InAppDesign internal constructor(
@@ -170,7 +170,7 @@ class InAppDesign internal constructor(
             val j = raw as? JSONObject
             val align = (j?.opt("align") as? String)?.takeIf { it in setOf("start", "center", "end", "justify") && (it != "justify" || block is DesignBlock.Body) }
             val worded = block !is DesignBlock.Image && block !is DesignBlock.Spacer && block != DesignBlock.Divider
-            return BlockLayout(align, (j?.opt("row") as? Int)?.takeIf { it in 1..12 }, InAppFont.parse(j?.opt("font")).takeIf { worded })
+            return BlockLayout(align, (j?.opt("row") as? Int)?.takeIf { it in 1..12 }, InAppFont.parse(j?.opt("font")).takeIf { worded }, InAppBlockBox.parse(j?.optJSONObject("box")))
         }
 
         private fun darkColors(raw: JSONObject?): DarkColors? {

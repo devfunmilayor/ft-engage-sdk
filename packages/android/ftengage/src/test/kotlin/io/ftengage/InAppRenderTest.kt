@@ -106,6 +106,25 @@ class InAppRenderTest {
         assertEquals(Color.parseColor("#FFEEDD"), texts[0].currentTextColor)
     }
 
+    @Test fun aSizedPartLeavesTheOthersAsTheyWere() {
+        for (adapt in listOf(false, true)) {
+            fun design(box: JSONObject?) = JSONObject().put("version", 2).put("layout", "modal").put("pages", org.json.JSONArray().put(JSONObject().put("blocks", org.json.JSONArray()
+                .put(JSONObject().put("type", "heading").put("text", "Sized parts"))
+                .put(JSONObject().put("type", "button").put("label", "Buy now").put("actions", org.json.JSONArray().put(JSONObject().put("type", "close"))).also { if (box != null) it.put("box", JSONObject().put("phone", box)) })
+                .put(JSONObject().put("type", "button").put("label", "Later").put("actions", org.json.JSONArray().put(JSONObject().put("type", "close")))))))
+                .also { if (adapt) it.put("adapt", 1) }
+            fun sizes(d: JSONObject, name: String): List<Pair<Int, Int>> {
+                val (_, layer, _) = show(d, name)
+                val texts = layer.all().filterIsInstance<TextView>().toList()
+                return listOf("Buy now", "Later").map { label -> texts.first { it.text.toString() == label }.let { it.width to it.height } }
+            }
+            val plain = sizes(design(null), "element_plain_$adapt")
+            val sized = sizes(design(JSONObject().put("width", 150).put("height", 90)), "element_sized_$adapt")
+            assertEquals("the chosen button", 450 to 270, sized[0])
+            assertEquals("the other button", plain[1], sized[1])
+        }
+    }
+
     @Test fun theCloseButtonDismissesOnceAndSpeaksForTalkBack() {
         val (_, layer, c) = show(fixture("modal"), "close")
         val close = layer.all().filterIsInstance<TextView>().first { it.contentDescription == "Close" }
