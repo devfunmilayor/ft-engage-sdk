@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ft_engage_flutter/ft_engage_flutter.dart';
+import 'package:ft_engage_flutter/src/insights/engage_insights.dart';
 
 Map<String, dynamic> _fixture(String name) =>
     jsonDecode(
@@ -94,7 +96,32 @@ List<String> _words() {
   return [...digest.texts, ...digest.buttons, ?digest.title];
 }
 
+String? _tapped(WidgetTester tester, Finder finder) {
+  final result = HitTestResult();
+  WidgetsBinding.instance.hitTestInView(
+    result,
+    tester.getCenter(finder),
+    tester.view.viewId,
+  );
+  return readTap(result).label;
+}
+
 void main() {
+  testWidgets('a tap anywhere on the messenger carries no words', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _open(tester, _Server());
+    expect(_tapped(tester, find.text('Calls')), isNull);
+    await tester.tap(find.text('Transfer not received'));
+    await _pump(tester);
+    expect(_tapped(tester, find.byTooltip('Chat details')), isNull);
+    await tester.tap(find.byTooltip('Chat details'));
+    await _pump(tester);
+    expect(_tapped(tester, find.text('Search in this chat')), isNull);
+    semantics.dispose();
+  });
+
   testWidgets('nothing on the messenger is read as screen text', (
     tester,
   ) async {

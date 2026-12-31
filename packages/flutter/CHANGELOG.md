@@ -3,7 +3,7 @@
 ## 0.43.0
 
 - `EngageMessenger.open` opens the new messenger: chats, calls, updates and help, a new composer, voice calls, screen sharing with a red stop bar, and a short walkthrough. Phone and tablet, light and dark. `EngageChatScreen`, `EngageSupportChat` and `EngageInbox` work as before. The messenger needs a server with the messenger endpoints; the older chat screens work with the server you have.
-- Nothing on the messenger, its sheets or its call card is read as screen text.
+- Nothing on the messenger, its sheets or its call card is read as screen text, and a tap there carries no words.
 - The bar shown while sharing the app is now a full width red bar, and the team can highlight part of the screen.
 - Chat: an upload or message the server refuses for good (for example attachments switched off) is marked failed and no longer blocks what is queued behind it.
 - A new project setting, off by default, masks names and addresses in screen text more strictly. While it is off, screen text, tap labels, field names and list rows are read and masked as before. While it is on, an address drops the whole piece of text and any capitalised word that is not a common interface word is covered (so product names, places and unusual words are covered too, and apps written in other languages will show little screen text), and words in list tiles, data tables and built lists and grids are not read. Until a new install has read the setting it sends no screen contents, so deploy a server with `GET /v1/sdk/settings` before shipping this.

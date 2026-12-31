@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
 import '../insights/frame_capture.dart';
+import '../insights/own_screens.dart';
 import 'chat_bits.dart';
 import 'share_bar.dart';
 import 'share_highlight.dart';
@@ -165,10 +166,12 @@ class _EngageScreenShareState extends State<EngageScreenShare> {
             left: 0,
             right: 0,
             top: _snap.screen == 'on' ? 0 : -160,
-            child: ShareBar(
-              text: 'Sharing this app with $team',
-              topInset: MediaQueryData.fromView(View.of(context)).padding.top,
-              onStop: () => chat?.stopScreenShare(),
+            child: ConversationContent(
+              child: ShareBar(
+                text: 'Sharing this app with $team',
+                topInset: MediaQueryData.fromView(View.of(context)).padding.top,
+                onStop: () => chat?.stopScreenShare(),
+              ),
             ),
           ),
           AnimatedPositioned(
@@ -179,14 +182,16 @@ class _EngageScreenShareState extends State<EngageScreenShare> {
             bottom: _snap.screen == 'asked'
                 ? MediaQueryData.fromView(View.of(context)).padding.bottom + 12
                 : -900,
-            child: _Consent(
-              who: _snap.screenAskedBy ?? team,
-              accent: accent,
-              onShare: () => chat?.answerScreenShare(
-                accept: true,
-                tools: EngageScreenShare.tools,
+            child: ConversationContent(
+              child: _Consent(
+                who: _snap.screenAskedBy ?? team,
+                accent: accent,
+                onShare: () => chat?.answerScreenShare(
+                  accept: true,
+                  tools: EngageScreenShare.tools,
+                ),
+                onNo: () => chat?.answerScreenShare(accept: false),
               ),
-              onNo: () => chat?.answerScreenShare(accept: false),
             ),
           ),
         ],

@@ -5,6 +5,7 @@ import 'package:ft_engage_core/ft_engage_core.dart';
 
 import '../chat/chat_style.dart';
 import '../chat/engage_screen_share.dart';
+import '../insights/own_screens.dart';
 import 'colors.dart';
 import 'call_start.dart';
 import 'floating_call.dart';
@@ -161,8 +162,11 @@ class _EngageMessengerState extends State<EngageMessenger>
       Builder(builder: _page),
       family: widget.options.fontFamily,
     );
-    if (EngageScreenShare.wraps(context)) return page;
-    return EngageScreenShare(chat: chat, child: page);
+    return ConversationContent(
+      child: EngageScreenShare.wraps(context)
+          ? page
+          : EngageScreenShare(chat: chat, child: page),
+    );
   }
 
   Widget _page(BuildContext context) {

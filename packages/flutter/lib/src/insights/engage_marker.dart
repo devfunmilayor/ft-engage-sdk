@@ -1,7 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-enum MarkerKind { target, sensitive, visible, secure }
+enum MarkerKind { target, sensitive, visible, secure, conversation }
 
 class EngageTarget extends SingleChildRenderObjectWidget {
   const EngageTarget({

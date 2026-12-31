@@ -5,6 +5,7 @@ import 'package:ft_engage_core/ft_engage_core.dart';
 
 import '../chat/chat_capture.dart';
 import '../chat/chat_rating.dart';
+import '../insights/own_screens.dart';
 import 'chat_info.dart';
 import 'composer.dart';
 import 'host.dart';
@@ -57,13 +58,15 @@ class _ThreadViewState extends State<ThreadView> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => RatingSheet(
-        colors: host.colors.chat,
-        onRate: (r, comment) =>
-            host.chat.rate(r, comment: comment.isEmpty ? null : comment),
-        emojiBase:
-            host.options.emojiBase ??
-            'https://fonts.gstatic.com/s/e/notoemoji/latest',
+      builder: (_) => ConversationContent(
+        child: RatingSheet(
+          colors: host.colors.chat,
+          onRate: (r, comment) =>
+              host.chat.rate(r, comment: comment.isEmpty ? null : comment),
+          emojiBase:
+              host.options.emojiBase ??
+              'https://fonts.gstatic.com/s/e/notoemoji/latest',
+        ),
       ),
     );
   }
