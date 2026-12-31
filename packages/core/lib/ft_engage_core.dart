@@ -48,6 +48,13 @@ export 'src/trail.dart';
 export 'src/transport.dart';
 export 'src/chat/chat_api.dart'
     show ChatHttp, DefaultChatHttp, ChatPaused, ChatProblem;
-export 'src/chat/chat_engine.dart' show FtEngageChat;
+export 'src/chat/chat_engine.dart' show FtEngageChat, FtEngageChatMessenger;
 export 'src/chat/chat_models.dart';
 export 'src/chat/documents.dart';
+export 'src/messenger/api.dart';
+export 'src/messenger/calls.dart';
+export 'src/messenger/features.dart';
+export 'src/messenger/items.dart';
+export 'src/messenger/messenger.dart';
+export 'src/messenger/snapshot.dart';
+export 'src/messenger/socket.dart';

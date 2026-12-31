@@ -60,6 +60,7 @@ class ChatMeta {
     this.seconds,
     this.callId,
     this.callStatus,
+    this.callReason,
   });
 
   factory ChatMeta.fromJson(Map<String, dynamic> j) => ChatMeta(
@@ -71,6 +72,7 @@ class ChatMeta {
     seconds: (j['seconds'] as num?)?.toInt(),
     callId: j['callId'] as String?,
     callStatus: j['callStatus'] as String?,
+    callReason: j['callReason'] as String?,
   );
 
   final String event;
@@ -85,6 +87,7 @@ class ChatMeta {
   final int? seconds;
   final String? callId;
   final String? callStatus;
+  final String? callReason;
 
   Map<String, Object?> toJson() => {
     'event': event,
@@ -95,6 +98,7 @@ class ChatMeta {
     'seconds': ?seconds,
     'callId': ?callId,
     'callStatus': ?callStatus,
+    'callReason': ?callReason,
   };
 }
 
@@ -459,6 +463,9 @@ class ChatSnapshot {
     this.point,
     this.notify = true,
     this.conduct,
+    this.highlight,
+    this.agentFrame,
+    this.agentSharing = false,
   });
 
   final String status;
@@ -487,6 +494,13 @@ class ChatSnapshot {
   /// Set when the last message used foul language; show it to the customer, then clear it with `dismissConduct`.
   final ChatConduct? conduct;
 
+  /// The area the team marked on the shared screen, as fractions of its size.
+  final ({double x, double y, double w, double h})? highlight;
+
+  /// The latest picture of the team member's own screen, as a data URL.
+  final String? agentFrame;
+  final bool agentSharing;
+
   ChatMessage? byId(String? id) {
     if (id == null) return null;
     for (final m in messages) {
@@ -511,6 +525,9 @@ class ChatSnapshot {
     ({double x, double y, DateTime at})? Function()? point,
     bool? notify,
     ChatConduct? Function()? conduct,
+    ({double x, double y, double w, double h})? Function()? highlight,
+    String? Function()? agentFrame,
+    bool? agentSharing,
   }) => ChatSnapshot(
     status: status ?? this.status,
     theme: theme ?? this.theme,
@@ -527,6 +544,9 @@ class ChatSnapshot {
     point: point == null ? this.point : point(),
     notify: notify ?? this.notify,
     conduct: conduct == null ? this.conduct : conduct(),
+    highlight: highlight == null ? this.highlight : highlight(),
+    agentFrame: agentFrame == null ? this.agentFrame : agentFrame(),
+    agentSharing: agentSharing ?? this.agentSharing,
   );
 }
 
@@ -535,7 +555,7 @@ List<ChatMessage> mergeChatMessages(List<ChatMessage> a, List<ChatMessage> b) {
   final stored = <String, ChatMessage>{};
   final pending = <String, ChatMessage>{};
   for (final m in [...a, ...b]) {
-    if (m.pending) {
+    if (m.pending || m.failed) {
       if (m.clientId != null) pending[m.clientId!] = m;
     } else {
       stored[m.id] = m;

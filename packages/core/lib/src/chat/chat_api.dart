@@ -12,6 +12,9 @@ class ChatPaused implements Exception {
   final String state;
 }
 
+bool chatSessionRefused(String code) =>
+    code == 'identity_required' || code == 'device_proof_required';
+
 class ChatProblem implements Exception {
   const ChatProblem(this.status, this.code);
   final int status;
@@ -71,6 +74,7 @@ class ChatSession {
     required this.dataSaver,
     required this.blockScreenshots,
     required this.conversations,
+    this.raw = const {},
   });
   final String token;
   final DateTime expiresAt;
@@ -78,6 +82,7 @@ class ChatSession {
   final bool dataSaver;
   final bool blockScreenshots;
   final List<ChatConversation> conversations;
+  final Map<String, dynamic> raw;
 }
 
 /// /v1/chat with an hour-long session from the chat key, renewed before it runs out.
@@ -115,6 +120,17 @@ class ChatApi {
 
   /// The customer's chat notification switch, sent with each session.
   bool notify = true;
+  bool messenger = false;
+  bool _askedAsMessenger = false;
+  bool _askingAsMessenger = false;
+
+  bool get paused => _session?.raw['state'] == 'paused';
+
+  static bool _worksPaused(String path) => [
+    '/v1/chat/state',
+    '/v1/chat/inbox',
+    '/v1/chat/tour',
+  ].any(path.startsWith);
 
   String get token => _session?.token ?? '';
 
@@ -129,10 +145,22 @@ class ChatApi {
 
   Future<ChatSession> open({bool force = false}) {
     final s = _session;
-    if (!force && s != null && s.expiresAt.difference(_now()).inMinutes >= 5) {
+    if (!force &&
+        s != null &&
+        _askedAsMessenger == messenger &&
+        s.expiresAt.difference(_now()).inMinutes >= 5) {
       return Future.value(s);
     }
-    return _opening ??= () async {
+    final running = _opening;
+    if (running != null && _askingAsMessenger != messenger) {
+      return running.then(
+        (_) => open(force: force),
+        onError: (Object _) => open(force: force),
+      );
+    }
+    if (running != null) return running;
+    final asMessenger = _askingAsMessenger = messenger;
+    return _opening = () async {
       try {
         final (status, body) = await http.send(
           'POST',
@@ -148,6 +176,7 @@ class ChatApi {
             'userHash': ?userHash,
             'userHashExpiresAt': ?userHashExpiresAt,
             'notify': notify,
+            if (asMessenger) 'client': {'messenger': 1},
           }),
         );
         final j = _json(body);
@@ -159,7 +188,9 @@ class ChatApi {
           throw ChatProblem(status, j['error'] as String? ?? 'session_failed');
         }
         final o = (j['options'] as Map?)?.cast<String, dynamic>() ?? const {};
+        _askedAsMessenger = asMessenger;
         return _session = ChatSession(
+          raw: j,
           token: j['token'] as String,
           expiresAt: DateTime.parse(j['expiresAt'] as String),
           theme: ChatTheme.fromJson(
@@ -184,7 +215,10 @@ class ChatApi {
     Map<String, Object?>? body,
     bool retried = false,
   ]) async {
-    await open();
+    final session = await open();
+    if (session.raw['state'] == 'paused' && !_worksPaused(path)) {
+      throw const ChatPaused('paused');
+    }
     final (status, text) = await http.send(method, Uri.parse('$base$path'), {
       'authorization': 'Bearer $token',
       if (body != null) 'content-type': 'application/json',

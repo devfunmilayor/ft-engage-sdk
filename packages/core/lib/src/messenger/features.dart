@@ -1,0 +1,107 @@
+import 'json.dart';
+
+enum MessengerTab { chats, calls, updates, help }
+
+class WalkthroughInfo {
+  const WalkthroughInfo({
+    this.on = false,
+    this.version = 1,
+    this.done = false,
+    this.step = 0,
+    this.text = const {},
+  });
+
+  factory WalkthroughInfo.fromJson(Map<String, dynamic> j) => WalkthroughInfo(
+    on: j['on'] == true,
+    version: asInt(j['version']) ?? 1,
+    done: j['done'] == true,
+    step: asInt(j['step']) ?? 0,
+    text: {
+      for (final e in (asMap(j['text']) ?? const {}).entries)
+        if (e.value is String) e.key: e.value as String,
+    },
+  );
+
+  final bool on;
+  final int version;
+  final bool done;
+  final int step;
+  final Map<String, String> text;
+}
+
+class MessengerFeatures {
+  const MessengerFeatures({
+    this.chats = true,
+    this.calls = false,
+    this.customerCalls = false,
+    this.history = false,
+    this.inbox = false,
+    this.tickets = false,
+    this.help = false,
+    this.attachments = true,
+    this.voiceNotes = true,
+    this.screenShare = true,
+    this.assistant = false,
+    this.walkthrough = const WalkthroughInfo(),
+    this.order = const [MessengerTab.chats],
+    this.first,
+    this.replyTime,
+  });
+
+  factory MessengerFeatures.fromJson(Map<String, dynamic> j) {
+    final tabs = asMap(j['tabs']) ?? const {};
+    MessengerTab? tab(Object? name) =>
+        MessengerTab.values.where((t) => t.name == name).firstOrNull;
+    return MessengerFeatures(
+      chats: j['chats'] == true,
+      calls: j['calls'] == true,
+      customerCalls: j['customerCalls'] == true,
+      history: j['history'] == true,
+      inbox: j['inbox'] == true,
+      tickets: j['tickets'] == true,
+      help: j['help'] == true,
+      attachments: j['attachments'] == true,
+      voiceNotes: j['voiceNotes'] == true,
+      screenShare: j['screenShare'] == true,
+      assistant: j['assistant'] == true,
+      walkthrough: WalkthroughInfo.fromJson(
+        asMap(j['walkthrough']) ?? const {},
+      ),
+      order: [for (final n in tabs['order'] as List? ?? const []) ?tab(n)],
+      first: tab(tabs['first']),
+      replyTime: asText(j['replyTime']),
+    );
+  }
+
+  final bool chats;
+  final bool calls;
+  final bool customerCalls;
+  final bool history;
+  final bool inbox;
+  final bool tickets;
+  final bool help;
+  final bool attachments;
+  final bool voiceNotes;
+  final bool screenShare;
+  final bool assistant;
+  final WalkthroughInfo walkthrough;
+  final List<MessengerTab> order;
+  final MessengerTab? first;
+  final String? replyTime;
+}
+
+class MessengerBadges {
+  const MessengerBadges({this.chats, this.missedCalls, this.inbox});
+
+  factory MessengerBadges.fromJson(Map<String, dynamic> j) => MessengerBadges(
+    chats: asInt(j['chats']),
+    missedCalls: asInt(j['missedCalls']),
+    inbox: asInt(j['inbox']),
+  );
+
+  final int? chats;
+  final int? missedCalls;
+  final int? inbox;
+
+  int get total => (chats ?? 0) + (missedCalls ?? 0) + (inbox ?? 0);
+}
