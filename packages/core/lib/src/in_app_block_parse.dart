@@ -23,17 +23,19 @@ InAppBlock? parseInAppBlock(Object? raw) {
   final r = raw['row'];
   final row = r is int && r >= 1 && r <= 12 ? r : null;
 
+  final box = InAppBlockBox.tryParse(raw['box']);
+
   switch (raw['type']) {
     case 'heading':
       final t = text('text', 120);
       return t == null
           ? null
-          : HeadingBlock(t, font: font, align: align, row: row);
+          : HeadingBlock(t, font: font, align: align, row: row, box: box);
     case 'text':
       final t = text('text', 600);
       return t == null
           ? null
-          : TextBlock(t, font: font, align: align, row: row);
+          : TextBlock(t, font: font, align: align, row: row, box: box);
     case 'image':
       final url = raw['url'];
       final uri = url is String ? Uri.tryParse(url) : null;
@@ -52,6 +54,7 @@ InAppBlock? parseInAppBlock(Object? raw) {
         ],
         align: align,
         row: row,
+        box: box,
       );
     case 'button':
       final label = text('label', 30);
@@ -68,15 +71,17 @@ InAppBlock? parseInAppBlock(Object? raw) {
         font: font,
         align: align,
         row: row,
+        box: box,
       );
     case 'divider':
-      return DividerBlock(align: align, row: row);
+      return DividerBlock(align: align, row: row, box: box);
     case 'spacer':
       final size = raw['size'];
       return SpacerBlock(
         size is int ? size.clamp(4, 48) : 16,
         align: align,
         row: row,
+        box: box,
       );
     case 'rating':
       return RatingBlock(
@@ -86,6 +91,7 @@ InAppBlock? parseInAppBlock(Object? raw) {
         font: font,
         align: align,
         row: row,
+        box: box,
       );
     case 'countdown':
       final until = DateTime.tryParse(raw['until'] as String? ?? '');
@@ -97,6 +103,7 @@ InAppBlock? parseInAppBlock(Object? raw) {
               font: font,
               align: align,
               row: row,
+              box: box,
             );
     case 'code':
       final code = text('code', 40);
@@ -108,6 +115,7 @@ InAppBlock? parseInAppBlock(Object? raw) {
               font: font,
               align: align,
               row: row,
+              box: box,
             );
   }
   return null;

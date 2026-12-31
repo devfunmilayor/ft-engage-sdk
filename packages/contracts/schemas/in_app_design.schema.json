@@ -78,6 +78,9 @@
                     },
                     "font": {
                       "$ref": "#/$defs/font"
+                    },
+                    "box": {
+                      "$ref": "#/$defs/blockBox"
                     }
                   }
                 },
@@ -112,6 +115,9 @@
                     },
                     "font": {
                       "$ref": "#/$defs/font"
+                    },
+                    "box": {
+                      "$ref": "#/$defs/blockBox"
                     }
                   }
                 },
@@ -203,6 +209,9 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 12
+                    },
+                    "box": {
+                      "$ref": "#/$defs/blockBox"
                     }
                   }
                 },
@@ -252,6 +261,9 @@
                     },
                     "font": {
                       "$ref": "#/$defs/font"
+                    },
+                    "box": {
+                      "$ref": "#/$defs/blockBox"
                     }
                   }
                 },
@@ -276,6 +288,9 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 12
+                    },
+                    "box": {
+                      "$ref": "#/$defs/blockBox"
                     }
                   }
                 },
@@ -306,6 +321,9 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 12
+                    },
+                    "box": {
+                      "$ref": "#/$defs/blockBox"
                     }
                   }
                 },
@@ -348,6 +366,9 @@
                     },
                     "font": {
                       "$ref": "#/$defs/font"
+                    },
+                    "box": {
+                      "$ref": "#/$defs/blockBox"
                     }
                   }
                 },
@@ -384,6 +405,9 @@
                     },
                     "font": {
                       "$ref": "#/$defs/font"
+                    },
+                    "box": {
+                      "$ref": "#/$defs/blockBox"
                     }
                   }
                 },
@@ -421,6 +445,9 @@
                     },
                     "font": {
                       "$ref": "#/$defs/font"
+                    },
+                    "box": {
+                      "$ref": "#/$defs/blockBox"
                     }
                   }
                 }
@@ -713,6 +740,53 @@
           "type": "number",
           "minimum": 0.5,
           "maximum": 4
+        }
+      }
+    },
+    "elementBox": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 24,
+          "maximum": 1600
+        },
+        "widthPct": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 100
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1200
+        },
+        "fit": {
+          "enum": [
+            "cover",
+            "contain"
+          ]
+        },
+        "gap": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        }
+      }
+    },
+    "blockBox": {
+      "description": "How big one block is drawn, in points or as a share of the room it has; height is in points, and text grows it with the person's text size. A block wider than its room is drawn at the room's width. wide applies from 600 points across and falls back to phone, field by field. SDKs released before this ignore it.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "phone": {
+          "$ref": "#/$defs/elementBox"
+        },
+        "wide": {
+          "$ref": "#/$defs/elementBox"
         }
       }
     }

@@ -1,6 +1,8 @@
 import 'engage_action.dart';
+import 'in_app_element_size.dart';
 import 'in_app_font.dart';
 
+export 'in_app_element_size.dart';
 export 'in_app_font.dart';
 
 enum InAppButtonStyle { primary, secondary, text }
@@ -10,19 +12,20 @@ enum InAppImageAspect { wide, square, tall, fit }
 enum InAppAlign { start, center, end, justify }
 
 sealed class InAppBlock {
-  const InAppBlock({this.align, this.row});
+  const InAppBlock({this.align, this.row, this.box});
   final InAppAlign? align;
   final int? row;
+  final InAppBlockBox? box;
 }
 
 class HeadingBlock extends InAppBlock {
-  const HeadingBlock(this.text, {this.font, super.align, super.row});
+  const HeadingBlock(this.text, {this.font, super.align, super.row, super.box});
   final InAppFont? font;
   final String text;
 }
 
 class TextBlock extends InAppBlock {
-  const TextBlock(this.text, {this.font, super.align, super.row});
+  const TextBlock(this.text, {this.font, super.align, super.row, super.box});
   final InAppFont? font;
   final String text;
 }
@@ -52,6 +55,7 @@ class ImageBlock extends InAppBlock {
     this.hotspots = const [],
     super.align,
     super.row,
+    super.box,
   });
   final String url;
   final String alt;
@@ -67,6 +71,7 @@ class ButtonBlock extends InAppBlock {
     this.font,
     super.align,
     super.row,
+    super.box,
   });
   final String label;
   final InAppButtonStyle style;
@@ -75,11 +80,11 @@ class ButtonBlock extends InAppBlock {
 }
 
 class DividerBlock extends InAppBlock {
-  const DividerBlock({super.align, super.row});
+  const DividerBlock({super.align, super.row, super.box});
 }
 
 class SpacerBlock extends InAppBlock {
-  const SpacerBlock(this.size, {super.align, super.row});
+  const SpacerBlock(this.size, {super.align, super.row, super.box});
   final int size;
 }
 
@@ -91,6 +96,7 @@ class RatingBlock extends InAppBlock {
     this.font,
     super.align,
     super.row,
+    super.box,
   });
   final bool emoji;
   final String event;
@@ -105,6 +111,7 @@ class CountdownBlock extends InAppBlock {
     this.font,
     super.align,
     super.row,
+    super.box,
   });
   final DateTime until;
   final String? label;
@@ -118,6 +125,7 @@ class CodeBlock extends InAppBlock {
     this.font,
     super.align,
     super.row,
+    super.box,
   });
   final String code;
   final String? label;
