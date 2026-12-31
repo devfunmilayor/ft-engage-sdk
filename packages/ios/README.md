@@ -5,7 +5,7 @@ FT.Engage for native iOS apps (Swift Package Manager, iOS 14+). It follows the s
 Add the package in Xcode (File > Add Package Dependencies) or in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/devfunmilayor/ft-engage-sdk.git", from: "0.42.0")
+.package(url: "https://github.com/devfunmilayor/ft-engage-sdk.git", from: "0.43.0")
 ```
 
 Then:
@@ -77,6 +77,8 @@ FtEngagePush.onChatOpened = { _ in router.present(EngageChatView(chat: chat)) }
 ```
 
 **Foul language and calls (0.35).** When a message uses foul language the reply carries a warning: `EngageChatView` shows it above the message box, and your own screen reads `chat.snapshot.conduct` (`level` is `warning` or `strict`) and calls `chat.dismissConduct()` once it was seen. A call to the team uses `engage.placeSupportCall()`; `merged` is true when the team was already ringing, so answer with `answerSupportCall`. `SupportCall.call(engage)` from `FtEngageCalls` does this for you. The live chat reconnects by itself after a dropped connection.
+
+**Messenger (0.43).** `EngageMessenger.open(chat)`, or `EngageMessengerView` in your own navigation, shows chats, calls, updates and help in one place. It needs a server with the messenger endpoints.
 
 ## In-app messages
 

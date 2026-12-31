@@ -1,0 +1,11 @@
+{
+  "walkthrough": {
+    "on": true,
+    "version": 1,
+    "done": true,
+    "step": 3,
+    "text": {
+      "welcome": "Welcome to Marula support"
+    }
+  }
+}

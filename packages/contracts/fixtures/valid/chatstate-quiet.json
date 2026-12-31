@@ -1,0 +1,84 @@
+{
+  "state": "active",
+  "theme": {
+    "accent": "#0E7C66",
+    "teamName": "Marula",
+    "avatarUrl": null,
+    "greeting": "How can we help?",
+    "palette": null,
+    "colors": {
+      "light": {
+        "background": "#0E7C66",
+        "header": "#0E7C66",
+        "onHeader": "#0E7C66",
+        "accent": "#0E7C66",
+        "onAccent": "#0E7C66",
+        "mine": "#0E7C66",
+        "onMine": "#0E7C66",
+        "theirs": "#0E7C66",
+        "onTheirs": "#0E7C66",
+        "muted": "#0E7C66",
+        "tick": "#0E7C66",
+        "link": "#0E7C66"
+      },
+      "dark": {
+        "background": "#0E7C66",
+        "header": "#0E7C66",
+        "onHeader": "#0E7C66",
+        "accent": "#0E7C66",
+        "onAccent": "#0E7C66",
+        "mine": "#0E7C66",
+        "onMine": "#0E7C66",
+        "theirs": "#0E7C66",
+        "onTheirs": "#0E7C66",
+        "muted": "#0E7C66",
+        "tick": "#0E7C66",
+        "link": "#0E7C66"
+      }
+    }
+  },
+  "options": {
+    "dataSaver": false,
+    "blockScreenshots": false
+  },
+  "features": {
+    "chats": true,
+    "calls": true,
+    "customerCalls": true,
+    "history": true,
+    "inbox": true,
+    "tickets": false,
+    "help": false,
+    "attachments": true,
+    "voiceNotes": true,
+    "screenShare": true,
+    "assistant": true,
+    "walkthrough": {
+      "on": true,
+      "version": 1,
+      "done": false,
+      "step": 0,
+      "text": {}
+    },
+    "tabs": {
+      "order": [
+        "chats",
+        "calls",
+        "updates"
+      ],
+      "first": "chats"
+    },
+    "replyTime": "Usually replies in 2 minutes"
+  },
+  "badges": {
+    "chats": 2,
+    "missedCalls": 1,
+    "inbox": 2
+  },
+  "call": null,
+  "screen": null,
+  "team": {
+    "name": "Marula",
+    "online": true
+  }
+}

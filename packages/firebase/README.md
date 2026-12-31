@@ -20,7 +20,7 @@ final tracker = PushTracker(track: engage.track);
 await tracker.start();
 ```
 
-A notification that arrives while the app is in the background or closed, and is never tapped, cannot be counted.
+To count arrivals on Android while the app is in the background or closed, call `keepBackgroundPush(message.data)` from your `FirebaseMessaging.onBackgroundMessage` handler; they are reported when the app is next started or resumed. On iOS such an arrival, never tapped, cannot be counted.
 
 See [docs/push.md](../../docs/push.md) for what is sent, iOS notes and how to write your own source.
 

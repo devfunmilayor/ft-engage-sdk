@@ -45,12 +45,15 @@
           "additionalProperties": false,
           "required": ["event"],
           "properties": {
-            "event": { "enum": ["joined", "ended", "reopened", "screenshot", "recording_started", "recording_stopped", "rated", "screen_share", "notice"] },
+            "event": { "enum": ["joined", "ended", "reopened", "screenshot", "recording_started", "recording_stopped", "rated", "screen_share", "notice", "call"] },
             "by": { "enum": ["customer", "agent", "auto"] },
             "name": { "type": ["string", "null"] },
             "avatarUrl": { "type": ["string", "null"] },
             "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
-            "seconds": { "type": "integer", "minimum": 0 }
+            "seconds": { "type": "integer", "minimum": 0 },
+            "callId": { "type": "string" },
+            "callStatus": { "enum": ["ended", "missed"] },
+            "callReason": { "enum": ["completed", "no_answer", "declined", "cancelled"] }
           }
         }
       ]

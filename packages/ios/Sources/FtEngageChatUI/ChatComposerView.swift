@@ -94,6 +94,8 @@ struct ChatComposerView: View {
     @StateObject private var recorder = VoiceRecorder()
     @FocusState private var focused: Bool
 
+    @Environment(\.chatExtras) private var extras
+    private var voice: Bool { extras?.voiceNotes != false }
     private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var recording: Bool { recorder.started != nil }
 
@@ -103,18 +105,57 @@ struct ChatComposerView: View {
                 QuoteBox(message: reply, palette: palette, onClose: { withAnimation(.easeOut(duration: 0.2)) { replyTo = nil } })
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            HStack(alignment: .bottom, spacing: 8) {
+            if extras == nil {
+                HStack(alignment: .bottom, spacing: 8) {
+                    attachButtons
+                    inputField
+                    sendButton
+                }
+            } else {
+                // The messenger's composer: one rounded field, text on top and actions below.
+                VStack(spacing: 0) {
+                    inputField.frame(maxWidth: .infinity, alignment: .leading)
+                    HStack {
+                        attachButtons
+                        Spacer()
+                        sendButton
+                    }
+                }
+                .padding(6)
+                .background(palette.card, in: RoundedRectangle(cornerRadius: 22))
+                .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(focused ? palette.accent : palette.line))
+                .tourAnchor("composer")
+            }
+        }
+        .padding(.horizontal, 8).padding(.top, 6).padding(.bottom, 8)
+        .animation(.easeOut(duration: 0.2), value: replyTo?.id)
+        .onChange(of: photo) { item in
+            guard let item else { return }
+            Task {
+                defer { photo = nil }
+                guard let data = try? await item.loadTransferable(type: Data.self), let (jpeg, extra) = ChatImages.prepare(data) else { return }
+                chat.sendMedia("image", bytes: jpeg, type: "image/jpeg", extra: extra, caption: text, replyTo: replyTo?.id)
+                text = ""
+                replyTo = nil
+            }
+        }
+    }
+
+    @ViewBuilder private var attachButtons: some View {
                 if recording {
                     Button { _ = recorder.stop(keep: false) } label: {
                         Image(systemName: "trash").font(.system(size: 19)).foregroundStyle(.red).frame(width: 40, height: 46)
                     }
                     .accessibilityLabel("Cancel recording")
-                } else {
+                } else if extras?.attachments != false {
                     PhotosPicker(selection: $photo, matching: .images) {
                         Image(systemName: "photo.on.rectangle.angled").font(.system(size: 20)).foregroundStyle(palette.muted).frame(width: 40, height: 46)
                     }
                     .accessibilityLabel("Send a photo")
                 }
+    }
+
+    private var inputField: some View {
                 Group {
                     if recording {
                         TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
@@ -138,31 +179,20 @@ struct ChatComposerView: View {
                             }
                     }
                 }
-                .background(palette.card, in: RoundedRectangle(cornerRadius: 23))
-                .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(focused ? palette.accent : palette.line, lineWidth: focused ? 1.4 : 1))
+                .background(extras == nil ? palette.card : .clear, in: RoundedRectangle(cornerRadius: 23))
+                .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(extras != nil ? .clear : focused ? palette.accent : palette.line, lineWidth: focused ? 1.4 : 1))
+    }
+
+    private var sendButton: some View {
                 Button(action: primary) {
-                    Image(systemName: hasText || recording ? "paperplane.fill" : "mic.fill")
+                    Image(systemName: hasText || recording || !voice ? "paperplane.fill" : "mic.fill")
                         .font(.system(size: 18, weight: .semibold)).foregroundStyle(palette.onAccent)
                         .frame(width: 46, height: 46).background(palette.accent, in: Circle())
                         .rotationEffect(.degrees(hasText || recording ? 0 : -12))
                         .scaleEffect(hasText || recording ? 1 : 0.96)
                         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: hasText || recording)
                 }
-                .accessibilityLabel(hasText || recording ? "Send" : "Record a voice note")
-            }
-        }
-        .padding(.horizontal, 8).padding(.top, 6).padding(.bottom, 8)
-        .animation(.easeOut(duration: 0.2), value: replyTo?.id)
-        .onChange(of: photo) { item in
-            guard let item else { return }
-            Task {
-                defer { photo = nil }
-                guard let data = try? await item.loadTransferable(type: Data.self), let (jpeg, extra) = ChatImages.prepare(data) else { return }
-                chat.sendMedia("image", bytes: jpeg, type: "image/jpeg", extra: extra, caption: text, replyTo: replyTo?.id)
-                text = ""
-                replyTo = nil
-            }
-        }
+                .accessibilityLabel(hasText || recording || !voice ? "Send" : "Record a voice note")
     }
 
     private func primary() {
@@ -176,7 +206,7 @@ struct ChatComposerView: View {
             chat.send(text, replyTo: replyTo?.id)
             text = ""
             replyTo = nil
-        } else {
+        } else if voice {
             Task { await recorder.start() }
         }
     }

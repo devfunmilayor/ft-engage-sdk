@@ -14,6 +14,8 @@ import 'chat_models.dart';
 import 'chat_socket.dart';
 import '../device_secret.dart';
 
+part 'chat_messenger.dart';
+
 final _rand = Random.secure();
 String _clientId() =>
     List.generate(20, (_) => _rand.nextInt(36).toRadixString(36)).join();
@@ -68,6 +70,7 @@ class FtEngageChat {
   final _changes = StreamController<ChatSnapshot>.broadcast();
   ChatSnapshot _snap = const ChatSnapshot();
   final _outbox = <_Outgoing>[];
+  final _refused = <ChatMessage>[];
   bool _flushing = false;
   int _failures = 0;
   Timer? _retry;
@@ -79,6 +82,8 @@ class FtEngageChat {
   ChatSocket? _socket;
   void Function()? _stopLive;
   final _media = <String, String>{};
+  bool _pinnedView = false;
+  bool _fresh = false;
 
   /// Starts chat with the console's chat key. [installId] and [store] are shared with analytics when you use
   /// `FtEngage.chat`; on its own the chat keeps its own device id.
@@ -155,33 +160,35 @@ class FtEngageChat {
     unawaited(_saveCache());
   }
 
+  ChatMessage _local(_Outgoing o, {bool refused = false}) => ChatMessage(
+    id: o.clientId,
+    seq: 0,
+    kind: o.kind,
+    author: 'customer',
+    body: o.body,
+    replyTo: o.replyTo,
+    attachment: o.type == null
+        ? null
+        : ChatAttachment(
+            key: '',
+            mime: o.type!,
+            size: o.bytes?.length ?? 0,
+            w: o.extra?.w,
+            h: o.extra?.h,
+            durationMs: o.extra?.durationMs,
+            waveform: o.extra?.waveform ?? const [],
+            thumb: o.extra?.thumb,
+            name: o.extra?.name,
+          ),
+    clientId: o.clientId,
+    at: o.at,
+    pending: !refused,
+    failed: refused || _failures > 0,
+  );
+
   List<ChatMessage> get _pending => [
-    for (final o in _outbox)
-      ChatMessage(
-        id: o.clientId,
-        seq: 0,
-        kind: o.kind,
-        author: 'customer',
-        body: o.body,
-        replyTo: o.replyTo,
-        attachment: o.type == null
-            ? null
-            : ChatAttachment(
-                key: '',
-                mime: o.type!,
-                size: o.bytes?.length ?? 0,
-                w: o.extra?.w,
-                h: o.extra?.h,
-                durationMs: o.extra?.durationMs,
-                waveform: o.extra?.waveform ?? const [],
-                thumb: o.extra?.thumb,
-                name: o.extra?.name,
-              ),
-        clientId: o.clientId,
-        at: o.at,
-        pending: true,
-        failed: _failures > 0,
-      ),
+    ..._refused,
+    for (final o in _outbox) _local(o),
   ];
 
   Future<void> _loadCache() async {
@@ -213,7 +220,7 @@ class FtEngageChat {
   }
 
   Future<void> _saveCache() async {
-    final kept = _snap.messages.where((m) => !m.pending).toList();
+    final kept = _snap.messages.where((m) => !m.pending && !m.failed).toList();
     await _store.write(
       'chat.cache',
       jsonEncode({
@@ -238,12 +245,23 @@ class FtEngageChat {
   Future<void> refresh() async {
     try {
       final s = await _api.open();
+      if (s.raw['state'] == 'paused') {
+        _set(_snap.copyWith(status: 'paused', theme: s.theme));
+        return;
+      }
       final known = _snap.conversation != null && !_snap.conversation!.ended
           ? _snap.conversation
           : null;
       ChatConversation? current = known;
+      if (_pinnedView) {
+        current = null;
+        for (final c in s.conversations) {
+          if (c.id == _focus) current = c;
+        }
+        current ??= _snap.conversation;
+      }
       for (final c in s.conversations) {
-        if (current == null && !c.ended) current = c;
+        if (current == null && !c.ended && !_fresh) current = c;
       }
       for (final c in s.conversations) {
         if (current == null && c.id == _focus) current = c;
@@ -263,25 +281,44 @@ class FtEngageChat {
       );
       if (current != null) {
         final since = known?.id == current.id ? known!.lastSeq : 0;
-        final (conv, msgs, _) = await _api.messages(current.id, since: since);
-        _set(
-          _snap.copyWith(
-            conversation: () => conv,
-            messages: mergeChatMessages(since > 0 ? _snap.messages : const [], [
-              ...msgs,
-              ..._pending,
-            ]),
-            hasOlder: since == 0 && msgs.isNotEmpty && msgs.first.seq > 1,
-          ),
-        );
+        final (conv, msgs, _) = await _api
+            .messages(current.id, since: since)
+            .onError<ChatProblem>(
+              (_, _) => (null, const <ChatMessage>[], false),
+              test: (e) => e.code == 'history_off',
+            );
+        if (conv != null) {
+          _set(
+            _snap.copyWith(
+              conversation: () => conv,
+              messages: mergeChatMessages(
+                since > 0 ? _snap.messages : const [],
+                [...msgs, ..._pending],
+              ),
+              hasOlder: since == 0 && msgs.isNotEmpty && msgs.first.seq > 1,
+            ),
+          );
+        }
       }
       if (_visible) unawaited(_goLive());
       await _flush();
     } on ChatPaused catch (e) {
+      _stopSocket();
       _set(_snap.copyWith(status: e.state == 'off' ? 'off' : 'paused'));
+    } on ChatProblem catch (e) {
+      _set(
+        chatSessionRefused(e.code)
+            ? _snap.copyWith(status: 'off', error: () => e.code)
+            : _snap.copyWith(status: 'offline'),
+      );
     } on Object {
       _set(_snap.copyWith(status: 'offline'));
     }
+  }
+
+  void _stopSocket() {
+    _stopLive?.call();
+    _stopLive = null;
   }
 
   /// The chat a notification is about. An open chat still comes first; an ended
@@ -311,6 +348,7 @@ class FtEngageChat {
   Future<void> _goLive() async {
     final c = _snap.conversation;
     final url = _live;
+    if (_snap.status == 'paused' || _snap.status == 'off') return;
     if (url == null || c == null || c.ended || _stopLive != null) return;
     _socket ??= ChatSocket(url, () => _api.token, seal: _seal)
       ..onClosed = () {
@@ -470,8 +508,14 @@ class FtEngageChat {
         );
       case 'on':
         _set(_snap.copyWith(screen: () => 'on'));
-      case 'declined' || 'stopped':
-        _set(_snap.copyWith(screen: () => null, point: () => null));
+      case 'declined' || 'stopped' || 'withdrawn':
+        _set(
+          _snap.copyWith(
+            screen: () => null,
+            point: () => null,
+            highlight: () => null,
+          ),
+        );
         if (!_visible) hide();
       case 'point':
         final xy = data.split(',').map(double.tryParse).toList();
@@ -482,11 +526,16 @@ class FtEngageChat {
             ),
           );
         }
+      default:
+        _onMessengerScreen(action, data);
     }
   }
 
   /// Answers the team's ask to see this app's screen. Only the app is shared, masked like replay, never the phone.
-  Future<void> answerScreenShare({required bool accept}) async {
+  Future<void> answerScreenShare({
+    required bool accept,
+    List<String> tools = const [],
+  }) async {
     final c = _snap.conversation;
     if (c == null || _snap.screen != 'asked') return;
     _set(_snap.copyWith(screen: () => accept ? 'on' : null));
@@ -494,6 +543,7 @@ class FtEngageChat {
       await _api.call('POST', '/v1/chat/screen', {
         'conversationId': c.id,
         'action': accept ? 'accept' : 'decline',
+        if (accept && tools.isNotEmpty) 'tools': tools,
       });
       if (accept) unawaited(_goLive());
     } on Object {
@@ -510,7 +560,13 @@ class FtEngageChat {
   Future<void> stopScreenShare() async {
     final c = _snap.conversation;
     if (c == null || _snap.screen == null) return;
-    _set(_snap.copyWith(screen: () => null, point: () => null));
+    _set(
+      _snap.copyWith(
+        screen: () => null,
+        point: () => null,
+        highlight: () => null,
+      ),
+    );
     if (!_visible) hide();
     try {
       await _api.call('POST', '/v1/chat/screen', {
@@ -540,15 +596,21 @@ class FtEngageChat {
     }
   }
 
-  /// The server will never take this message (too long, chat ended, bad reply): drop it rather than retry forever.
-  static bool _permanent(int status) =>
-      status >= 400 && status < 500 && ![401, 402, 408, 429].contains(status);
+  /// The server will never take this message (too long, chat ended, switched off): drop it rather than retry forever.
+  /// Storage refusing an upload link can pass with a fresh link, unless it refused the file itself.
+  static bool _permanent(ChatProblem e) =>
+      e.status >= 400 &&
+      e.status < 500 &&
+      ![401, 402, 408, 429].contains(e.status) &&
+      (e.code != 'upload_failed' || const [400, 413, 415].contains(e.status));
 
   /// A reply to a message that was still sending points at its stored copy; anything else not stored is dropped.
   String? _storedId(String? id) {
     if (id == null) return null;
     for (final m in _snap.messages) {
-      if (!m.pending && (m.id == id || m.clientId == id)) return m.id;
+      if (!m.pending && !m.failed && (m.id == id || m.clientId == id)) {
+        return m.id;
+      }
     }
     return null;
   }
@@ -564,20 +626,21 @@ class FtEngageChat {
             ? _snap.conversation!.id
             : null;
         Map<String, Object?>? attachment;
-        if (o.bytes != null) {
-          final (cid, key) = await _api.upload(
-            conversationId,
-            o.kind,
-            o.type!,
-            o.bytes!,
-          );
-          conversationId = cid;
-          attachment = {...?o.extra?.toJson(), 'key': key}
-            ..remove('mime')
-            ..remove('size');
-        }
         final Map<String, dynamic> out;
+        await _api.open();
         try {
+          if (o.bytes != null) {
+            final (cid, key) = await _api.upload(
+              conversationId,
+              o.kind,
+              o.type!,
+              o.bytes!,
+            );
+            conversationId = cid;
+            attachment = {...?o.extra?.toJson(), 'key': key}
+              ..remove('mime')
+              ..remove('size');
+          }
           out = await _api.call('POST', '/v1/chat/messages', {
             'conversationId': ?conversationId,
             'clientId': o.clientId,
@@ -589,16 +652,17 @@ class FtEngageChat {
             'email': ?_api.email,
           });
         } on ChatProblem catch (e) {
-          if (!_permanent(e.status)) rethrow;
+          if (!_permanent(e)) rethrow;
           _outbox.removeAt(0);
           await _saveOutbox();
+          _refused.add(_local(o, refused: true));
           _set(
             _snap.copyWith(
               error: () => e.code,
-              messages: [
+              messages: mergeChatMessages([
                 for (final m in _snap.messages)
-                  if (m.clientId != o.clientId || !m.pending) m,
-              ],
+                  if (m.clientId != o.clientId) m,
+              ], _pending),
             ),
           );
           if (e.status == 409) scheduleMicrotask(() => unawaited(refresh()));
@@ -625,8 +689,13 @@ class FtEngageChat {
       }
       _failures = 0;
     } on ChatPaused {
+      _stopSocket();
       _set(_snap.copyWith(status: 'paused'));
-    } on Object {
+    } on Object catch (e) {
+      if (e is ChatProblem && chatSessionRefused(e.code)) {
+        _set(_snap.copyWith(status: 'off', error: () => e.code));
+        return;
+      }
       _failures += 1;
       _set(
         _snap.copyWith(
@@ -742,6 +811,8 @@ class FtEngageChat {
     final c = _snap.conversation;
     if (c == null || !c.ended) return;
     _focus = null;
+    _pinnedView = false;
+    _refused.clear();
     _set(
       _snap.copyWith(
         earlier: [c, ..._snap.earlier.where((x) => x.id != c.id)],
@@ -751,16 +822,31 @@ class FtEngageChat {
     );
   }
 
-  Future<void> remove(String messageId) => _api
-      .call('DELETE', '/v1/chat/messages/$messageId')
-      .then(
-        (_) {},
-        onError: (Object e) => _set(_snap.copyWith(error: () => '$e')),
+  Future<void> remove(String messageId) async {
+    if (_refused.any((m) => m.id == messageId)) {
+      _refused.removeWhere((m) => m.id == messageId);
+      _set(
+        _snap.copyWith(
+          messages: [
+            for (final m in _snap.messages)
+              if (m.id != messageId) m,
+          ],
+        ),
       );
+      return;
+    }
+    try {
+      await _api.call('DELETE', '/v1/chat/messages/$messageId');
+    } on Object catch (e) {
+      _set(_snap.copyWith(error: () => '$e'));
+    }
+  }
 
   Future<void> loadOlder() async {
     final c = _snap.conversation;
-    final first = _snap.messages.where((m) => !m.pending).firstOrNull;
+    final first = _snap.messages
+        .where((m) => !m.pending && !m.failed)
+        .firstOrNull;
     if (c == null || first == null || !_snap.hasOlder) return;
     final (_, older, more) = await _api.messages(c.id, before: first.seq);
     _set(

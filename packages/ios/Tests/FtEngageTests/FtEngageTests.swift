@@ -24,7 +24,8 @@ final class Clock: @unchecked Sendable {
 
 final class FtEngageTests: XCTestCase {
     private func make(_ t: FakeTransport, _ s: MemoryStorage = MemoryStorage(), _ c: Clock = Clock()) throws -> FtEngage {
-        try FtEngage(config: EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com/")!, appVersion: "3.0.0", appId: "examplewallet-ios"), storage: s, transport: t, now: { c.date })
+        s.set("screen.strict", "off")
+        return try FtEngage(config: EngageConfig(publicKey: "pk_test_ios", endpoint: URL(string: "https://api.example.com/")!, appVersion: "3.0.0", appId: "examplewallet-ios"), storage: s, transport: t, now: { c.date })
     }
 
     func testMaskingMatchesTheOtherPlatforms() {
@@ -34,6 +35,16 @@ final class FtEngageTests: XCTestCase {
 
     func testRefusesASecretKey() {
         XCTAssertThrowsError(try FtEngage(config: EngageConfig(publicKey: "sk_live_x", endpoint: URL(string: "https://x")!)))
+    }
+
+    func testADeclaredTaskIsSentAsItsOwnEventAndAnEmptyNameAsNothing() async throws {
+        let t = FakeTransport()
+        let engage = try make(t)
+        await engage.taskStarted(" renew_licence ")
+        await engage.taskFinished("  ")
+        await engage.flush()
+        XCTAssertEqual(t.named("ft.task").count, 1)
+        XCTAssertEqual(t.named("ft.task").first?["props"] as? [String: String], ["task": "renew_licence", "state": "started"])
     }
 
     func testRegistersIdentifiesThenSendsEvents() async throws {

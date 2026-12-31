@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_calls.schema.json",
+  "title": "GET /v1/chat/calls",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "calls",
+    "nextCursor",
+    "missedUnseen"
+  ],
+  "properties": {
+    "calls": {
+      "type": "array",
+      "items": {
+        "$ref": "chat_call_item.schema.json"
+      }
+    },
+    "nextCursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "missedUnseen": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

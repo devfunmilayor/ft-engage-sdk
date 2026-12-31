@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_history.schema.json",
+  "title": "GET /v1/chat/history",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "chats",
+    "nextCursor",
+    "unread"
+  ],
+  "properties": {
+    "chats": {
+      "type": "array",
+      "items": {
+        "$ref": "chat_history_item.schema.json"
+      }
+    },
+    "nextCursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "unread": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

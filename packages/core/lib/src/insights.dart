@@ -7,6 +7,8 @@ import 'edge_ai.dart';
 import 'error_report.dart';
 import 'field_policy.dart';
 import 'screen_digest.dart';
+import 'screen_rules.dart';
+import 'screen_text.dart';
 import 'storage.dart';
 import 'trail.dart';
 
@@ -208,6 +210,7 @@ class InsightsRecorder {
   final Random _random;
   final EngageStorage? _storage;
   final InsightsListener? listener;
+  ScreenRules rules = ScreenRules(strict: false);
   String? _sid;
   bool _sampled = true;
   DateTime? _lastActivity;
@@ -356,6 +359,7 @@ class InsightsRecorder {
   /// for each error that newly appears.
   void content(ScreenDigest digest) {
     if (entering || digest.isEmpty || !_hasScreen() || !_sampled) return;
+    if (!rules.known) return;
     final print = digest.fingerprint;
     if (print == _fingerprint || _contentOnScreen >= 30) return;
     _fingerprint = print;
@@ -482,8 +486,7 @@ class InsightsRecorder {
 
   double _unit(double value) => (value.clamp(0.0, 1.0) * 1000).round() / 1000;
 
-  String? _withoutNames(String? text) {
-    if (text == null) return null;
+  String _withoutNames(String text) {
     final names = ai?.names;
     final hidden = hideNames(text);
     return names == null ? hidden : maskNames(names, hidden);
@@ -494,7 +497,10 @@ class InsightsRecorder {
     if (sample.viewportWidth <= 0 || sample.viewportHeight <= 0) return;
     final sampled = _active();
     final burst = _detectRage(sample);
-    final tapLabel = _withoutNames(FieldPolicy.label(sample.label));
+    final label = FieldPolicy.label(sample.label);
+    final tapLabel = label == null
+        ? null
+        : shownText(label, strict: rules.strict, max: 32, names: _withoutNames);
     trail.add(tapLabel == null ? 'tap' : 'tap $tapLabel');
     listener?.tapped(
       TapRecord(

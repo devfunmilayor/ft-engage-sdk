@@ -9,10 +9,12 @@ typedef FieldTrack =
     Future<void> Function(String name, {Map<String, Object?> props});
 
 class FormWatcher {
-  FormWatcher({required this.track, this.onFocus});
+  FormWatcher({required this.track, this.onFocus, this.strict = _standard});
 
   final FieldTrack track;
   final VoidCallback? onFocus;
+  final bool Function() strict;
+  static bool _standard() => false;
   EditableTextState? _state;
   Element? _element;
   DateTime? _since;
@@ -84,7 +86,9 @@ class FormWatcher {
       track(
         'form.field',
         props: {
-          'field': FieldPolicy.slug(label),
+          'field': FieldPolicy.slug(
+            strict() ? screenText(label, max: 80) ?? '' : label,
+          ),
           'state': length == 0 ? 'empty' : 'filled',
           if (!FieldPolicy.sensitive(facts))
             'chars': FieldPolicy.lengthBucket(length),

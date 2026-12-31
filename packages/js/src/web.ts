@@ -9,6 +9,9 @@ import type { FrameReason } from './frames.ts';
 export { buildCard, mountInApp, mountSlot } from './in_app_view.ts';
 export { mountChatWidget, startChatWidget } from './chat_widget/widget.ts';
 export type { WidgetOptions } from './chat_widget/widget.ts';
+export { mountMessenger, startMessenger } from './messenger/widget.ts';
+export type { MessengerOptions } from './messenger/widget.ts';
+export type { HelpArticle, HelpSource } from './messenger/types.ts';
 export { consentChoices, mountConsentBanner } from './consent_banner.ts';
 export type { BannerPurpose, ConsentBannerOptions } from './consent_banner.ts';
 export type { CustomInApp, InAppStyle, MountInAppOptions, MountSlotOptions } from './in_app_view.ts';
@@ -117,6 +120,7 @@ export const readPage = (doc: Document = document): ScreenContent => {
 };
 
 export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (() => void) => {
+  void engage.refreshScreenRules();
   const w = globalThis.window;
   if (!w) return () => undefined;
   const stops: Array<() => void> = [];
@@ -161,7 +165,7 @@ export const autoTrack = (engage: FtEngage, options: AutoTrackOptions = {}): (()
       }
       engage.touched({ k: 'tap', x: Math.max(0, Math.round(e.clientX)), y: Math.max(0, Math.round(e.clientY)), ...(hit ? {} : { dead: true as const }) });
       frame('change', undefined, 300);
-      engage.tap({ x: e.clientX / Math.max(1, w.innerWidth), y: e.clientY / Math.max(1, w.innerHeight), label, dead: !hit });
+      engage.tap({ x: e.clientX / Math.max(1, w.innerWidth), y: e.clientY / Math.max(1, w.innerHeight), label, dead: !hit, vw: w.innerWidth, vh: w.innerHeight });
     };
     w.document.addEventListener('click', onClick, true);
     stops.push(() => w.document.removeEventListener('click', onClick, true));

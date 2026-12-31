@@ -252,6 +252,15 @@ private fun ConsentPanel(chat: FtEngageChat) {
 @Composable
 private fun PointLayer(chat: FtEngageChat) {
     val s by chat.snapshot.collectAsState()
+    s.highlight?.takeIf { s.screen == "on" }?.let { h ->
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val ring = palette(s).accent
+            Box(
+                Modifier.offset { IntOffset((constraints.maxWidth * h.x).roundToInt(), (constraints.maxHeight * h.y).roundToInt()) }
+                    .size(maxWidth * h.w.toFloat(), maxHeight * h.h.toFloat()).border(3.dp, ring, RoundedCornerShape(10.dp)).background(ring.copy(alpha = 0.12f), RoundedCornerShape(10.dp)),
+            )
+        }
+    }
     val point = s.point ?: return
     var shown by remember(point.at) { mutableStateOf(System.currentTimeMillis() - point.at < 2000) }
     LaunchedEffect(point.at) {

@@ -1,6 +1,6 @@
 import Foundation
 
-public let ftEngageSdkVersion = "0.42.0"
+public let ftEngageSdkVersion = "0.43.0"
 
 public protocol EngageTransport: Sendable {
     func post(_ url: URL, headers: [String: String], body: Data) async throws -> Int
@@ -201,6 +201,7 @@ public actor FtEngage {
         storage.set("install", id)
         installId = id
         deviceSecret = keptDeviceSecret(storage)
+        screenRules = ScreenRules(storage: storage)
         userId = storage.get("user")
         renderer = storage.get("inapp.renderer") == String(inAppRenderer) ? inAppRenderer : nil
         slots = EngageSlotSeen.load(storage.get("slots.seen"))
@@ -542,6 +543,23 @@ public actor FtEngage {
         return sid!
     }
 
+    private var screenRules: ScreenRules
+
+    /// Whether the project masks names and addresses more strictly. True until the server has said.
+    public var strictMasking: Bool { screenRules.strict }
+
+    /// Reads the project's masking setting, and keeps reading it. Called by whatever reads words off the screen.
+    public func refreshScreenRules() async {
+        screenRules.wanted = true
+        guard canCollect, let reader = transport as? EngageReader, screenRules.claim(now()) else { return }
+        var base = config.endpoint.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        var headers = ["authorization": "Bearer \(config.publicKey)", deviceSecretHeader: deviceSecret]
+        headers["x-engage-app"] = config.appId
+        guard let (status, body) = try? await reader.get(URL(string: base + "/v1/sdk/settings")!, headers: headers) else { return }
+        screenRules.answer(status, body, storage: storage)
+    }
+
     /// False while consent is required and not granted. Nothing is queued or sent then.
     public var canCollect: Bool { !config.requireConsent || consent == "granted" }
 
@@ -550,6 +568,7 @@ public actor FtEngage {
         consent = granted ? "granted" : "denied"
         storage.set("consent", consent)
         inApp?.setConsented(canCollect)
+        if screenRules.wanted { await refreshScreenRules() }
         if granted {
             await flush(force: true)
             return
@@ -755,6 +774,19 @@ public actor FtEngage {
         enqueue(name, props, revenue: revenue)
     }
 
+    /// Says where a task of yours begins and ends, such as `taskStarted("renew_licence")`, so that FT.Engage can
+    /// show where people stop in it. Name the task, never the person or what they typed.
+    public func taskStarted(_ task: String) { self.task(task, "started") }
+
+    public func taskFinished(_ task: String) { self.task(task, "finished") }
+
+    public func taskFailed(_ task: String) { self.task(task, "failed") }
+
+    private func task(_ task: String, _ state: String) {
+        let name = String(task.trimmingCharacters(in: .whitespaces).prefix(48))
+        if !name.isEmpty { track("ft.task", ["task": name, "state": state]) }
+    }
+
     public func screen(_ name: String) {
         let clean = String(name.trimmingCharacters(in: .whitespaces).prefix(128))
         guard !clean.isEmpty, clean != screenName else { return }
@@ -879,7 +911,9 @@ public actor FtEngage {
     @discardableResult
     public func content(_ content: ScreenContent) -> ContentChange {
         guard screenName != nil, !entering else { return .none }
-        let n = content.normalised()
+        Task { await refreshScreenRules() }
+        guard screenRules.known else { return .none }
+        let n = content.normalised(strict: screenRules.strict)
         guard !n.empty, n.fingerprint != fingerprint, contentOnScreen < 30 else { return .none }
         fingerprint = n.fingerprint
         contentOnScreen += 1
@@ -926,14 +960,18 @@ public actor FtEngage {
         return ai?.names.map { maskNames($0, hidden) } ?? hidden
     }
 
-    public func tap(x: Double, y: Double, label: String? = nil, dead: Bool = false) {
+    public func tap(x: Double, y: Double, label: String? = nil, dead: Bool = false, width: Double? = nil, height: Double? = nil) {
         guard screenName != nil else { return }
         let session = active()
         let cx = (min(1, max(0, x)) * 1000).rounded() / 1000
         let cy = (min(1, max(0, y)) * 1000).rounded() / 1000
-        let clean = label.flatMap { keyLabel($0) ? nil : redactText(withoutNames($0), max: 32) }
+        let clean = label.flatMap { keyLabel($0) ? nil : shownText($0, strict: screenRules.strict, max: 32, names: withoutNames) }
         trail.add(clean.map { "tap \($0)" } ?? "tap")
         var props: [String: Any] = ["sid": session, "x": cx, "y": cy]
+        if let width, let height, width > 0, height > 0 {
+            props["vw"] = Int(width.rounded())
+            props["vh"] = Int(height.rounded())
+        }
         props["label"] = clean
         if dead { props["dead"] = true }
         enqueue("ui.tap", props)
@@ -1171,7 +1209,9 @@ public actor FtEngage {
     }
 
     public func flush(force: Bool = false) async {
-        guard canCollect, force || now() >= retryAt else { return }
+        guard canCollect else { return }
+        if screenRules.wanted { await refreshScreenRules() }
+        guard force || now() >= retryAt else { return }
         if config.sync, !syncOff {
             switch await syncNow() {
             case .some(false): return

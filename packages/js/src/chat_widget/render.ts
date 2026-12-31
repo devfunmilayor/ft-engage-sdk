@@ -32,7 +32,7 @@ export const preview = (m: ChatMessage) =>
   m.deleted ? 'Deleted message' : m.kind === 'image' ? `📷 ${m.body || 'Photo'}` : m.kind === 'voice' ? '🎤 Voice note' : m.kind === 'file' ? `📄 ${m.attachment?.name ?? 'Document'}` : m.body;
 
 const who = (m: ChatMessage) => (m.author === 'customer' ? 'You' : m.author === 'bot' ? 'AI assistant' : (m.authorName ?? 'Team'));
-const safeUrl = (u: string | null | undefined) => (u && /^https:\/\//.test(u) ? u : null);
+export const safeUrl = (u: string | null | undefined) => (u && /^https:\/\//.test(u) ? u : null);
 
 /** A rep's photo or initial, or a sparkle for the AI assistant, beside the first bubble of a group. */
 const rep = (m: ChatMessage, first: boolean) => {
@@ -45,6 +45,7 @@ const rep = (m: ChatMessage, first: boolean) => {
 const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 const tick = (m: ChatMessage, c: ChatConversation | null) => {
+  if (m.failed && !m.pending) return h('span', { class: 'unsent', title: 'Not sent' }, 'Not sent');
   if (m.pending) return h('span', { html: icons.clock, title: m.failed ? 'Waiting for the network' : 'Sending' });
   if (c && m.seq <= c.agentReadSeq) return h('span', { html: icons.ticks.replace('class="tick"', 'class="tick read"'), title: 'Read' });
   return h('span', { html: icons.ticks, title: 'Delivered' });

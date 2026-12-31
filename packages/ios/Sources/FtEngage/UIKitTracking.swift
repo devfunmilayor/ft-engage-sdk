@@ -14,19 +14,53 @@ public extension UIView {
     }
 }
 
+@MainActor private let conversationMarks = NSHashTable<UIView>.weakObjects()
+
+/// Put in by the messenger. While it is on screen, nothing in its view controller, or in anything presented over it,
+/// is read as screen text and a tap there carries no words. Replay pictures are not changed.
+public final class EngageConversationView: UIView {
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { conversationMarks.add(self) }
+    }
+}
+
+@MainActor private func inConversation(_ view: UIView) -> Bool {
+    let owners = conversationMarks.allObjects.filter { $0.window != nil }.compactMap { controller(of: $0)?.view }
+    if owners.isEmpty { return false }
+    if owners.contains(where: { view.isDescendant(of: $0) }) { return true }
+    var presented = controller(of: view)
+    while let under = presented?.presentingViewController {
+        if owners.contains(where: { $0.isDescendant(of: under.view) }) { return true }
+        presented = under
+    }
+    return false
+}
+
+@MainActor private func controller(of view: UIView) -> UIViewController? {
+    var next: UIResponder? = view
+    while let current = next {
+        if let found = current as? UIViewController { return found }
+        next = current.next
+    }
+    return nil
+}
+
 private let errorWords = try! NSRegularExpression(pattern: "\\b(error|failed|invalid|unable|wrong|declined|insufficient|try again|not found|denied|expired|incorrect|required|could not|cannot)\\b", options: .caseInsensitive)
 
 private func looksLikeError(_ text: String) -> Bool {
     errorWords.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) != nil
 }
 
-/// Reads what is on screen in UIKit, in words. Field values are never read.
-@MainActor public func readScreen(window: UIWindow? = nil) -> ScreenContent {
+/// Reads what is on screen in UIKit, in words. Field values are never read; with `strict`, the words of table and
+/// collection cells are not either.
+@MainActor public func readScreen(window: UIWindow? = nil, strict: Bool = false) -> ScreenContent {
     let key = window ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first { $0.isKeyWindow } }.first
     var content = ScreenContent()
     guard let root = key else { return content }
     var top = root.rootViewController
     while let presented = top?.presentedViewController { top = presented }
+    if let view = top?.view, inConversation(view) { return content }
     if let alert = top as? UIAlertController {
         content.dialog = alert.title
         let message = [alert.title, alert.message].compactMap { $0 }.joined(separator: " ")
@@ -35,10 +69,11 @@ private func looksLikeError(_ text: String) -> Bool {
     var visibleVC = top
     while let nav = visibleVC as? UINavigationController { visibleVC = nav.visibleViewController }
     while let tab = visibleVC as? UITabBarController { visibleVC = tab.selectedViewController }
+    if let view = visibleVC?.view, inConversation(view) { return ScreenContent() }
     content.title = visibleVC?.navigationItem.title ?? visibleVC?.title
     let bounds = root.bounds
-    func visit(_ view: UIView, inButton: Bool) {
-        if view.isHidden || view.alpha < 0.01 || view.engageSensitive { return }
+    func visit(_ view: UIView, inButton: Bool, inRow: Bool) {
+        if view.isHidden || view.alpha < 0.01 || view.engageSensitive || inConversation(view) { return }
         guard view.convert(view.bounds, to: root).intersects(bounds) else { return }
         switch view {
         case let field as UITextField:
@@ -49,10 +84,10 @@ private func looksLikeError(_ text: String) -> Bool {
             content.fields.append(ScreenField(label: text.accessibilityLabel ?? "Text", filled: !text.text.isEmpty))
             return
         case let button as UIButton:
-            if let title = button.currentTitle ?? button.accessibilityLabel { content.buttons.append(title) }
+            if !inRow, let title = button.currentTitle ?? button.accessibilityLabel { content.buttons.append(title) }
             return
         case let label as UILabel:
-            if let text = label.text, !inButton {
+            if let text = label.text, !inButton, !inRow {
                 content.texts.append(text)
                 if label.textColor == .systemRed && looksLikeError(text) { content.errors.append(ScreenError(placement: "inline", message: text)) }
             }
@@ -63,15 +98,17 @@ private func looksLikeError(_ text: String) -> Bool {
         default:
             break
         }
-        for sub in view.subviews { visit(sub, inButton: inButton || view is UIControl) }
+        let row = inRow || (strict && (view is UITableViewCell || view is UICollectionViewCell))
+        for sub in view.subviews { visit(sub, inButton: inButton || view is UIControl, inRow: row) }
     }
-    if let view = visibleVC?.view { visit(view, inButton: false) }
+    if let view = visibleVC?.view { visit(view, inButton: false, inRow: false) }
     return content
 }
 
 /// The words a tap may report. Never what was typed, and never anything from a list row, which is customer data.
 @MainActor func tapLabel(_ control: UIView?) -> String? {
     var node = control
+    if let control, inConversation(control) { return nil }
     while let view = node {
         if view is UITextField || view is UITextView || view is UITableViewCell || view is UICollectionViewCell { return nil }
         node = view.superview
@@ -124,7 +161,8 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
         }
         let x = point.x / max(1, window.bounds.width)
         let y = point.y / max(1, window.bounds.height)
-        Task { await engage.tap(x: x, y: y, label: label, dead: control == nil) }
+        let size = window.bounds.size
+        Task { await engage.tap(x: x, y: y, label: label, dead: control == nil, width: size.width, height: size.height) }
     }
 
     private var began = (point: CGPoint.zero, at: Date())
@@ -166,6 +204,7 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
         guard engageInstance == nil else { return }
         engageInstance = engage
         Task { await engage.reportAppleSearchAds() }
+        Task { await engage.refreshScreenRules() }
         if let original = class_getInstanceMethod(UIViewController.self, #selector(UIViewController.viewDidAppear(_:))),
            let swizzled = class_getInstanceMethod(UIViewController.self, #selector(UIViewController.ftEngage_viewDidAppear(_:))) {
             method_exchangeImplementations(original, swizzled)
@@ -176,14 +215,12 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
             previousExceptionHandler?(exception)
         }
         timer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: true) { _ in
-            MainActor.assumeIsolated {
-                let content = readScreen()
-                Task {
-                    switch await engage.content(content) {
-                    case .error(let message): await FtEngageUIKit.frame(engage, .error, error: message)
-                    case .changed: await FtEngageUIKit.frame(engage, .change)
-                    case .none: break
-                    }
+            Task { @MainActor in
+                let content = readScreen(strict: await engage.strictMasking)
+                switch await engage.content(content) {
+                case .error(let message): await FtEngageUIKit.frame(engage, .error, error: message)
+                case .changed: await FtEngageUIKit.frame(engage, .change)
+                case .none: break
                 }
             }
         }

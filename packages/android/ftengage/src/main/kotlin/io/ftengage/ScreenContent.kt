@@ -17,9 +17,7 @@ data class ScreenContent(
 ) {
     internal class Normalised(val props: Map<String, Any>, val errors: List<ScreenError>, val fingerprint: String, val empty: Boolean)
 
-    private fun hidden(value: String, max: Int = 120) = redactText(hideNames(value), max)
-
-    private fun clean(items: List<String>, cap: Int): List<String> {
+    private fun clean(items: List<String>, cap: Int, hidden: (String, Int) -> String?): List<String> {
         val out = mutableListOf<String>()
         for (raw in items) {
             val t = hidden(raw, 60) ?: continue
@@ -39,9 +37,10 @@ data class ScreenContent(
         return out.ifEmpty { null }?.let(::hideNames)
     }
 
-    internal fun normalised(): Normalised {
-        val t = clean(texts, 24)
-        val b = clean(buttons, 16)
+    internal fun normalised(strict: Boolean = false): Normalised {
+        fun hidden(value: String, max: Int = 120) = shownText(value, strict, max)
+        val t = clean(texts, 24, ::hidden)
+        val b = clean(buttons, 16, ::hidden)
         val f = fields.take(16).map { ScreenField(hidden(it.label, 60) ?: "Field", it.filled, it.error?.let { e -> hidden(e) }) }
         val e = errors.take(8).mapNotNull { x -> hidden(x.message)?.let { ScreenError(x.where, it, x.field?.let { fl -> hidden(fl, 60) }) } }
         val cleanTitle = title?.let { hidden(it) }

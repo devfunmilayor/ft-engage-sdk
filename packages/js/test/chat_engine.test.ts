@@ -202,7 +202,8 @@ test('a reply to a message still sending points at its stored copy, and a messag
   for (let i = 0; i < 20 && sent.length < 4; i++) await new Promise((r) => setTimeout(r, 5));
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(sent[1]!.replyTo, '00000000-0000-4000-8000-000000000001');
-  assert.deepEqual(chat.snapshot.messages.map((m) => m.body), ['first', 'quoting the first', 'after the refused one']);
+  assert.deepEqual(chat.snapshot.messages.map((m) => m.body), ['first', 'quoting the first', 'after the refused one', 'x'.repeat(10)]);
+  assert.equal(chat.snapshot.messages.at(-1)?.failed, true);
   assert.equal(chat.snapshot.error, 'too_long');
   assert.ok(chat.snapshot.messages.every((m) => !m.pending));
   chat.dispose();
@@ -287,5 +288,33 @@ test('foul language brings a conduct notice with the reply, and it is cleared on
   assert.deepEqual(chat.snapshot.conduct, { level: 'warning', strikes: 1, text: 'Warning 1 of 2.' });
   chat.dismissConduct();
   assert.equal(chat.snapshot.conduct, null);
+  chat.dispose();
+});
+
+test('a refused upload is marked failed, not retried, and what is queued behind it still goes', async () => {
+  const s = server();
+  let uploads = 0;
+  const chat = await FtEngageChat.start({
+    chatKey: 'ck_test_x',
+    endpoint: 'https://api.test',
+    fetch: (async (url: string, init: any) => {
+      if (new URL(url).pathname !== '/v1/chat/uploads') return s.fetch(url, init);
+      uploads += 1;
+      return { status: 403, json: async () => ({ error: 'attachments_off' }) };
+    }) as any,
+  });
+  await tick();
+  chat.sendMedia('image', new Uint8Array(4), 'image/jpeg');
+  chat.send('after the picture');
+  await tick(20);
+  assert.equal(uploads, 1);
+  assert.deepEqual(s.messages.map((m) => m.body), ['after the picture']);
+  const failed = chat.snapshot.messages.filter((m) => m.failed);
+  assert.equal(failed.length, 1);
+  assert.equal(failed[0]!.kind, 'image');
+  assert.ok(!failed[0]!.pending);
+  assert.equal(chat.snapshot.status, 'ready');
+  await chat.remove(failed[0]!.id);
+  assert.ok(chat.snapshot.messages.every((m) => !m.failed));
   chat.dispose();
 });

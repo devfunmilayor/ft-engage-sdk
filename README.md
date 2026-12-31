@@ -10,11 +10,11 @@ Every SDK speaks one [protocol](docs/PROTOCOL.md), checked against the same [JSO
 
 | Platform | Package | Install | Guide |
 |---|---|---|---|
-| Flutter | `ft_engage_flutter` 0.42.0 | `flutter pub add ft_engage_flutter` | [Flutter](#flutter) |
-| Web and React | `@ft-engage/sdk` 0.40.0 | `npm install @ft-engage/sdk` | [packages/js](packages/js/README.md) |
-| React Native | `@ft-engage/react-native` 0.40.0 | `npm install @ft-engage/react-native @react-native-async-storage/async-storage` | [packages/react-native](packages/react-native/README.md) |
-| iOS (Swift) | `FtEngage` | Swift Package Manager, this repository, from 0.42.0 | [packages/ios](packages/ios/README.md) |
-| Android (Kotlin) | `ft-engage-sdk` | JitPack, `com.github.devfunmilayor:ft-engage-sdk:v0.42.0` | [packages/android](packages/android/README.md) |
+| Flutter | `ft_engage_flutter` 0.43.0 | `flutter pub add ft_engage_flutter` | [Flutter](#flutter) |
+| Web and React | `@ft-engage/sdk` 0.41.0 | `npm install @ft-engage/sdk` | [packages/js](packages/js/README.md) |
+| React Native | `@ft-engage/react-native` 0.41.0 | `npm install @ft-engage/react-native @react-native-async-storage/async-storage` | [packages/react-native](packages/react-native/README.md) |
+| iOS (Swift) | `FtEngage` | Swift Package Manager, this repository, from 0.43.0 | [packages/ios](packages/ios/README.md) |
+| Android (Kotlin) | `ft-engage-sdk` | JitPack, `com.github.devfunmilayor:ft-engage-sdk:v0.43.0` | [packages/android](packages/android/README.md) |
 | Unity (C#), not yet run in the Unity editor or on a device | `io.ftengage.sdk` | Unity Package Manager, this repository, `?path=packages/unity` | [packages/unity](packages/unity/README.md) |
 
 Apps use a **public key** (`pk_test_...` in sandbox, `pk_live_...` in production). Every app SDK refuses to start with a secret key.
@@ -56,6 +56,8 @@ Servers use a **secret key** (`sk_...`) and keep it out of every app. Each libra
 | App integrity: root, jailbreak, emulator, debugger, hooking and repackaging, with a risk score | Root, jailbreak, emulator, hooks (`integrity: true`) | Automation and headless browsers | Native checks, App Attest, Play Integrity | Jailbreak, debugger, hooks, App Attest | Root, emulator, Frida and Xposed, signature, installer, Play Integrity |
 | NDPA consent receipts (`recordConsent`) | Yes | Yes, with a consent banner | Yes | Yes | Yes |
 | Chat with your team (own `ck_` key): replies, photos, voice notes, read ticks, offline | `EngageChatScreen` | `startChatWidget` | `useChat` | `EngageChatView` (`FtEngageChatUI`) | `EngageChatScreen` (`ft-engage-android-chat`) |
+| Messenger: chats, calls, updates and help in one place (needs a server with the messenger endpoints) | `EngageMessenger` | `startMessenger` | `EngageMessenger` | `EngageMessenger` | `EngageMessenger` |
+| Your own tasks (`taskStarted`, `taskFinished`, `taskFailed`) | Yes | Yes | Yes | Yes | Yes |
 
 Masking happens on the device. Events and screen words never carry field values, emails, amounts or long numbers. Replay pictures show the screen as it was with passwords, PINs, codes, identity, card and account numbers, emails and phone numbers painted over ([what is covered](docs/replay.md#what-is-painted-over)). Mark anything private as sensitive to keep it out completely: `EngageSensitive` in Flutter, `data-engage-sensitive` on the web, and `view.engageSensitive = true` on iOS and Android.
 
@@ -140,7 +142,7 @@ const { engage } = await initEngage({ publicKey: 'pk_test_...', endpoint: 'https
 
 ### iOS
 
-Add `https://github.com/devfunmilayor/ft-engage-sdk.git` in Xcode (File, Add Package Dependencies), from version 0.42.0.
+Add `https://github.com/devfunmilayor/ft-engage-sdk.git` in Xcode (File, Add Package Dependencies), from version 0.43.0.
 
 ```swift
 import FtEngage
@@ -161,7 +163,7 @@ engage.track("signup.completed", ["plan": "free"])
 Add `maven("https://jitpack.io")` to your repositories in `settings.gradle.kts`, then the dependency:
 
 ```kotlin
-implementation("com.github.devfunmilayor:ft-engage-sdk:v0.42.0")
+implementation("com.github.devfunmilayor:ft-engage-sdk:v0.43.0")
 ```
 
 ```kotlin

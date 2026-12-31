@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.43.0
 
+- Messenger data for `EngageMessenger`: features, badges, chat history, calls, updates and walkthrough progress, kept in step with the console, with voice call signalling and screen sharing tools.
+- Chat: an upload or message the server refuses for good (for example attachments switched off) is marked failed and no longer blocks what is queued behind it.
+- The client reads the project's stricter masking setting (`refreshScreenRules`, `screenRules`) and keeps it for the next start. `InsightsRecorder` follows it: off masks screen text as before, on also drops addresses and covers every capitalised word that is not a common interface word. A custom transport must implement `ReadTransport`, or screen contents are never sent. Until a new install has read the setting it sends no screen contents, so deploy a server with `GET /v1/sdk/settings` before shipping this.
+- `taskStarted`, `taskFinished` and `taskFailed` say where a task of yours begins and ends, so the console can show where people stop in it. Name the task, never the person or what they typed.
 - Each part of an in-app message (heading, text, picture, button, divider, spacer, rating, countdown, code) can have its own width, height and space above, chosen in the console. No part's size changes another's. A part is never wider than the screen, and words in a fixed height scroll. Messages without these sizes are drawn as before.
 
 ## 0.42.0

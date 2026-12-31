@@ -1,42 +1,16 @@
 import 'dart:async';
 
-import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:ft_engage_flutter/ft_engage_flutter.dart' show PushButton;
+
+import 'push_arrivals.dart';
+import 'push_arrivals_stub.dart' if (dart.library.io) 'push_arrivals_io.dart';
+import 'push_messages.dart';
+
+export 'push_messages.dart';
 
 typedef PushTrack =
     Future<void> Function(String name, {Map<String, Object?> props});
-
-/// Where notification messages come from: the payload `data` of each one.
-abstract interface class PushMessages {
-  /// Messages that arrive while the app is in the foreground.
-  Stream<Map<String, Object?>> get received;
-
-  /// Messages whose notification the person tapped while the app was running
-  /// in the background.
-  Stream<Map<String, Object?>> get opened;
-
-  /// The message whose notification launched the app, if any.
-  Future<Map<String, Object?>?> launchedBy();
-}
-
-class FirebasePushMessages implements PushMessages {
-  FirebasePushMessages({FirebaseMessaging? messaging}) : _messaging = messaging;
-
-  final FirebaseMessaging? _messaging;
-
-  @override
-  Stream<Map<String, Object?>> get received =>
-      FirebaseMessaging.onMessage.map((m) => m.data);
-
-  @override
-  Stream<Map<String, Object?>> get opened =>
-      FirebaseMessaging.onMessageOpenedApp.map((m) => m.data);
-
-  @override
-  Future<Map<String, Object?>?> launchedBy() async =>
-      (await (_messaging ?? FirebaseMessaging.instance).getInitialMessage())
-          ?.data;
-}
 
 /// Reports what happens to FT.Engage notifications on this device.
 ///
@@ -51,10 +25,12 @@ class PushTracker {
   PushTracker({
     required PushTrack track,
     PushMessages? messages,
+    PushArrivals? arrivals,
     this.onLink,
     this.onChat,
   }) : _track = track,
-       _messages = messages ?? FirebasePushMessages();
+       _messages = messages ?? FirebasePushMessages(),
+       _arrivals = arrivals ?? FilePushArrivals();
 
   final PushTrack _track;
 
@@ -67,6 +43,8 @@ class PushTracker {
   /// open its chat screen, for example `EngageChatScreen.open(context, chat)`.
   final void Function(String conversationId)? onChat;
   final PushMessages _messages;
+  final PushArrivals _arrivals;
+  AppLifecycleListener? _resumes;
   final Set<String> _opened = {};
   final List<StreamSubscription<Map<String, Object?>>> _subscriptions = [];
 
@@ -76,6 +54,8 @@ class PushTracker {
     _subscriptions
       ..add(_messages.received.listen((d) => _report('push.received', d)))
       ..add(_messages.opened.listen((d) => _report('push.opened', d)));
+    _watchResumes();
+    await _reportKept();
     try {
       final first = await _messages.launchedBy();
       if (first != null) await _report('push.opened', first);
@@ -84,7 +64,27 @@ class PushTracker {
     }
   }
 
+  void _watchResumes() {
+    try {
+      _resumes = AppLifecycleListener(onResume: () => unawaited(_reportKept()));
+    } on Object {
+      _resumes = null;
+    }
+  }
+
+  Future<void> _reportKept() async {
+    try {
+      for (final send in await _arrivals.take()) {
+        await _report('push.received', {'stepId': send});
+      }
+    } on Object {
+      return;
+    }
+  }
+
   Future<void> stop() async {
+    _resumes?.dispose();
+    _resumes = null;
     for (final s in _subscriptions) {
       await s.cancel();
     }

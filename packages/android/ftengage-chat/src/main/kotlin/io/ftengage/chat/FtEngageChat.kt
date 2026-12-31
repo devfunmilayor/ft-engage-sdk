@@ -24,11 +24,11 @@ import kotlin.math.pow
  * Start it with [FtEngageChat.start] and show [io.ftengage.chat.ui.EngageChatScreen].
  */
 class FtEngageChat internal constructor(
-    private val api: ChatApi,
-    private val store: EngageStorage,
-    private val liveEndpoint: String?,
-    private val scope: CoroutineScope,
-    private val seal: io.ftengage.SealPolicy = io.ftengage.SealPolicy(),
+    internal val api: ChatApi,
+    internal val store: EngageStorage,
+    internal val liveEndpoint: String?,
+    internal val scope: CoroutineScope,
+    internal val seal: io.ftengage.SealPolicy = io.ftengage.SealPolicy(),
 ) {
     private val state = MutableStateFlow(ChatSnapshot())
 
@@ -50,6 +50,9 @@ class FtEngageChat internal constructor(
     private var failures = 0
     private var visible = false
     private var disposed = false
+    private var focus: String? = null
+    private var pinned = false
+    private var fresh = false
     private var link: ChatLink? = null
     private var stopLive: (() -> Unit)? = null
     private var lastTyping = 0L
@@ -141,15 +144,24 @@ class FtEngageChat internal constructor(
     suspend fun refresh() {
         try {
             val s = api.open().json
+            if (s.optString("state") == "paused") {
+                update { it.copy(status = "paused", theme = ChatTheme.from(s.optJSONObject("theme"))) }
+                return
+            }
             val all = s.optJSONArray("conversations")?.let { a -> List(a.length()) { ChatConversation.from(a.getJSONObject(it))!! } } ?: emptyList()
             val known = state.value.conversation?.takeIf { !it.ended }
-            val current = known ?: all.firstOrNull { !it.ended }
+            val current = if (pinned) all.firstOrNull { it.id == focus } ?: state.value.conversation else known ?: all.firstOrNull { !it.ended && !fresh }
             val earlier = all.filter { it.ended && it.id != current?.id }
             val options = s.optJSONObject("options")
             update { it.copy(status = "ready", theme = ChatTheme.from(s.optJSONObject("theme")), dataSaver = options?.optBoolean("dataSaver") ?: false, blockScreenshots = options?.optBoolean("blockScreenshots") ?: false, earlier = earlier.ifEmpty { it.earlier }, error = null) }
             if (current != null) {
                 val since = state.value.conversation?.takeIf { it.id == current.id }?.lastSeq ?: 0
-                val page = api.messages(current.id, since = since)
+                val page = try {
+                    api.messages(current.id, since = since)
+                } catch (e: ChatProblem) {
+                    if (e.message != "history_off") throw e
+                    JSONObject()
+                }
                 val got = page.optJSONArray("messages")?.let { a -> List(a.length()) { ChatMessage.from(a.getJSONObject(it)) } } ?: emptyList()
                 update { it.copy(conversation = ChatConversation.from(page.optJSONObject("conversation")) ?: current, messages = mergeChatMessages(if (since > 0) it.messages else emptyList(), got + pendingMessages()), hasOlder = if (since == 0) (got.firstOrNull()?.seq ?: 1) > 1 else it.hasOlder) }
             }
@@ -258,9 +270,21 @@ class FtEngageChat internal constructor(
             "ask" -> update { it.copy(screen = "asked", screenAskedBy = data.ifEmpty { null }) }
             "on" -> update { it.copy(screen = "on") }
             "declined", "stopped" -> {
-                update { it.copy(screen = null, point = null) }
+                update { it.copy(screen = null, point = null, highlight = null) }
                 if (!visible) hide()
             }
+            "withdrawn" -> {
+                update { it.copy(screen = null, point = null, highlight = null) }
+                if (!visible) hide()
+            }
+            "highlight" -> {
+                val v = data.split(",").mapNotNull { it.toDoubleOrNull() }
+                if (v.size == 4) update { it.copy(highlight = ChatHighlight(v[0], v[1], v[2], v[3])) }
+            }
+            "clear" -> update { it.copy(highlight = null, point = null) }
+            "agent_on" -> scope.launch { viewingAgentScreen() }
+            "agent_frame" -> if (data.startsWith("data:image/")) update { it.copy(agentFrame = data, agentSharing = true) }
+            "agent_off" -> update { it.copy(agentFrame = null, agentSharing = false) }
             "point" -> {
                 val xy = data.split(",").mapNotNull { it.toDoubleOrNull() }
                 if (xy.size == 2) update { it.copy(point = ChatPoint(xy[0], xy[1], System.currentTimeMillis())) }
@@ -269,12 +293,15 @@ class FtEngageChat internal constructor(
     }
 
     /** Answers the team's ask to see this app's screen. Only the app is shared, masked like replay, never the phone. */
-    suspend fun answerScreenShare(accept: Boolean) {
+    suspend fun answerScreenShare(accept: Boolean) = answerScreenShare(accept, emptyList())
+
+    /** As [answerScreenShare], also saying what the team may draw on this screen (`point`, `highlight`). */
+    suspend fun answerScreenShare(accept: Boolean, tools: List<String>) {
         val c = state.value.conversation ?: return
         if (state.value.screen != "asked") return
         update { it.copy(screen = if (accept) "on" else null) }
         try {
-            api.call("POST", "/v1/chat/screen", JSONObject().put("conversationId", c.id).put("action", if (accept) "accept" else "decline"))
+            api.call("POST", "/v1/chat/screen", JSONObject().put("conversationId", c.id).put("action", if (accept) "accept" else "decline").apply { if (accept && tools.isNotEmpty()) put("tools", JSONArray(tools)) })
             if (accept) goLive()
         } catch (e: Exception) {
             update { it.copy(screen = null) }
@@ -290,7 +317,7 @@ class FtEngageChat internal constructor(
     suspend fun stopScreenShare() {
         val c = state.value.conversation ?: return
         if (state.value.screen == null) return
-        update { it.copy(screen = null, point = null) }
+        update { it.copy(screen = null, point = null, highlight = null) }
         if (!visible) hide()
         runCatching { api.call("POST", "/v1/chat/screen", JSONObject().put("conversationId", c.id).put("action", "stop")) }
     }
@@ -447,6 +474,74 @@ class FtEngageChat internal constructor(
         val url = runCatching { api.mediaUrl(key) }.getOrNull() ?: return null
         media[key] = url to System.currentTimeMillis() + 12 * 60_000
         return url
+    }
+
+    internal suspend fun reopen() {
+        runCatching { api.open(force = true) }.onSuccess { refresh() }
+    }
+
+    private fun switchTo(next: ChatConversation?) {
+        stopLive?.invoke()
+        stopLive = null
+        update { it.copy(conversation = next, messages = if (next == null) pendingMessages() else emptyList(), hasOlder = false, agentTyping = null) }
+    }
+
+    /** Shows one past or open chat (the messenger's list was tapped). */
+    suspend fun view(conversationId: String) {
+        focus = conversationId
+        pinned = true
+        fresh = false
+        if (state.value.conversation?.id == conversationId) return refresh()
+        switchTo(null)
+        try {
+            val page = api.messages(conversationId)
+            val conv = ChatConversation.from(page.optJSONObject("conversation")) ?: return
+            if (focus != conversationId) return
+            switchTo(conv)
+            val msgs = page.optJSONArray("messages")?.let { a -> List(a.length()) { ChatMessage.from(a.getJSONObject(it)) } } ?: emptyList()
+            update { it.copy(status = "ready", messages = mergeChatMessages(msgs, pendingMessages()), hasOlder = (msgs.firstOrNull()?.seq ?: 1) > 1) }
+            if (visible) {
+                seen()
+                goLive()
+            }
+        } catch (e: Exception) {
+            fail(e)
+        }
+    }
+
+    /** A blank thread: the next message starts a new chat. */
+    fun openNewConversation() {
+        focus = null
+        pinned = false
+        fresh = true
+        switchTo(null)
+    }
+
+    internal fun leaveView() {
+        pinned = false
+        fresh = false
+    }
+
+    /** The customer offers to show this app's screen; `tools` is what the team may draw on it. */
+    suspend fun shareScreen(tools: List<String> = emptyList()) {
+        val c = state.value.conversation ?: return
+        if (c.ended || state.value.screen == "on") return
+        if (state.value.screen != "asked") {
+            try {
+                api.call("POST", "/v1/chat/screen", JSONObject().put("conversationId", c.id).put("action", "offer"))
+            } catch (e: Exception) {
+                update { it.copy(error = "screen_offer_failed") }
+                return
+            }
+            update { it.copy(screen = "asked") }
+        }
+        answerScreenShare(true, tools)
+    }
+
+    private suspend fun viewingAgentScreen() {
+        val c = state.value.conversation ?: return
+        update { it.copy(agentSharing = true) }
+        runCatching { api.call("POST", "/v1/chat/screen", JSONObject().put("conversationId", c.id).put("action", "viewing")) }
     }
 
     /** Stops timers and the socket; call when the app no longer needs chat (tests, sign-out). */

@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.min
 
-const val SDK_VERSION = "0.42.0"
+const val SDK_VERSION = "0.43.0"
 private val APP_ID = Regex("^[A-Za-z0-9._-]{1,150}$")
 
 interface EngageTransport {
@@ -389,6 +389,23 @@ class FtEngage(
         return sid!!
     }
 
+    private val screenRules = ScreenRules(storage, now)
+
+    /** Whether the project masks names and addresses more strictly. True until the server has said. */
+    val strictMasking: Boolean get() = screenRules.strict
+
+    /** Reads the project's masking setting, and keeps reading it. Called by whatever reads words off the screen. */
+    fun refreshScreenRules() {
+        screenRules.wanted = true
+        if (!canCollect || !screenRules.claim()) return
+        executor.execute {
+            val headers = mutableMapOf("authorization" to "Bearer ${config.publicKey}", DEVICE_SECRET_HEADER to deviceSecret)
+            config.appId?.let { headers["x-engage-app"] = it }
+            val (status, body) = runCatching { transport.get(config.endpoint.trimEnd('/') + "/v1/sdk/settings", headers) }.getOrNull() ?: return@execute
+            screenRules.answer(status, body)
+        }
+    }
+
     /** False while consent is required and not granted. Nothing is queued or sent then. */
     val canCollect: Boolean @Synchronized get() = !config.requireConsent || consent == "granted"
 
@@ -409,6 +426,7 @@ class FtEngage(
             }
         }
         if (granted) flush(force = true)
+        if (screenRules.wanted) refreshScreenRules()
     }
 
     /** Clears identity, queue, consent and registration, and starts again with a new install id. */
@@ -727,6 +745,21 @@ class FtEngage(
         enqueue(name, cleanProps(props), revenue = revenue)
     }
 
+    /**
+     * Says where a task of yours begins and ends, such as `taskStarted("renew_licence")`, so that FT.Engage can
+     * show where people stop in it. Name the task, never the person or what they typed.
+     */
+    fun taskStarted(task: String) = task(task, "started")
+
+    fun taskFinished(task: String) = task(task, "finished")
+
+    fun taskFailed(task: String) = task(task, "failed")
+
+    private fun task(task: String, state: String) {
+        val name = task.trim().take(48)
+        if (name.isNotEmpty()) track("ft.task", mapOf("task" to name, "state" to state))
+    }
+
     private var screensSent: String? = null
 
     /**
@@ -870,7 +903,9 @@ class FtEngage(
 
     @Synchronized fun content(content: ScreenContent): ContentChange {
         if (screenName == null || entering) return ContentChange.None
-        val n = content.normalised()
+        refreshScreenRules()
+        if (!screenRules.known) return ContentChange.None
+        val n = content.normalised(screenRules.strict)
         if (n.empty || n.fingerprint == fingerprint || contentOnScreen >= 30) return ContentChange.None
         fingerprint = n.fingerprint
         contentOnScreen += 1
@@ -913,14 +948,14 @@ class FtEngage(
         return ai?.names?.let { maskNames(it, hidden) } ?: hidden
     }
 
-    @Synchronized fun tap(x: Double, y: Double, label: String? = null, dead: Boolean = false) {
+    @Synchronized fun tap(x: Double, y: Double, label: String? = null, dead: Boolean = false, vw: Int? = null, vh: Int? = null) {
         if (screenName == null) return
         val session = active()
         val cx = Math.round(x.coerceIn(0.0, 1.0) * 1000) / 1000.0
         val cy = Math.round(y.coerceIn(0.0, 1.0) * 1000) / 1000.0
-        val clean = label?.takeUnless(::keyLabel)?.let { redactText(withoutNames(it), 32) }
+        val clean = label?.takeUnless(::keyLabel)?.let { shownText(it, screenRules.strict, 32, ::withoutNames) }
         trail.add(clean?.let { "tap $it" } ?: "tap")
-        val props = buildMap<String, Any?> { put("sid", session); put("x", cx); put("y", cy); clean?.let { put("label", it) }; if (dead) put("dead", true) }
+        val props = buildMap<String, Any?> { put("sid", session); put("x", cx); put("y", cy); if (vw != null && vh != null && vw > 0 && vh > 0) { put("vw", vw); put("vh", vh) }; clean?.let { put("label", it) }; if (dead) put("dead", true) }
         enqueue("ui.tap", props)
         val t = now()
         taps.removeAll { t - it.third > 1000 || hypot(it.first - cx, it.second - cy) > 0.06 }
@@ -1195,6 +1230,7 @@ class FtEngage(
     /** Sends everything waiting, on the calling thread. */
     fun flushNow(force: Boolean = false) {
         if (!canCollect) return
+        if (screenRules.wanted) refreshScreenRules()
         if (!force && now() < synchronized(this) { retryAt }) return
         if (config.sync && !synchronized(this) { syncOff }) {
             when (syncNow()) {

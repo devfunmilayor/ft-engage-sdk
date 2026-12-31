@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_call_start.schema.json",
+  "title": "POST /v1/chat/calls {conversationId}",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "conversationId"
+  ],
+  "properties": {
+    "conversationId": {
+      "type": "string"
+    }
+  }
+}

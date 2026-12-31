@@ -76,7 +76,9 @@ class Ticks extends StatelessWidget {
     final m = message;
     final c = chat;
     final quiet = colors.onMine.withValues(alpha: 0.72);
-    final (IconData icon, Color color, String label) = m.pending
+    final (IconData icon, Color color, String label) = m.failed && !m.pending
+        ? (Icons.error_outline_rounded, colors.onMine, 'Not sent')
+        : m.pending
         ? (
             Icons.schedule_rounded,
             quiet,

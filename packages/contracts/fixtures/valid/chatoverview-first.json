@@ -1,0 +1,13 @@
+{
+  "type": "overview",
+  "changed": [
+    "chats",
+    "calls",
+    "inbox",
+    "settings",
+    "presence",
+    "tour",
+    "screen"
+  ],
+  "at": "2026-12-30T10:37:00.000Z"
+}

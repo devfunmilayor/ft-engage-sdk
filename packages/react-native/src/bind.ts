@@ -107,6 +107,7 @@ export const bind = async (config: RnConfig, deps: NativeDeps): Promise<BoundEng
       .catch(() => undefined);
   }
   if (config.screens?.length) void engage.registerScreens(config.screens).catch(() => undefined);
+  void engage.refreshScreenRules();
   const stops: Array<() => void> = [];
   useFrameCapture(deps.capture ?? null);
   let appState = 'active';

@@ -21,6 +21,8 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
 import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.WeakHashMap
 
 private const val SENSITIVE_TAG = "engage-sensitive"
 private val errorWords = Regex("\\b(error|failed|invalid|unable|wrong|declined|insufficient|try again|not found|denied|expired|incorrect|required|could not|cannot)\\b", RegexOption.IGNORE_CASE)
@@ -32,6 +34,18 @@ var View.engageSensitive: Boolean
         tag = if (value) SENSITIVE_TAG else null
     }
 
+private val conversations: MutableSet<View> = Collections.newSetFromMap(WeakHashMap())
+
+/**
+ * Set by the messenger on itself: nothing inside is read as screen text and a tap there carries no words.
+ * Unlike [engageSensitive] it changes nothing about replay pictures.
+ */
+var View.engageConversation: Boolean
+    get() = this in conversations
+    set(value) {
+        if (value) conversations.add(this) else conversations.remove(this)
+    }
+
 class SharedPreferencesStorage(context: Context) : EngageStorage {
     private val prefs = context.getSharedPreferences("ft_engage", Context.MODE_PRIVATE)
     override fun get(key: String): String? = prefs.getString(key, null)
@@ -40,9 +54,12 @@ class SharedPreferencesStorage(context: Context) : EngageStorage {
     }
 }
 
-/** Reads what is on an activity's screen in words. Field values are never read. */
-fun readScreen(activity: Activity): ScreenContent {
+private fun isList(view: View) = view is AbsListView || view.javaClass.name.endsWith("RecyclerView")
+
+/** Reads what is on an activity's screen in words. Field values are never read; with [strict], the words of list rows are not either. */
+fun readScreen(activity: Activity, strict: Boolean = false): ScreenContent {
     val root = activity.window?.decorView ?: return ScreenContent()
+    if (root.engageConversation) return ScreenContent()
     val texts = mutableListOf<String>()
     val buttons = mutableListOf<String>()
     val fields = mutableListOf<ScreenField>()
@@ -51,8 +68,8 @@ fun readScreen(activity: Activity): ScreenContent {
     var items = 0
     val screen = Rect()
     root.getGlobalVisibleRect(screen)
-    fun visit(view: View) {
-        if (view.visibility != View.VISIBLE || view.alpha < 0.01f || view.engageSensitive) return
+    fun visit(view: View, inRow: Boolean) {
+        if (view.visibility != View.VISIBLE || view.alpha < 0.01f || view.engageSensitive || view.engageConversation) return
         val rect = Rect()
         if (!view.getGlobalVisibleRect(rect) || !Rect.intersects(rect, screen)) return
         when (view) {
@@ -64,20 +81,21 @@ fun readScreen(activity: Activity): ScreenContent {
                 return
             }
             is Button, is CompoundButton -> {
-                (view.text?.toString()?.takeIf { it.isNotBlank() } ?: view.contentDescription?.toString())?.let { buttons += it }
+                if (!inRow) (view.text?.toString()?.takeIf { it.isNotBlank() } ?: view.contentDescription?.toString())?.let { buttons += it }
                 return
             }
-            is TextView -> view.text?.toString()?.takeIf { it.isNotBlank() }?.let {
+            is TextView -> view.text?.toString()?.takeIf { !inRow && it.isNotBlank() }?.let {
                 if (view.isClickable) buttons += it else texts += it
                 val red = view.currentTextColor
                 if (Color.red(red) > 180 && Color.green(red) < 90 && Color.blue(red) < 90 && errorWords.containsMatchIn(it)) errors += ScreenError("inline", it)
             }
             is ImageView -> images += 1
         }
-        if (view is AbsListView || view.javaClass.name.endsWith("RecyclerView")) items += (view as ViewGroup).childCount
-        if (view is ViewGroup) for (i in 0 until view.childCount) visit(view.getChildAt(i))
+        val list = isList(view)
+        if (list) items += (view as ViewGroup).childCount
+        if (view is ViewGroup) for (i in 0 until view.childCount) visit(view.getChildAt(i), inRow || (strict && list))
     }
-    visit(root)
+    visit(root, false)
     return ScreenContent(title = activity.title?.toString(), texts = texts, buttons = buttons, fields = fields, errors = errors, images = images, listItems = items)
 }
 
@@ -145,7 +163,7 @@ private class TouchCallback(private val inner: Window.Callback, private val enga
                     runCatching { moved(event) }
                     val hit = find(root, event.rawX.toInt(), event.rawY.toInt())
                     val label = tapLabel(hit)
-                    engage.tap(event.rawX.toDouble() / root.width, event.rawY.toDouble() / root.height, label, dead = hit == null)
+                    engage.tap(event.rawX.toDouble() / root.width, event.rawY.toDouble() / root.height, label, dead = hit == null, vw = root.width, vh = root.height)
                 }
             }
         }
@@ -166,7 +184,7 @@ internal fun tapLabel(hit: View?): String? {
     if (hit == null || hit is EditText) return null
     var parent: Any? = hit
     while (parent is View) {
-        if (parent is AbsListView || parent.javaClass.name.endsWith("RecyclerView")) return null
+        if (isList(parent) || parent.engageConversation) return null
         parent = parent.parent
     }
     return (hit as? TextView)?.text?.toString() ?: hit.contentDescription?.toString()
@@ -198,7 +216,7 @@ object FtEngageAndroid {
         val reader = object : Runnable {
             override fun run() {
                 current?.get()?.let { activity ->
-                    when (val change = runCatching { engage.content(readScreen(activity)) }.getOrNull()) {
+                    when (val change = runCatching { engage.content(readScreen(activity, engage.strictMasking)) }.getOrNull()) {
                         is ContentChange.Error -> frame(engage, activity, FrameReason.ERROR, change.message)
                         ContentChange.Changed -> frame(engage, activity, FrameReason.CHANGE)
                         else -> Unit

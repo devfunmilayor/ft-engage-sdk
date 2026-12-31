@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_history_item.schema.json",
+  "title": "One chat in the customer's list. canReply is false for ended chats and for chats from their other devices. agentOnline is null when unknown.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "state",
+    "agentName",
+    "agentAvatarUrl",
+    "agentOnline",
+    "lastMessage",
+    "unread",
+    "createdAt",
+    "lastMessageAt",
+    "rating",
+    "canReply",
+    "thisDevice"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 80
+    },
+    "state": {
+      "enum": [
+        "bot",
+        "queued",
+        "agent",
+        "ended"
+      ]
+    },
+    "agentName": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "agentAvatarUrl": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "agentOnline": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "lastMessage": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "seq",
+            "author",
+            "kind",
+            "preview",
+            "deleted",
+            "at"
+          ],
+          "properties": {
+            "seq": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "author": {
+              "enum": [
+                "customer",
+                "agent",
+                "bot",
+                "system"
+              ]
+            },
+            "kind": {
+              "enum": [
+                "text",
+                "image",
+                "voice",
+                "file",
+                "system",
+                "rating"
+              ]
+            },
+            "preview": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "deleted": {
+              "type": "boolean"
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      ]
+    },
+    "unread": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "lastMessageAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "rating": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 5
+    },
+    "canReply": {
+      "type": "boolean"
+    },
+    "thisDevice": {
+      "type": "boolean"
+    }
+  }
+}

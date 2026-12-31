@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.41.0
 
+- `EngageMessenger`: chats, voice calls, updates, help and a walkthrough in one screen. `EngageScreenShare`: consent, red stop bar, pointer and highlight. Existing exports are unchanged. File, camera and voice buttons use pickers you pass in; calls need `react-native-webrtc` or your own `makeCall`. The messenger needs a server with the messenger endpoints; the older chat screens work with the server you have.
+- The project's stricter masking setting, off by default, applies to error alerts and tap labels. While it is on, addresses are dropped and capitalised words that are not common interface words are covered. A new install sends no screen contents until it has read the setting.
+- If you report taps yourself, pass `vw` and `vh` to `tap` so rage taps can be placed on a screen picture.
+- `taskStarted`, `taskFinished` and `taskFailed` say where a task of yours begins and ends, so the console can show where people stop in it. Name the task, never the person or what they typed.
+- Needs `@ft-engage/sdk` 0.41.0.
 - Each part of an in-app message (heading, text, picture, button, divider, spacer, rating, countdown, code) can have its own width, height and space above, chosen in the console. No part's size changes another's. A part is never wider than the screen, and words in a fixed height scroll. Messages without these sizes are drawn as before. Needs the matching `@ft-engage/sdk` release.
 
 ## 0.40.0

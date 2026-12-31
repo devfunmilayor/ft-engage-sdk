@@ -414,7 +414,9 @@ void main() {
         'first',
         'quoting the first',
         'after the refused one',
+        'x' * 10,
       ]);
+      expect(chat.snapshot.messages.last.failed, isTrue);
       expect(chat.snapshot.error, 'too_long');
       expect(chat.snapshot.messages.every((m) => !m.pending), isTrue);
       chat.dispose();

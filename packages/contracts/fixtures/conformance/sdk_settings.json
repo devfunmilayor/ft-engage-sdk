@@ -1,0 +1,11 @@
+{
+  "cases": [
+    { "body": "{\"strictMasking\":true}", "out": true },
+    { "body": "{\"strictMasking\":false}", "out": false },
+    { "body": "{\"strictMasking\":true,\"later\":1}", "out": true },
+    { "body": "{\"strictMasking\":\"false\"}", "out": null },
+    { "body": "{}", "out": null },
+    { "body": "[]", "out": null },
+    { "body": "not json", "out": null }
+  ]
+}

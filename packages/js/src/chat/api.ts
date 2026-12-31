@@ -17,6 +17,8 @@ export class ChatProblem extends Error {
   }
 }
 
+const WORKS_PAUSED = ['/v1/chat/state', '/v1/chat/inbox', '/v1/chat/tour'];
+
 export interface SessionInfo {
   token: string;
   expiresAt: number;
@@ -39,6 +41,9 @@ export class ChatApi {
   private readonly now: () => number;
   /** The customer's chat notification switch, sent with each session. */
   notify = true;
+  messenger = false;
+  private askedAsMessenger = false;
+  private askingAsMessenger = false;
 
   constructor(endpoint: string, chatKey: string, installId: string, user: ChatUser | undefined, doFetch: Fetch, now: () => number = Date.now) {
     this.base = endpoint.replace(/\/+$/, '');
@@ -47,6 +52,14 @@ export class ChatApi {
     this.user = user;
     this.doFetch = doFetch;
     this.now = now;
+  }
+
+  get paused(): boolean {
+    return this.session?.state === 'paused';
+  }
+
+  get raw(): Record<string, unknown> {
+    return (this.session ?? {}) as unknown as Record<string, unknown>;
   }
 
   get token(): string {
@@ -65,18 +78,21 @@ export class ChatApi {
 
   /** Opens (or renews) the session; ChatPaused when the trial ended unpaid or chat is off. */
   async open(force = false): Promise<SessionInfo> {
-    if (!force && this.session && this.session.expiresAt - this.now() > 5 * 60_000) return this.session;
+    if (!force && this.session && this.askedAsMessenger === this.messenger && this.session.expiresAt - this.now() > 5 * 60_000) return this.session;
+    if (this.opening && this.askingAsMessenger !== this.messenger) return this.opening.catch(() => undefined).then(() => this.open(force));
+    const asMessenger = (this.askingAsMessenger = this.opening ? this.askingAsMessenger : this.messenger);
     this.opening ??= (async () => {
       try {
         const res = await this.doFetch(`${this.base}/v1/chat/session`, {
           method: 'POST',
           headers: { authorization: `Bearer ${this.chatKey}`, 'content-type': 'application/json', ...(this.deviceSecret ? { [DEVICE_SECRET_HEADER]: this.deviceSecret } : {}) },
-          body: JSON.stringify({ installId: this.installId, notify: this.notify, ...(this.user ? { userId: this.user.id, userHash: this.user.hash, userHashExpiresAt: this.user.expiresAt } : {}) }),
+          body: JSON.stringify({ installId: this.installId, notify: this.notify, ...(asMessenger ? { client: { messenger: 1 } } : {}), ...(this.user ? { userId: this.user.id, userHash: this.user.hash, userHashExpiresAt: this.user.expiresAt } : {}) }),
         });
         const body = await this.json(res);
         if (res.status === 402) throw new ChatPaused(String(body.state ?? 'paused'));
         if (res.status === 403 && body.error === 'chat_not_enabled') throw new ChatPaused('off');
         if (res.status !== 200) throw new ChatProblem(res.status, String(body.error ?? 'session_failed'));
+        this.askedAsMessenger = asMessenger;
         this.session = { ...(body as unknown as SessionInfo), expiresAt: Date.parse(String(body.expiresAt)) };
         return this.session;
       } finally {
@@ -87,7 +103,8 @@ export class ChatApi {
   }
 
   async call(method: string, path: string, body?: unknown, retried = false): Promise<Record<string, unknown>> {
-    await this.open();
+    const session = await this.open();
+    if (session.state === 'paused' && !WORKS_PAUSED.some((p) => path.startsWith(p))) throw new ChatPaused('paused');
     const res = await this.doFetch(`${this.base}${path}`, {
       method,
       headers: { authorization: `Bearer ${this.token}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },

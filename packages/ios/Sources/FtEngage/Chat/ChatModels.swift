@@ -26,6 +26,10 @@ public struct ChatMeta: Codable, Sendable, Equatable {
     /// The rep's photo, on "joined" lines.
     public var avatarUrl: String?
     public var rating: Int?
+    /// How long a finished call lasted, and whether it was missed.
+    public var seconds: Int?
+    public var callId: String?
+    public var callStatus: String?
 }
 
 public struct ChatMessage: Codable, Sendable, Identifiable, Equatable {
@@ -170,6 +174,11 @@ public struct ChatPoint: Sendable, Equatable {
     public var at: Date
 }
 
+/// The area the team marked on the shared screen, as fractions of its size.
+public struct ChatHighlight: Sendable, Equatable {
+    public var x, y, w, h: Double
+}
+
 /// Everything a chat screen draws. `status`: loading, ready, paused (trial over, unpaid), off, or offline.
 /// A notice about how the customer writes: a warning for foul language, or the strict warning once it keeps happening.
 public struct ChatConduct: Sendable, Equatable, Decodable {
@@ -208,6 +217,10 @@ public struct ChatSnapshot: Sendable, Equatable {
     public var notify = true
     /// Set when the last message used foul language; show it to the customer, then clear it with `dismissConduct()`.
     public var conduct: ChatConduct?
+    public var highlight: ChatHighlight?
+    /// The latest picture of the team member's own screen, as a data URL.
+    public var agentFrame: String?
+    public var agentSharing = false
 
     public init() {}
 

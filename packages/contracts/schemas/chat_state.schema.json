@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_state.schema.json",
+  "title": "GET /v1/chat/state: everything an open messenger reads again after an overview event or a reconnect.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "state",
+    "theme",
+    "options",
+    "features",
+    "badges",
+    "call",
+    "screen",
+    "team"
+  ],
+  "properties": {
+    "state": {
+      "enum": [
+        "trial",
+        "active",
+        "paused"
+      ]
+    },
+    "theme": {
+      "$ref": "chat_session.schema.json#/properties/theme"
+    },
+    "options": {
+      "$ref": "chat_session.schema.json#/properties/options"
+    },
+    "features": {
+      "$ref": "chat_features.schema.json"
+    },
+    "badges": {
+      "$ref": "chat_badges.schema.json"
+    },
+    "call": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "conversationId",
+            "status",
+            "startedBy",
+            "agentName",
+            "agentAvatarUrl",
+            "startedAt",
+            "answeredAt",
+            "ringUntil"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "conversationId": {
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "ringing",
+                "active"
+              ]
+            },
+            "startedBy": {
+              "enum": [
+                "customer",
+                "agent"
+              ]
+            },
+            "agentName": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "agentAvatarUrl": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "startedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "answeredAt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "ringUntil": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
+          }
+        }
+      ]
+    },
+    "screen": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "conversationId",
+            "customer",
+            "agent"
+          ],
+          "properties": {
+            "conversationId": {
+              "type": "string"
+            },
+            "customer": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "state",
+                    "agentName",
+                    "since"
+                  ],
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "asked",
+                        "offered",
+                        "on"
+                      ]
+                    },
+                    "agentName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "since": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              ]
+            },
+            "agent": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "state",
+                    "agentName"
+                  ],
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "showing",
+                        "viewing"
+                      ]
+                    },
+                    "agentName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "team": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "online"
+      ],
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "online": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

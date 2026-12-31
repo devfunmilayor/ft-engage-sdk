@@ -33,9 +33,9 @@ public final class FtEngageChat: ObservableObject {
     private static let events = "subscription ($c: ID!, $s: Int) { chatEvents(conversationId: $c, since: $s) }"
     private static let typingOp = "mutation ($c: ID!, $t: Boolean!) { chatTyping(conversationId: $c, typing: $t) }"
 
-    private let api: ChatApi
-    private let store: EngageStorage
-    private let liveEndpoint: URL?
+    let api: ChatApi
+    let store: EngageStorage
+    let liveEndpoint: URL?
     private var outbox: [Outgoing] = []
     private var flushing = false
     private var failures = 0
@@ -59,7 +59,10 @@ public final class FtEngageChat: ObservableObject {
         }
     }
 
-    private let seal: SealPolicy
+    let seal: SealPolicy
+    private var focus: String?
+    private var pinned = false
+    private var fresh = false
 
     init(api: ChatApi, store: EngageStorage, liveEndpoint: URL?, seal: SealPolicy = SealPolicy()) {
         self.seal = seal
@@ -144,9 +147,13 @@ public final class FtEngageChat: ObservableObject {
     public func refresh() async {
         do {
             let s = try await api.open()
+            if s.state == "paused" {
+                update { $0.status = "paused"; $0.theme = s.theme ?? $0.theme }
+                return
+            }
             let all = s.conversations ?? []
             let known = snapshot.conversation.flatMap { $0.ended ? nil : $0 }
-            let current = known ?? all.first { !$0.ended }
+            let current = pinned ? (all.first { $0.id == focus } ?? snapshot.conversation) : (known ?? all.first { !$0.ended && !fresh })
             let earlier = all.filter { $0.ended && $0.id != current?.id }
             update {
                 $0.status = "ready"
@@ -158,7 +165,12 @@ public final class FtEngageChat: ObservableObject {
             }
             if let current {
                 let since = snapshot.conversation?.id == current.id ? snapshot.conversation!.lastSeq : 0
-                let page = try await api.messages(current.id, since: since)
+                let page: ChatPage
+                do {
+                    page = try await api.messages(current.id, since: since)
+                } catch ChatError.problem(_, "history_off") {
+                    page = ChatPage()
+                }
                 let got = page.messages ?? []
                 update {
                     $0.conversation = page.conversation ?? current
@@ -297,12 +309,24 @@ public final class FtEngageChat: ObservableObject {
             }
         case "on":
             update { $0.screen = "on" }
-        case "declined", "stopped":
+        case "declined", "stopped", "withdrawn":
             update {
                 $0.screen = nil
                 $0.point = nil
+                $0.highlight = nil
             }
             if !visible { hide() }
+        case "highlight":
+            let v = data.split(separator: ",").compactMap { Double($0) }
+            if v.count == 4 { update { $0.highlight = ChatHighlight(x: v[0], y: v[1], w: v[2], h: v[3]) } }
+        case "clear":
+            update { $0.highlight = nil; $0.point = nil }
+        case "agent_on":
+            Task { await viewingAgentScreen() }
+        case "agent_frame":
+            if data.hasPrefix("data:image/") { update { $0.agentFrame = data; $0.agentSharing = true } }
+        case "agent_off":
+            update { $0.agentFrame = nil; $0.agentSharing = false }
         case "point":
             let xy = data.split(separator: ",").compactMap { Double($0) }
             if xy.count == 2 { update { $0.point = ChatPoint(x: xy[0], y: xy[1], at: Date()) } }
@@ -312,11 +336,16 @@ public final class FtEngageChat: ObservableObject {
     }
 
     /// Answers the team's ask to see this app's screen. Only the app is shared, masked like replay, never the phone.
-    public func answerScreenShare(accept: Bool) async {
+    public func answerScreenShare(accept: Bool) async { await answerScreenShare(accept: accept, tools: []) }
+
+    /// As above, also saying what the team may draw on this screen (`point`, `highlight`).
+    public func answerScreenShare(accept: Bool, tools: [String]) async {
         guard let c = snapshot.conversation, snapshot.screen == "asked" else { return }
         update { $0.screen = accept ? "on" : nil }
         do {
-            _ = try await api.post("/v1/chat/screen", ["conversationId": c.id, "action": accept ? "accept" : "decline"])
+            var body: [String: Any] = ["conversationId": c.id, "action": accept ? "accept" : "decline"]
+            if accept, !tools.isEmpty { body["tools"] = tools }
+            _ = try await api.post("/v1/chat/screen", body)
             if accept { goLive() }
         } catch {
             update { $0.screen = nil }
@@ -329,6 +358,7 @@ public final class FtEngageChat: ObservableObject {
         update {
             $0.screen = nil
             $0.point = nil
+            $0.highlight = nil
         }
         if !visible { hide() }
         _ = try? await api.post("/v1/chat/screen", ["conversationId": c.id, "action": "stop"])
@@ -504,6 +534,82 @@ public final class FtEngageChat: ObservableObject {
         guard let url = try? await api.mediaUrl(key) else { return nil }
         media[key] = (url, Date().addingTimeInterval(12 * 60))
         return url
+    }
+
+    func reopen() async {
+        guard (try? await api.open(force: true)) != nil else { return }
+        await refresh()
+    }
+
+    private func switchTo(_ next: ChatConversation?) {
+        stopLive?()
+        stopLive = nil
+        update {
+            $0.conversation = next
+            $0.messages = next == nil ? pendingMessages() : []
+            $0.hasOlder = false
+            $0.agentTyping = nil
+        }
+    }
+
+    /// Shows one past or open chat (the messenger's list was tapped).
+    public func view(_ conversationId: String) async {
+        focus = conversationId
+        pinned = true
+        fresh = false
+        if snapshot.conversation?.id == conversationId { return await refresh() }
+        switchTo(nil)
+        do {
+            let page = try await api.messages(conversationId)
+            guard let conv = page.conversation, focus == conversationId else { return }
+            switchTo(conv)
+            let msgs = page.messages ?? []
+            update {
+                $0.status = "ready"
+                $0.messages = mergeChatMessages(msgs, pendingMessages())
+                $0.hasOlder = (msgs.first?.seq ?? 1) > 1
+            }
+            if visible {
+                seen()
+                goLive()
+            }
+        } catch {
+            fail(error)
+        }
+    }
+
+    /// A blank thread: the next message starts a new chat.
+    public func openNewConversation() {
+        focus = nil
+        pinned = false
+        fresh = true
+        switchTo(nil)
+    }
+
+    public func leaveView() {
+        pinned = false
+        fresh = false
+    }
+
+    /// The customer offers to show this app's screen; `tools` is what the team may draw on it.
+    public func shareScreen(tools: [String] = []) async {
+        guard let c = snapshot.conversation, !c.ended, snapshot.screen != "on" else { return }
+        if snapshot.screen != "asked" {
+            do {
+                _ = try await api.post("/v1/chat/screen", ["conversationId": c.id, "action": "offer"])
+            } catch {
+                update { $0.error = "screen_offer_failed" }
+                return
+            }
+            update { $0.screen = "asked" }
+        }
+        await answerScreenShare(accept: true, tools: tools)
+    }
+
+    private func viewingAgentScreen() async {
+        guard let c = snapshot.conversation else { return }
+        update { $0.agentSharing = true }
+        _ = try? await api.post("/v1/chat/screen", ["conversationId": c.id, "action": "viewing"])
     }
 
     /// Stops timers and the socket; call when the app no longer needs chat (tests, sign-out).

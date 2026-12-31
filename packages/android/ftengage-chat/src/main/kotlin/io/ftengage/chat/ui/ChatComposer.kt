@@ -80,6 +80,7 @@ import androidx.core.content.ContextCompat
 import io.ftengage.chat.ChatAttachment
 import io.ftengage.chat.ChatMessage
 import io.ftengage.chat.FtEngageChat
+import io.ftengage.chat.messenger.ui.LocalChatExtras
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -160,6 +161,7 @@ internal fun ChatComposer(chat: FtEngageChat, p: ChatPalette, replyTo: ChatMessa
     var now by remember { mutableLongStateOf(0L) }
     val levels = remember { mutableStateListOf<Float>() }
     val recording = started > 0
+    val extras = LocalChatExtras.current
     val hasText = text.isNotBlank()
     DisposableEffect(Unit) { onDispose { rec.stop(false, 0) } }
 
@@ -213,10 +215,10 @@ internal fun ChatComposer(chat: FtEngageChat, p: ChatPalette, replyTo: ChatMessa
         AnimatedVisibility(replyTo != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             replyTo?.let { Box(Modifier.padding(bottom = 6.dp)) { QuoteBox(it, p, onClose = onReplyDone) } }
         }
-        Row(verticalAlignment = Alignment.Bottom) {
+        val attachButtons: @Composable () -> Unit = {
             if (recording) {
                 IconButton(onClick = { stopRecording(false) }, modifier = Modifier.size(46.dp)) { Icon(Icons.Rounded.DeleteOutline, "Cancel recording", tint = Color(0xFFE5484D)) }
-            } else {
+            } else if (extras?.attachments != false) {
                 IconButton(onClick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.size(46.dp)) {
                     Icon(Icons.Rounded.AddPhotoAlternate, "Send a photo", tint = p.muted)
                 }
@@ -224,9 +226,11 @@ internal fun ChatComposer(chat: FtEngageChat, p: ChatPalette, replyTo: ChatMessa
                     Icon(Icons.Rounded.AttachFile, "Send a document", tint = p.muted)
                 }
             }
+        }
+        val inputField: @Composable (Modifier, Boolean) -> Unit = { modifier, boxed ->
             Box(
-                Modifier.weight(1f).heightIn(min = 46.dp).background(p.card, RoundedCornerShape(23.dp)).border(1.dp, p.line, RoundedCornerShape(23.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier.heightIn(min = 46.dp).then(if (boxed) Modifier.background(p.card, RoundedCornerShape(23.dp)).border(1.dp, p.line, RoundedCornerShape(23.dp)) else Modifier)
+                    .padding(horizontal = if (boxed) 16.dp else 8.dp, vertical = 12.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (recording) {
@@ -249,8 +253,10 @@ internal fun ChatComposer(chat: FtEngageChat, p: ChatPalette, replyTo: ChatMessa
                     )
                 }
             }
-            Spacer(Modifier.width(6.dp))
+        }
+        val sendButton: @Composable () -> Unit = {
             val send = hasText || recording
+            val voice = extras?.voiceNotes != false
             FilledIconButton(
                 onClick = {
                     when {
@@ -261,6 +267,7 @@ internal fun ChatComposer(chat: FtEngageChat, p: ChatPalette, replyTo: ChatMessa
                             text = ""
                             onReplyDone()
                         }
+                        !voice -> Unit
                         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> startRecording()
                         else -> askMic.launch(Manifest.permission.RECORD_AUDIO)
                     }
@@ -269,7 +276,25 @@ internal fun ChatComposer(chat: FtEngageChat, p: ChatPalette, replyTo: ChatMessa
                 modifier = Modifier.size(46.dp),
             ) {
                 AnimatedContent(send, transitionSpec = { scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn() togetherWith scaleOut() + fadeOut() }, label = "send") { s ->
-                    Icon(if (s) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.Mic, if (s) "Send" else "Record a voice note", tint = p.onAccent)
+                    Icon(if (s || !voice) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.Mic, if (s || !voice) "Send" else "Record a voice note", tint = p.onAccent)
+                }
+            }
+        }
+        if (extras == null) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                attachButtons()
+                inputField(Modifier.weight(1f), true)
+                Spacer(Modifier.width(6.dp))
+                sendButton()
+            }
+        } else {
+            // The messenger's composer: one rounded field, text on top and actions below.
+            Column(extras.anchors.mark("composer").fillMaxWidth().background(p.card, RoundedCornerShape(22.dp)).border(1.dp, p.line, RoundedCornerShape(22.dp)).padding(6.dp)) {
+                inputField(Modifier.fillMaxWidth(), false)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    attachButtons()
+                    Spacer(Modifier.weight(1f))
+                    sendButton()
                 }
             }
         }

@@ -75,6 +75,7 @@ bool _handlesTouch(RenderObject target) =>
 
 TapReading readTap(HitTestResult result) {
   var sensitive = false;
+  var conversation = false;
   var dead = true;
   var editable = false;
   String? target;
@@ -97,6 +98,7 @@ TapReading readTap(HitTestResult result) {
       }
     }
     if (object is RenderEngageMarker) {
+      if (object.kind == MarkerKind.conversation) conversation = true;
       if (object.kind == MarkerKind.sensitive ||
           object.kind == MarkerKind.secure) {
         sensitive = true;
@@ -113,7 +115,7 @@ TapReading readTap(HitTestResult result) {
     dead: dead,
     target: target,
     editable: editable,
-    label: inList && !explicit ? null : label,
+    label: conversation || (inList && !explicit) ? null : label,
     role: role ?? (dead ? null : 'tap'),
   );
 }
@@ -153,6 +155,7 @@ class _EngageInsightsState extends State<EngageInsights> {
       _watch.install();
       if (recorder.config.forms) {
         _forms = FormWatcher(
+          strict: () => recorder.rules.strict,
           track: (name, {props = const {}}) => widget.engage.client.track(
             name,
             props: props,
@@ -174,7 +177,7 @@ class _EngageInsightsState extends State<EngageInsights> {
     final recorder = _recorder;
     if (recorder == null || recorder.screen == null || !mounted) return;
     try {
-      recorder.content(readScreen());
+      recorder.content(readScreen(strict: recorder.rules.strict));
     } on Object {
       return;
     }

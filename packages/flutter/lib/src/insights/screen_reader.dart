@@ -1,46 +1,13 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
 import 'engage_marker.dart';
 import 'own_screens.dart';
-
-final _errorWords = RegExp(
-  r'\b(error|failed|failure|invalid|unable|wrong|declined|insufficient|try again|not found|denied|expired|incorrect|required|unavailable|timed out|could not|couldn.t|cannot|can.t)\b',
-  caseSensitive: false,
-);
-
-Set<RenderObject> _onstage() {
-  final out = <RenderObject>{};
-  void visit(RenderObject o) {
-    out.add(o);
-    o.visitChildrenForSemantics(visit);
-  }
-
-  for (final view in RendererBinding.instance.renderViews) {
-    visit(view);
-  }
-  return out;
-}
-
-bool _tappable(Widget w) =>
-    w is ButtonStyleButton ||
-    w is IconButton ||
-    w is FloatingActionButton ||
-    w is CupertinoButton ||
-    (w is ListTile && w.onTap != null) ||
-    (w is InkWell && w.onTap != null) ||
-    (w is GestureDetector && w.onTap != null);
-
-String? _tooltip(Widget w) => switch (w) {
-  IconButton(:final tooltip) => tooltip,
-  FloatingActionButton(:final tooltip) => tooltip,
-  _ => null,
-};
+import 'screen_widgets.dart';
 
 class _Reader {
-  _Reader(this.onstage, this.maxElements);
+  _Reader(this.onstage, this.maxElements, {required this.skipRows});
 
   final Set<RenderObject> onstage;
   final int maxElements;
@@ -57,6 +24,8 @@ class _Reader {
   bool inTitle = false;
   String? surface;
   List<String>? surfaceTexts;
+  final bool skipRows;
+  int rows = 0;
 
   bool _visible(Element e) {
     final r = e.renderObject;
@@ -65,7 +34,7 @@ class _Reader {
 
   void _text(String raw, Element e) {
     final text = raw.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || rows > 0) return;
     if (inTitle && title == null) {
       title = text;
       return;
@@ -116,7 +85,7 @@ class _Reader {
     if (mine.isEmpty) return;
     if (where == 'dialog') dialog = mine.first;
     final message = mine.join(' ');
-    if (_errorWords.hasMatch(message)) {
+    if (errorWords.hasMatch(message)) {
       errors.add(ScreenError(where: where, message: message));
     }
   }
@@ -131,6 +100,13 @@ class _Reader {
       e.visitChildren(visit);
       return;
     }
+    final row = skipRows && holdsRows(w);
+    if (row) rows += 1;
+    _read(e, w);
+    if (row) rows -= 1;
+  }
+
+  void _read(Element e, Widget w) {
     if (w is EditableText) return;
     if (w is TextField) {
       _field(e, w);
@@ -158,10 +134,11 @@ class _Reader {
       _text(w.text.toPlainText(), e);
       return;
     }
-    if (collecting == null && _tappable(w)) {
+    if (collecting == null && tappable(w)) {
       final label = <String>[];
       _within(e, () => collecting = label, () => collecting = null);
-      final name = label.isNotEmpty ? label.join(' ') : _tooltip(w);
+      final name = label.isNotEmpty ? label.join(' ') : tooltip(w);
+      if (rows > 0) return;
       if (name != null && name.trim().isNotEmpty) buttons.add(name);
       return;
     }
@@ -173,14 +150,16 @@ class _Reader {
 /// text, buttons, form fields (filled or not, never their values), errors
 /// shown under fields or in dialogs, snack bars and banners, and counts of
 /// images and list items. Covered routes, hidden widgets and anything inside
-/// [EngageSensitive] or the SDK's chat screens are skipped, and the result is masked before it leaves
-/// the device.
-ScreenDigest readScreen({int maxElements = 8000}) {
+/// [EngageSensitive] or the SDK's chat screens are skipped, and the result is
+/// masked before it leaves the device. With [strict], the words of list and
+/// table rows are not read and names and addresses are masked more strictly.
+ScreenDigest readScreen({int maxElements = 8000, bool strict = false}) {
   final root = WidgetsBinding.instance.rootElement;
   if (root == null) return ScreenDigest();
-  final reader = _Reader(_onstage(), maxElements);
+  final reader = _Reader(onstageObjects(), maxElements, skipRows: strict);
   root.visitChildren(reader.visit);
   return ScreenDigest(
+    strict: strict,
     title: reader.title,
     texts: reader.texts,
     buttons: reader.buttons,

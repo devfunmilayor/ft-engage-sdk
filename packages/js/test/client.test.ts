@@ -7,6 +7,7 @@ const rig = async (extra: Partial<Parameters<typeof FtEngage.init>[0]> = {}) => 
   let status = 200;
   let clock = new Date('2026-11-30T10:00:00Z');
   const storage = new MemoryStorage();
+  await storage.set('screen.strict', 'off');
   const engage = await FtEngage.init({
     publicKey: 'pk_test_abc',
     endpoint: 'https://api.example.com/',
@@ -183,4 +184,16 @@ test('revenue is sent beside the props in the smallest unit and is checked', asy
   assert.deepEqual(sent.revenue, { amount: 250000, currency: 'NGN' });
   assert.deepEqual(sent.props, { plan: 'pro' });
   assert.equal(r.named('x.y').length, 0);
+});
+
+test('a declared task is sent as its own event, and an empty name as nothing', async () => {
+  const r = await rig();
+  r.engage.taskStarted(' renew_licence ');
+  r.engage.taskFinished('renew_licence');
+  r.engage.taskFailed('  ');
+  await r.engage.flush();
+  assert.deepEqual(r.named('ft.task').map((e: { props: unknown }) => e.props), [
+    { task: 'renew_licence', state: 'started' },
+    { task: 'renew_licence', state: 'finished' },
+  ]);
 });

@@ -24,6 +24,7 @@ public struct EngageChatView: View {
         self.emojiBase = emojiBase
     }
 
+    @Environment(\.chatExtras) private var extras
     private var snap: ChatSnapshot { chat.snapshot }
     private var palette: ChatPalette { ChatPalette(theme: snap.theme, dark: scheme == .dark) }
 
@@ -77,8 +78,10 @@ public struct EngageChatView: View {
     }
 
     private func header(_ p: ChatPalette) -> some View {
-        HStack(spacing: 10) {
-            Button { dismiss() } label: { Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)) }
+        let head = extras == nil ? p.header : p.card
+        let onHead = extras == nil ? p.onHeader : p.ink
+        return HStack(spacing: 10) {
+            Button { if let extras { extras.onBack() } else { dismiss() } } label: { Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)) }
                 .accessibilityLabel("Back")
             let team = snap.theme.teamName ?? "Support"
             let withRep = snap.conversation?.state == "agent"
@@ -86,7 +89,7 @@ public struct EngageChatView: View {
             let photo = withRep ? (snap.conversation?.agentAvatarUrl ?? snap.theme.avatarUrl) : snap.theme.avatarUrl
             ZStack(alignment: .bottomTrailing) {
                 ZStack {
-                    Circle().fill(p.onHeader.opacity(0.18))
+                    Circle().fill(onHead.opacity(0.18))
                     if let a = photo, let url = URL(string: a) {
                         AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Text(String(name.prefix(1))) }.clipShape(Circle())
                     } else {
@@ -96,7 +99,7 @@ public struct EngageChatView: View {
                 .frame(width: 36, height: 36)
                 if withRep {
                     Circle().fill(Color(red: 0.13, green: 0.77, blue: 0.37)).frame(width: 11, height: 11)
-                        .overlay(Circle().stroke(p.header, lineWidth: 2)).accessibilityLabel("Online")
+                        .overlay(Circle().stroke(head, lineWidth: 2)).accessibilityLabel("Online")
                 }
             }
             VStack(alignment: .leading, spacing: 1) {
@@ -115,6 +118,11 @@ public struct EngageChatView: View {
                 Button { Task { await chat.talkToPerson() } } label: { Image(systemName: "person.wave.2") }
                     .accessibilityLabel("Talk to a person")
             }
+            if let extras, extras.canCall {
+                Button(action: extras.onCall) { Image(systemName: "phone") }
+                    .accessibilityLabel("Call")
+                    .tourAnchor("callButton")
+            }
             Menu {
                 Toggle(isOn: Binding(get: { snap.notify }, set: { on in Task { await chat.setNotifications(on) } })) {
                     Label("Chat notifications", systemImage: "bell")
@@ -126,9 +134,9 @@ public struct EngageChatView: View {
                 .accessibilityLabel("More")
         }
         .font(.system(size: 19))
-        .foregroundStyle(p.onHeader)
+        .foregroundStyle(onHead)
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(p.header.ignoresSafeArea(edges: .top))
+        .background(head.ignoresSafeArea(edges: .top))
     }
 
     @ViewBuilder private var banner: some View {
@@ -208,7 +216,9 @@ public struct EngageChatView: View {
         if prev == nil || !cal.isDate(prev!.date, inSameDayAs: m.date) {
             ChatChip(text: m.date.formatted(date: .abbreviated, time: .omitted), palette: p)
         }
-        if m.isSystem {
+        if m.isSystem, m.meta?.event == "call", let extras {
+            callCard(m, extras, p)
+        } else if m.isSystem {
             ChatChip(text: ChatWords.system(m), palette: p, warn: m.meta?.event == "screenshot" || m.meta?.event == "recording_started",
                      photo: m.meta?.event == "joined" ? m.meta?.avatarUrl : nil)
         } else {
@@ -221,6 +231,27 @@ public struct EngageChatView: View {
             })
             .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
         }
+    }
+
+    /// A finished or missed call in the thread, with call back.
+    private func callCard(_ m: ChatMessage, _ extras: ChatExtras, _ p: ChatPalette) -> some View {
+        let missed = m.meta?.callStatus == "missed"
+        let mine = m.meta?.by == "customer"
+        let title = !missed ? "Voice call" : mine ? "Call not answered" : "Missed call"
+        let tint = missed && !mine ? Color.red : p.accent
+        let detail = !missed && m.meta?.seconds != nil ? "\(MessengerWords.spoken(m.meta!.seconds!)), recorded" : MessengerWords.clock(m.date)
+        return HStack(spacing: 12) {
+            Image(systemName: missed ? "phone.down" : "phone").foregroundStyle(tint).frame(width: 40, height: 40).background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(p.ink)
+                Text(detail).font(.system(size: 12.5)).foregroundStyle(p.muted)
+            }
+            if extras.canCall {
+                Button(snap.conversation?.ended == true ? "Request a call back" : "Call back", action: extras.onCall).font(.system(size: 14, weight: .semibold)).tint(p.accent)
+            }
+        }
+        .padding(12).background(p.card, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(p.line))
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
     }
 
     @ViewBuilder private func footer(_ p: ChatPalette) -> some View {

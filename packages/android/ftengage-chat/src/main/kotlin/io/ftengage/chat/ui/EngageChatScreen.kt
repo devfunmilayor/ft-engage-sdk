@@ -76,6 +76,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.ftengage.chat.FtEngageChat
+import io.ftengage.chat.messenger.ui.ChatExtras
+import io.ftengage.chat.messenger.ui.LocalChatExtras
+import io.ftengage.chat.messenger.ui.Words
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CallMissed
+import androidx.compose.material3.TextButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -142,10 +149,14 @@ fun EngageChatScreen(
         else -> "We usually reply in a few minutes"
     }
     val rows = remember(snap.messages, snap.agentTyping) { buildRows(snap) }
+    val extras = LocalChatExtras.current
 
     Column(Modifier.fillMaxSize().background(p.bg).imePadding()) {
-        Row(Modifier.fillMaxWidth().background(p.header).statusBarsPadding().padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = p.onHeader) }
+        // In the messenger the thread has a plain header; on its own it keeps the company colour.
+        val head = if (extras == null) p.header else p.card
+        val onHead = if (extras == null) p.onHeader else p.ink
+        Row(Modifier.fillMaxWidth().background(head).statusBarsPadding().padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = onHead) }
             val c = snap.conversation
             val team = snap.theme.teamName ?: "Support"
             val withRep = c?.state == "agent"
@@ -153,21 +164,22 @@ fun EngageChatScreen(
             val photo = if (withRep) c?.agentAvatarUrl ?: snap.theme.avatarUrl else snap.theme.avatarUrl
             Box(Modifier.padding(start = 6.dp)) {
                 Photo(photo, 36.dp, p, initial = name.take(1).uppercase(), modifier = Modifier.semantics { contentDescription = name })
-                if (withRep) Box(Modifier.align(Alignment.BottomEnd).size(11.dp).background(p.header, CircleShape).padding(2.dp).background(Color(0xFF22C55E), CircleShape))
+                if (withRep) Box(Modifier.align(Alignment.BottomEnd).size(11.dp).background(head, CircleShape).padding(2.dp).background(Color(0xFF22C55E), CircleShape))
             }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text(name, color = p.onHeader, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, color = onHead, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 AnimatedContent(status, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "status") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (c?.state == "bot" && snap.agentTyping == null) Icon(Icons.Rounded.AutoAwesome, null, tint = p.onHeader.copy(alpha = 0.85f), modifier = Modifier.padding(end = 4.dp).size(13.dp))
-                        Text(it, color = p.onHeader.copy(alpha = 0.8f), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (c?.state == "bot" && snap.agentTyping == null) Icon(Icons.Rounded.AutoAwesome, null, tint = onHead.copy(alpha = 0.85f), modifier = Modifier.padding(end = 4.dp).size(13.dp))
+                        Text(it, color = onHead.copy(alpha = 0.8f), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
-            if (c != null && !c.ended && c.state != "agent") IconButton(onClick = { scope.launch { chat.talkToPerson() } }) { Icon(Icons.Rounded.SupportAgent, "Talk to a person", tint = p.onHeader) }
+            if (c != null && !c.ended && c.state != "agent") IconButton(onClick = { scope.launch { chat.talkToPerson() } }) { Icon(Icons.Rounded.SupportAgent, "Talk to a person", tint = onHead) }
+            if (extras?.canCall == true) IconButton(onClick = extras.onCall, modifier = extras.anchors.mark("callButton")) { Icon(Icons.Rounded.Call, "Call", tint = onHead) }
             var menu by remember { mutableStateOf(false) }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = p.onHeader) }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = onHead) }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(
                         text = { Text("Chat notifications") },
@@ -195,7 +207,7 @@ fun EngageChatScreen(
                         Box(Modifier.animateItem(fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow), placementSpec = spring(stiffness = Spring.StiffnessMediumLow))) {
                             when (r) {
                                 is Row_.Day -> ChatChip(r.text, p)
-                                is Row_.System -> ChatChip(ChatWords.system(r.m), p, warn = r.m.meta?.event == "screenshot" || r.m.meta?.event == "recording_started", photo = r.m.meta?.avatarUrl?.takeIf { r.m.meta.event == "joined" })
+                                is Row_.System -> if (r.m.meta?.event == "call" && extras != null) CallCard(r.m, p, snap, extras) else ChatChip(ChatWords.system(r.m), p, warn = r.m.meta?.event == "screenshot" || r.m.meta?.event == "recording_started", photo = r.m.meta?.avatarUrl?.takeIf { r.m.meta.event == "joined" })
                                 is Row_.Typing -> Box(Modifier.padding(top = 8.dp).background(p.card, RoundedCornerShape(18.dp)).border(1.dp, p.line, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 13.dp)) { TypingDots(p.faint) }
                                 is Row_.Message -> ChatBubble(r.m, r.first, snap, chat, p, flash == r.m.id, onReply = { replyTo = it }, onJump = { id ->
                                     scope.launch {
@@ -242,6 +254,29 @@ fun EngageChatScreen(
                 Image(b.asImageBitmap(), "Photo", Modifier.fillMaxWidth())
             }
         }
+    }
+}
+
+/** A finished or missed call in the thread, with call back. */
+@Composable
+private fun CallCard(m: io.ftengage.chat.ChatMessage, p: ChatPalette, snap: io.ftengage.chat.ChatSnapshot, extras: ChatExtras) {
+    val missed = m.meta?.callStatus == "missed"
+    val mine = m.meta?.by == "customer"
+    val title = if (!missed) "Voice call" else if (mine) "Call not answered" else "Missed call"
+    val seconds = m.meta?.seconds
+    val tint = if (missed && !mine) Color(0xFFC8322B) else p.accent
+    Row(
+        Modifier.padding(top = 8.dp).widthIn(max = 320.dp).background(p.card, RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp).background(tint.copy(alpha = 0.12f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            Icon(if (missed) Icons.Rounded.CallMissed else Icons.Rounded.Call, null, tint = tint, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.padding(start = 12.dp).weight(1f, fill = false)) {
+            Text(title, color = p.ink, fontWeight = FontWeight.SemiBold)
+            Text(if (missed || seconds == null) Words.clock(m.time) else "${Words.spoken(seconds)}, recorded", color = p.muted, fontSize = 12.5.sp)
+        }
+        if (extras.canCall) TextButton(onClick = extras.onCall) { Text(if (snap.conversation?.ended == true) "Request a call back" else "Call back", color = p.accent) }
     }
 }
 

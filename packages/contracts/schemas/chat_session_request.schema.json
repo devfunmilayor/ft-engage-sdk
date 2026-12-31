@@ -28,6 +28,17 @@
     "notify": {
       "description": "The customer's chat notification setting: false stops pushes for chat replies on this device.",
       "type": "boolean"
+    },
+    "client": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "messenger": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
     }
   },
   "dependentRequired": {

@@ -19,6 +19,8 @@ export class SupportCall {
   private onEnd: () => Promise<void>;
   /** Called when the team raises (true) or lowers (false) a hand on the call. */
   onTeamHand: (up: boolean) => void = () => undefined;
+  /** Called once voice can flow, for platforms with no audio element (React Native). */
+  onLive: () => void = () => undefined;
 
   constructor(link: LiveLink, callId: string, iceServers: IceServer[], onEnd: () => Promise<void>) {
     this.link = link;
@@ -28,6 +30,9 @@ export class SupportCall {
     this.audio = typeof document === 'undefined' ? null : Object.assign(document.createElement('audio'), { autoplay: true });
     this.pc.onicecandidate = (e) => {
       if (e.candidate) void this.send('candidate', JSON.stringify(e.candidate.toJSON()));
+    };
+    this.pc.onconnectionstatechange = () => {
+      if (this.pc.connectionState === 'connected') this.onLive();
     };
     this.pc.ontrack = (e) => {
       if (this.audio && e.streams[0]) this.audio.srcObject = e.streams[0];

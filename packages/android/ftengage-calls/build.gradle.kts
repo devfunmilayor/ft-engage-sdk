@@ -26,7 +26,7 @@ afterEvaluate {
                 from(components["release"])
                 groupId = "com.github.devfunmilayor"
                 artifactId = "ft-engage-android-calls"
-                version = (findProperty("ftEngageVersion") as String?) ?: "0.42.0"
+                version = (findProperty("ftEngageVersion") as String?) ?: "0.43.0"
             }
         }
     }
@@ -40,6 +40,7 @@ configure<org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension> {
 
 dependencies {
     "api"(project(":ftengage"))
+    "compileOnly"(project(":ftengage-chat"))
     "api"("io.github.webrtc-sdk:android:150.7871.09")
     "implementation"("com.squareup.okhttp3:okhttp:4.12.0")
 }

@@ -25,6 +25,8 @@ import { pushSend, pushTarget } from './push.ts';
 import { parseInbox } from './inbox.ts';
 import type { Inbox } from './inbox.ts';
 import { redactText } from './redact.ts';
+import { shownText } from './screen_text.ts';
+import { SCREEN_SETTINGS_PATH, ScreenRules } from './screen_rules.ts';
 import { MemoryStorage } from './storage.ts';
 import type { KeyValueStorage } from './storage.ts';
 import { parseSupportChat, watchSupportChat } from './support_chat.ts';
@@ -34,7 +36,7 @@ import { SupportCall } from './support_call.ts';
 import { DeepLinkHub, deepLinkFromBody } from './deep_link.ts';
 import type { EngageDeepLink } from './deep_link.ts';
 
-export const SDK_VERSION = '0.40.0';
+export const SDK_VERSION = '0.41.0';
 
 /** What this SDK draws, told to the server with the in-app feed: adaptive designs (1) and slots (2). */
 const RENDERER = 4;
@@ -218,6 +220,8 @@ export class FtEngage {
   private readonly links: DeepLinkHub;
   private openedAt = 0;
 
+  private readonly screenRules = new ScreenRules();
+
   private constructor(config: EngageConfig) {
     this.config = config;
     this.storage = config.storage ?? new MemoryStorage();
@@ -272,6 +276,7 @@ export class FtEngage {
 
   private async load() {
     const s = this.storage;
+    await this.screenRules.load(s);
     this.installId = (await s.get('install')) ?? newInstallId();
     await s.set('install', this.installId);
     this.deviceSecret = await deviceSecret(s);
@@ -346,6 +351,7 @@ export class FtEngage {
       await this.clearQueue();
       await this.forgetReports();
     }
+    if (this.screenRules.wanted) void this.refreshScreenRules();
     this.inApp?.changed();
   }
 
@@ -498,6 +504,27 @@ export class FtEngage {
     if (name.startsWith('inapp.') && this.config.flushIntervalMs !== null) void this.flush().catch(() => {});
   }
 
+  /**
+   * Says where a task of yours begins and ends, such as `taskStarted('renew_licence')`, so that FT.Engage can show
+   * where people stop in it. Name the task, never the person or what they typed.
+   */
+  taskStarted(task: string) {
+    this.task(task, 'started');
+  }
+
+  taskFinished(task: string) {
+    this.task(task, 'finished');
+  }
+
+  taskFailed(task: string) {
+    this.task(task, 'failed');
+  }
+
+  private task(task: string, state: 'started' | 'finished' | 'failed') {
+    const name = task.trim().slice(0, 48);
+    if (name) this.track('ft.task', { task: name, state });
+  }
+
   screen(name: string) {
     const clean = name.trim().slice(0, 128);
     if (!clean || clean === this.screenName) return;
@@ -519,6 +546,15 @@ export class FtEngage {
     this.lastHash = null;
     this.lastClean = null;
     if (this.recordingFrames) this.replay.add({ k: 'screen', name: clean }, this.now());
+  }
+
+  async refreshScreenRules(): Promise<void> {
+    this.screenRules.wanted = true;
+    if (!this.consent) return;
+    const headers: Record<string, string> = { authorization: `Bearer ${this.config.publicKey}`, [DEVICE_SECRET_HEADER]: this.deviceSecret };
+    if (this.config.appId) headers['x-engage-app'] = this.config.appId;
+    const url = `${this.config.endpoint.replace(/\/+$/, '')}${SCREEN_SETTINGS_PATH}`;
+    await this.screenRules.refresh(this.now().getTime(), this.storage, () => this.send(url, { method: 'GET', headers }));
   }
 
   private amounts = false;
@@ -580,7 +616,9 @@ export class FtEngage {
 
   content(content: ScreenContent): ContentChange {
     if (!this.screenName || this.entering) return { kind: 'none' };
-    const n = normaliseContent(content);
+    void this.refreshScreenRules();
+    if (!this.screenRules.known) return { kind: 'none' };
+    const n = normaliseContent(content, this.screenRules.strict);
     if (n.empty || n.fingerprint === this.fingerprint || this.contentOnScreen >= 30) return { kind: 'none' };
     this.fingerprint = n.fingerprint;
     this.contentOnScreen += 1;
@@ -670,17 +708,19 @@ export class FtEngage {
     return this.ai?.names ? maskNames(this.ai.names, hidden) : hidden;
   }
 
-  tap(tap: { x: number; y: number; label?: string | null; dead?: boolean }) {
+  /** A tap, `x` and `y` as fractions of the viewport. `vw` and `vh` are its size, and are left out when unknown. */
+  tap(tap: { x: number; y: number; label?: string | null; dead?: boolean; vw?: number; vh?: number }) {
     if (!this.screenName) return;
     const sid = this.active();
     const x = Math.round(Math.min(1, Math.max(0, tap.x)) * 1000) / 1000;
     const y = Math.round(Math.min(1, Math.max(0, tap.y)) * 1000) / 1000;
-    const label = tap.label && !/^(?=.*\d)[^\p{L}]*$/u.test(tap.label) ? redactText(this.withoutNames(tap.label), 32) : null;
+    const label = tap.label && !/^(?=.*\d)[^\p{L}]*$/u.test(tap.label) ? shownText(tap.label, this.screenRules.strict, 32, (t) => this.withoutNames(t)) : null;
     this.trail.add(label ? `tap ${label}` : 'tap');
-    this.enqueue('ui.tap', { sid, x, y, ...(label ? { label } : {}), ...(tap.dead ? { dead: true } : {}) });
+    const size: Props = tap.vw! > 0 && tap.vh! > 0 ? { vw: Math.round(tap.vw!), vh: Math.round(tap.vh!) } : {};
+    this.enqueue('ui.tap', { sid, x, y, ...size, ...(label ? { label } : {}), ...(tap.dead ? { dead: true } : {}) });
     const now = this.now().getTime();
     this.taps = [...this.taps.filter((t) => now - t.at <= 1000 && Math.hypot(t.x - x, t.y - y) <= 0.06), { x, y, at: now }];
-    if (this.taps.length === 3) this.enqueue('ui.rage_tap', { sid, x, y, taps: 3, ...(label ? { label } : {}) });
+    if (this.taps.length === 3) this.enqueue('ui.rage_tap', { sid, x, y, taps: 3, ...size, ...(label ? { label } : {}) });
   }
 
   error(error: unknown, options: { fatal?: boolean; source?: string } = {}) {
@@ -1371,6 +1411,7 @@ export class FtEngage {
   }
 
   private async run(force: boolean) {
+    if (this.screenRules.wanted) void this.refreshScreenRules();
     if (!this.consent || (!force && this.now().getTime() < this.retryAt)) return;
     if (this.config.sync !== false && !this.syncOff) {
       if (!(await this.runSync())) return;

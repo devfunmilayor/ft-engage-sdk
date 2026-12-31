@@ -1,0 +1,23 @@
+{
+  "id": "8b3f4d56-7e80-4192-acb3-2d4e5f607182",
+  "seq": 9,
+  "kind": "system",
+  "author": "system",
+  "authorName": null,
+  "authorAvatarUrl": null,
+  "body": "Missed call",
+  "replyTo": null,
+  "attachment": null,
+  "masked": false,
+  "deleted": false,
+  "meta": {
+    "event": "call",
+    "by": "agent",
+    "seconds": 0,
+    "callId": "8b3f4d56-7e80-4192-acb3-2d4e5f607182",
+    "callStatus": "missed",
+    "callReason": "declined"
+  },
+  "clientId": null,
+  "at": "2026-12-30T10:37:00.000Z"
+}

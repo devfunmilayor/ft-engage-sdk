@@ -7,7 +7,10 @@ import 'package:flutter/services.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
 import '../insights/frame_capture.dart';
+import '../insights/own_screens.dart';
 import 'chat_bits.dart';
+import 'share_bar.dart';
+import 'share_highlight.dart';
 
 /// Lets your team see this app's screen during a chat, when the customer agrees. Wrap your app once, for example in
 /// `MaterialApp(builder: (context, child) => EngageScreenShare(chat: chat, child: child!))`.
@@ -26,6 +29,13 @@ class EngageScreenShare extends StatefulWidget {
   final FtEngageChat? chat;
   final Widget child;
   final FrameConfig frames;
+
+  static const tools = ['point', 'highlight'];
+
+  static final lastFrame = ValueNotifier<String?>(null);
+
+  static bool wraps(BuildContext context) =>
+      context.findAncestorWidgetOfExactType<EngageScreenShare>() != null;
 
   @override
   State<EngageScreenShare> createState() => _EngageScreenShareState();
@@ -75,6 +85,9 @@ class _EngageScreenShareState extends State<EngageScreenShare> {
   void _stop() {
     _loop?.cancel();
     _loop = null;
+    if (EngageScreenShare.lastFrame.value != null) {
+      scheduleMicrotask(() => EngageScreenShare.lastFrame.value = null);
+    }
   }
 
   Future<void> _tick() async {
@@ -93,10 +106,10 @@ class _EngageScreenShareState extends State<EngageScreenShare> {
       final stale =
           DateTime.now().difference(_lastSent) > const Duration(seconds: 20);
       if (frame.hash == _lastHash && !stale) return;
-      final sent = await chat.sendScreenFrame(
-        'data:${frame.mime};base64,${base64Encode(frame.bytes)}',
-      );
+      final url = 'data:${frame.mime};base64,${base64Encode(frame.bytes)}';
+      final sent = await chat.sendScreenFrame(url);
       if (sent) {
+        if (_loop != null) EngageScreenShare.lastFrame.value = url;
         _lastHash = frame.hash;
         _lastSent = DateTime.now();
       }
@@ -145,18 +158,20 @@ class _EngageScreenShareState extends State<EngageScreenShare> {
                 ),
               ),
             ),
+          if (_snap.highlight != null)
+            Positioned.fill(child: ShareHighlight(area: _snap.highlight!)),
           AnimatedPositioned(
             duration: const Duration(milliseconds: 320),
             curve: Curves.easeOutCubic,
-            left: 12,
-            right: 12,
-            top: _snap.screen == 'on'
-                ? MediaQueryData.fromView(View.of(context)).padding.top + 6
-                : -80,
-            child: _Bar(
-              text: 'Sharing this app with $team',
-              accent: accent,
-              onStop: () => chat?.stopScreenShare(),
+            left: 0,
+            right: 0,
+            top: _snap.screen == 'on' ? 0 : -160,
+            child: ConversationContent(
+              child: ShareBar(
+                text: 'Sharing this app with $team',
+                topInset: MediaQueryData.fromView(View.of(context)).padding.top,
+                onStop: () => chat?.stopScreenShare(),
+              ),
             ),
           ),
           AnimatedPositioned(
@@ -167,62 +182,22 @@ class _EngageScreenShareState extends State<EngageScreenShare> {
             bottom: _snap.screen == 'asked'
                 ? MediaQueryData.fromView(View.of(context)).padding.bottom + 12
                 : -900,
-            child: _Consent(
-              who: _snap.screenAskedBy ?? team,
-              accent: accent,
-              onShare: () => chat?.answerScreenShare(accept: true),
-              onNo: () => chat?.answerScreenShare(accept: false),
+            child: ConversationContent(
+              child: _Consent(
+                who: _snap.screenAskedBy ?? team,
+                accent: accent,
+                onShare: () => chat?.answerScreenShare(
+                  accept: true,
+                  tools: EngageScreenShare.tools,
+                ),
+                onNo: () => chat?.answerScreenShare(accept: false),
+              ),
             ),
           ),
         ],
       ),
     );
   }
-}
-
-class _Bar extends StatelessWidget {
-  const _Bar({required this.text, required this.accent, required this.onStop});
-
-  final String text;
-  final Color accent;
-  final VoidCallback onStop;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: const Color(0xFFE5484D),
-    elevation: 6,
-    borderRadius: BorderRadius.circular(22),
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-      child: Row(
-        children: [
-          const Icon(Icons.screen_share_rounded, color: Colors.white, size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: onStop,
-            style: TextButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: const Color(0xFFE5484D),
-              minimumSize: const Size(64, 34),
-            ),
-            child: const Text(
-              'Stop',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _Consent extends StatelessWidget {

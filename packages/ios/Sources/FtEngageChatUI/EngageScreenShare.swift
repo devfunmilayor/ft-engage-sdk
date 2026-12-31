@@ -116,6 +116,13 @@ private struct ShareOverlay: View {
                 if let point = s.point, Date().timeIntervalSince(point.at) < 2 {
                     PointPulse(color: p.accent).position(x: point.x * geo.size.width, y: point.y * (geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom) - geo.safeAreaInsets.top).id(point.at)
                 }
+                if s.screen == "on", let h = s.highlight {
+                    let full = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+                    RoundedRectangle(cornerRadius: 10).fill(p.accent.opacity(0.12)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(p.accent, lineWidth: 3))
+                        .frame(width: h.w * geo.size.width, height: h.h * full)
+                        .position(x: (h.x + h.w / 2) * geo.size.width, y: (h.y + h.h / 2) * full - geo.safeAreaInsets.top)
+                        .allowsHitTesting(false)
+                }
                 if s.screen == "on" {
                     HStack(spacing: 8) {
                         Image(systemName: "rectangle.on.rectangle").foregroundStyle(.white)
@@ -141,6 +148,7 @@ private struct ShareOverlay: View {
             }
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: s.screen)
         }
+        .background(ConversationMark())
     }
 }
 

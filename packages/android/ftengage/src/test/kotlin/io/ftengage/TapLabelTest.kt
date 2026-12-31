@@ -1,6 +1,7 @@
 package io.ftengage
 
 import android.app.Activity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -31,5 +32,23 @@ class TapLabelTest {
         LinearLayout(activity).addView(list)
         list.hold(row)
         assertNull(tapLabel(row))
+    }
+
+    @Test fun nothingInsideTheMessengerIsNamedOrRead() {
+        val name = Button(activity).apply { text = "Call Ada" }
+        val messenger = LinearLayout(activity).apply { addView(name) }
+        activity.setContentView(messenger)
+        activity.title = "Ada"
+        activity.window.decorView.run {
+            measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 400, 800)
+        }
+        assertEquals("Call Ada", tapLabel(name))
+        assertEquals(listOf("Call Ada"), readScreen(activity).buttons)
+        messenger.engageConversation = true
+        assertNull(tapLabel(name))
+        assertEquals(emptyList<String>(), readScreen(activity).buttons)
+        activity.window.decorView.engageConversation = true
+        assertNull(readScreen(activity).title)
     }
 }

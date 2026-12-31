@@ -22,3 +22,6 @@ export 'src/insights/engage_navigator_observer.dart';
 export 'src/insights/layout_snapshot.dart' show LayoutSnapshot, captureLayout;
 export 'src/push_source.dart';
 export 'src/insights/screen_reader.dart' show readScreen;
+export 'src/messenger/engage_messenger.dart' show EngageMessenger;
+export 'src/messenger/help_source.dart';
+export 'src/messenger/options.dart';

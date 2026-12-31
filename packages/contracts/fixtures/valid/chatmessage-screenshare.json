@@ -1,0 +1,20 @@
+{
+  "id": "8b3f4d56-7e80-4192-acb3-2d4e5f607182",
+  "seq": 10,
+  "kind": "system",
+  "author": "system",
+  "authorName": null,
+  "authorAvatarUrl": null,
+  "body": "Screen shared for 1 min 35 s",
+  "replyTo": null,
+  "attachment": null,
+  "masked": false,
+  "deleted": false,
+  "meta": {
+    "event": "screen_share",
+    "by": "customer",
+    "seconds": 95
+  },
+  "clientId": null,
+  "at": "2026-12-30T10:37:00.000Z"
+}

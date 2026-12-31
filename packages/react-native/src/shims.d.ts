@@ -11,6 +11,7 @@ declare module 'react-native' {
   export const Text: unknown;
   export const Image: unknown;
   export const Pressable: unknown;
+  export const TextInput: unknown;
   export const Modal: unknown;
   export const StyleSheet: { absoluteFillObject: Record<string, unknown> };
   export const Animated: {

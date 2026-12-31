@@ -64,6 +64,14 @@ The plugin also reports screenshots and screen recordings of the chat (iOS, Andr
 PushTracker(track: engage.track, onChat: (_) => EngageChatScreen.open(navigatorKey.currentContext!, chat))
 ```
 
+`EngageMessenger` is the full messenger: chats, calls, updates and help in one place, with a short walkthrough and screen sharing. It follows what the console turns on.
+
+```dart
+EngageMessenger.open(context, chat);
+```
+
+Voice calls are an optional add-on. Add `ft_engage_calls` and pass `calls: engageCallAudio`. Help appears when you pass your own `help` source, and `topics` asks what a new chat is about.
+
 ## Where installs came from
 
 On the first launch the SDK reads the Google Play install referrer on Android, or the Apple Search Ads token on iOS 14.3 and later, and reports it once, so installs from FT.Engage tracking links and Search Ads count toward the right campaign. Neither needs a permission prompt. Turn it off with `installSource: false`.

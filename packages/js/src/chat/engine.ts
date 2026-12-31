@@ -7,8 +7,11 @@ import { deviceSecret, storedDeviceSecret } from '../device_secret.ts';
 import type { Socket } from '../live_link.ts';
 import { ChatApi, ChatPaused, ChatProblem } from './api.ts';
 
-/** The server will never take this message (too long, chat ended, bad reply): drop it rather than retry forever. */
-const permanent = (status: number) => status >= 400 && status < 500 && ![401, 402, 408, 429].includes(status);
+/** The server will never take this message (too long, chat ended, switched off): drop it rather than retry forever.
+ * Storage refusing an upload link can pass with a fresh link, unless it refused the file itself. */
+const permanent = (e: ChatProblem) => e.status >= 400 && e.status < 500 && ![401, 402, 408, 429].includes(e.status) && (e.message !== 'upload_failed' || [400, 413, 415].includes(e.status));
+
+const sessionRefused = (e: unknown): e is ChatProblem => e instanceof ChatProblem && (e.message === 'identity_required' || e.message === 'device_proof_required');
 import { ChatLink } from './link.ts';
 import { mergeMessages, newClientId } from './merge.ts';
 import type { ChatAttachment, ChatConversation, ChatMessage, ChatSnapshot, ChatUser, Fetch } from './types.ts';
@@ -42,6 +45,9 @@ export class FtEngageChat {
   private readonly listeners = new Set<(s: ChatSnapshot) => void>();
   private outbox: Outgoing[] = [];
   private flushing = false;
+  private refused: ChatMessage[] = [];
+  private pinned: string | null = null;
+  private fresh = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
   private stopLive: (() => void) | null = null;
@@ -113,30 +119,43 @@ export class FtEngageChat {
 
   private async saveCache() {
     const { conversation, earlier, theme } = this.snap;
-    await this.store.set('chat.cache', JSON.stringify({ conversation, earlier, theme, messages: this.snap.messages.filter((m) => !m.pending).slice(-200) }));
+    await this.store.set('chat.cache', JSON.stringify({ conversation, earlier, theme, messages: this.snap.messages.filter((m) => !m.pending && !m.failed).slice(-200) }));
+  }
+
+  private localMessage(o: Outgoing, refused = false): ChatMessage {
+    return { id: o.clientId, seq: 0, kind: o.kind, author: 'customer', authorName: null, body: o.body, replyTo: o.replyTo, attachment: o.media ? ({ key: '', mime: o.media.type, size: 0, ...o.media.extra } as ChatAttachment) : null, masked: false, deleted: false, meta: null, clientId: o.clientId, at: o.at, pending: !refused, failed: refused || this.failures > 0 };
   }
 
   private pendingMessages(): ChatMessage[] {
-    return this.outbox.map((o) => ({ id: o.clientId, seq: 0, kind: o.kind, author: 'customer', authorName: null, body: o.body, replyTo: o.replyTo, attachment: o.media ? ({ key: '', mime: o.media.type, size: 0, ...o.media.extra } as ChatAttachment) : null, masked: false, deleted: false, meta: null, clientId: o.clientId, at: o.at, pending: true, failed: this.failures > 0 }));
+    return [...this.refused, ...this.outbox.map((o) => this.localMessage(o))];
   }
 
   /** Opens the session, catches up on what is new, and sends anything queued. */
   async refresh(): Promise<void> {
     try {
       const s = await this.api.open();
+      if (s.state === 'paused') {
+        this.stopSocket();
+        this.set({ status: 'paused', theme: s.theme });
+        return;
+      }
       const known = this.snap.conversation && this.snap.conversation.state !== 'ended' ? this.snap.conversation : null;
-      const current = known ?? s.conversations.find((c) => c.state !== 'ended') ?? null;
+      const current = this.pinned ? (s.conversations.find((c) => c.id === this.pinned) ?? this.snap.conversation) : (known ?? (this.fresh ? null : (s.conversations.find((c) => c.state !== 'ended') ?? null)));
       const earlier = s.conversations.filter((c) => c.state === 'ended' && c.id !== current?.id);
       this.set({ status: 'ready', theme: s.theme, options: s.options, earlier: earlier.length ? earlier : this.snap.earlier, error: null });
       if (current) {
         const since = this.snap.conversation?.id === current.id ? this.snap.conversation.lastSeq : 0;
-        const page = await this.api.messages(current.id, { since });
-        this.set({ conversation: page.conversation, messages: mergeMessages(since ? this.snap.messages : [], [...page.messages, ...this.pendingMessages()]), hasOlder: since === 0 && (page.messages[0]?.seq ?? 1) > 1 });
+        const page = await this.api.messages(current.id, { since }).catch((e: unknown) => {
+          if (e instanceof ChatProblem && e.message === 'history_off') return null;
+          throw e;
+        });
+        if (page) this.set({ conversation: page.conversation, messages: mergeMessages(since ? this.snap.messages : [], [...page.messages, ...this.pendingMessages()]), hasOlder: since === 0 && (page.messages[0]?.seq ?? 1) > 1 });
       }
       if (this.visible) this.goLive();
       await this.flush();
     } catch (e) {
       if (e instanceof ChatPaused) this.set({ status: e.state === 'off' ? 'off' : 'paused' });
+      else if (sessionRefused(e)) this.set({ status: 'off', error: e.message });
       else this.set({ status: 'offline' });
     }
   }
@@ -162,6 +181,7 @@ export class FtEngageChat {
 
   private goLive() {
     const c = this.snap.conversation;
+    if (this.snap.status === 'paused' || this.snap.status === 'off') return;
     if (!this.opts.liveEndpoint || !c || c.state === 'ended' || this.stopLive) return;
     this.link ??= new ChatLink(this.opts.liveEndpoint, () => this.api.token, this.opts.openSocket, this.opts);
     this.stopLive = this.link.subscribe(EVENTS, { c: c.id, s: c.lastSeq }, (d) => this.onEvent(d.chatEvents as Record<string, unknown>), () => {
@@ -205,6 +225,57 @@ export class FtEngageChat {
     }
   }
 
+  private stopSocket() {
+    this.stopLive?.();
+    this.stopLive = null;
+  }
+
+  private switchTo(conversation: ChatConversation | null) {
+    this.stopSocket();
+    this.set({ conversation, messages: conversation ? [] : this.pendingMessages(), hasOlder: false, agentTyping: null });
+  }
+
+  /** Shows one chat from the history. */
+  async view(conversationId: string): Promise<void> {
+    this.pinned = conversationId;
+    this.fresh = false;
+    if (this.snap.conversation?.id === conversationId) return this.refresh();
+    this.switchTo(null);
+    try {
+      const page = await this.api.messages(conversationId, {});
+      if (!page.conversation || this.pinned !== conversationId) return;
+      this.switchTo(page.conversation);
+      this.set({ status: 'ready', messages: mergeMessages(page.messages, this.pendingMessages()), hasOlder: (page.messages[0]?.seq ?? 1) > 1 });
+      if (this.visible) {
+        this.seen();
+        this.goLive();
+      }
+    } catch (e) {
+      this.set({ status: e instanceof ChatPaused ? 'paused' : 'offline' });
+    }
+  }
+
+  openNewConversation(): void {
+    this.pinned = null;
+    this.fresh = true;
+    this.switchTo(null);
+  }
+
+  leaveView(): void {
+    this.pinned = null;
+    this.fresh = false;
+  }
+
+  /** What the messenger needs from this chat: its API, storage and live endpoint. */
+  get messenger() {
+    return { api: this.api, store: this.store, liveEndpoint: this.opts.liveEndpoint, openSocket: this.opts.openSocket, seal: this.opts as SealPolicy, userId: this.opts.user?.id ?? null };
+  }
+
+  async reopen(): Promise<void> {
+    await this.api.open(true).catch(() => undefined);
+    await this.refresh();
+  }
+
   private queue(o: Outgoing) {
     this.outbox.push(o);
     void this.store.set('chat.outbox', JSON.stringify(this.outbox.filter((x) => !x.media)));
@@ -232,19 +303,21 @@ export class FtEngageChat {
         const o = this.outbox[0]!;
         let attachment: Record<string, unknown> | undefined;
         let conversationId = this.snap.conversation && this.snap.conversation.state !== 'ended' ? this.snap.conversation.id : null;
-        if (o.media) {
-          const up = await this.api.upload(conversationId, o.kind, o.media.type, o.media.bytes);
-          conversationId = up.conversationId;
-          attachment = { ...o.media.extra, key: up.key };
-        }
+        await this.api.open();
         let out: Awaited<ReturnType<ChatApi['send']>>;
         try {
+          if (o.media) {
+            const up = await this.api.upload(conversationId, o.kind, o.media.type, o.media.bytes);
+            conversationId = up.conversationId;
+            attachment = { ...o.media.extra, key: up.key };
+          }
           out = await this.api.send({ ...(conversationId ? { conversationId } : {}), clientId: o.clientId, kind: o.kind, body: o.body, replyTo: this.storedId(o.replyTo), ...(attachment ? { attachment } : {}) });
         } catch (e) {
-          if (!(e instanceof ChatProblem) || !permanent(e.status)) throw e;
+          if (!(e instanceof ChatProblem) || !permanent(e)) throw e;
           this.outbox.shift();
           await this.store.set('chat.outbox', JSON.stringify(this.outbox.filter((x) => !x.media)));
-          this.set({ error: e.message, messages: this.snap.messages.filter((m) => m.clientId !== o.clientId || !m.pending) });
+          this.refused.push(this.localMessage(o, true));
+          this.set({ error: e.message, messages: mergeMessages(this.snap.messages.filter((m) => m.clientId !== o.clientId), this.pendingMessages()) });
           if (e.status === 409) void Promise.resolve().then(() => this.refresh());
           continue;
         }
@@ -257,6 +330,7 @@ export class FtEngageChat {
       this.failures = 0;
     } catch (e) {
       if (e instanceof ChatPaused) this.set({ status: 'paused' });
+      else if (sessionRefused(e)) this.set({ status: 'off', error: e.message });
       else {
         this.failures += 1;
         this.set({ status: 'offline', messages: mergeMessages(this.snap.messages, this.pendingMessages()) });
@@ -276,9 +350,20 @@ export class FtEngageChat {
   private onScreen(action: string, data: string) {
     if (action === 'ask') this.set({ screen: 'asked', screenAskedBy: data || null });
     else if (action === 'on') this.set({ screen: 'on' });
-    else if (action === 'declined' || action === 'stopped') {
-      this.set({ screen: null, point: null });
+    else if (action === 'declined' || action === 'stopped' || action === 'withdrawn') {
+      this.set({ screen: null, point: null, highlight: null });
       if (!this.visible) this.hide();
+    } else if (action === 'highlight') {
+      const [x, y, w, h] = data.split(',').map(Number);
+      if ([x, y, w, h].every(Number.isFinite)) this.set({ highlight: { x: x!, y: y!, w: w!, h: h! } });
+    } else if (action === 'clear') {
+      this.set({ highlight: null, point: null });
+    } else if (action === 'agent_on') {
+      if (this.showsAgentScreen) void this.viewing();
+    } else if (action === 'agent_frame') {
+      if (data.startsWith('data:image/')) this.set({ agentFrame: data });
+    } else if (action === 'agent_off') {
+      this.set({ agentFrame: null });
     } else if (action === 'point') {
       const [x, y] = data.split(',').map(Number);
       if (Number.isFinite(x) && Number.isFinite(y)) this.set({ point: { x: x!, y: y!, at: Date.now() } });
@@ -286,16 +371,40 @@ export class FtEngageChat {
   }
 
   /** Answers the team's ask to see this app's screen. Only the app is shared, masked like replay, never the device. */
-  async answerScreenShare(accept: boolean): Promise<void> {
+  async answerScreenShare(accept: boolean, tools: string[] = []): Promise<void> {
     const c = this.snap.conversation;
     if (!c || this.snap.screen !== 'asked') return;
     this.set({ screen: accept ? 'on' : null });
     try {
-      await this.api.call('POST', '/v1/chat/screen', { conversationId: c.id, action: accept ? 'accept' : 'decline' });
+      await this.api.call('POST', '/v1/chat/screen', { conversationId: c.id, action: accept ? 'accept' : 'decline', ...(accept && tools.length ? { tools } : {}) });
       if (accept) this.goLive();
     } catch {
       this.set({ screen: null });
     }
+  }
+
+  /** Set by a screen that can show the team member's screen; only then is the team told it is being watched. */
+  showsAgentScreen = false;
+
+  private async viewing(): Promise<void> {
+    const c = this.snap.conversation;
+    if (c) await this.api.call('POST', '/v1/chat/screen', { conversationId: c.id, action: 'viewing' }).catch(() => undefined);
+  }
+
+  /** The customer offers to show this app's screen; `tools` is what the team may draw on it. */
+  async shareScreen(tools: string[] = []): Promise<void> {
+    const c = this.snap.conversation;
+    if (!c || c.state === 'ended' || this.snap.screen === 'on') return;
+    if (this.snap.screen !== 'asked') {
+      try {
+        await this.api.call('POST', '/v1/chat/screen', { conversationId: c.id, action: 'offer' });
+      } catch {
+        this.set({ error: 'screen_offer_failed' });
+        return;
+      }
+      this.set({ screen: 'asked' });
+    }
+    await this.answerScreenShare(true, tools);
   }
 
   /** Clears the foul language notice after the customer has seen it. */
@@ -307,7 +416,7 @@ export class FtEngageChat {
   async stopScreenShare(): Promise<void> {
     const c = this.snap.conversation;
     if (!c || !this.snap.screen) return;
-    this.set({ screen: null, point: null });
+    this.set({ screen: null, point: null, highlight: null });
     if (!this.visible) this.hide();
     await this.api.call('POST', '/v1/chat/screen', { conversationId: c.id, action: 'stop' }).catch(() => undefined);
   }
@@ -328,7 +437,7 @@ export class FtEngageChat {
   /** A reply to a message that was still sending points at its stored copy; anything else not stored is dropped. */
   private storedId(id: string | null): string | null {
     if (!id) return null;
-    const m = this.snap.messages.find((x) => !x.pending && (x.id === id || x.clientId === id));
+    const m = this.snap.messages.find((x) => !x.pending && !x.failed && (x.id === id || x.clientId === id));
     return m ? m.id : null;
   }
 
@@ -387,16 +496,22 @@ export class FtEngageChat {
   startNewChat(): void {
     const c = this.snap.conversation;
     if (!c || c.state !== 'ended') return;
+    this.refused = [];
     this.set({ earlier: [c, ...this.snap.earlier.filter((x) => x.id !== c.id)], conversation: null, messages: [] });
   }
 
   async remove(messageId: string): Promise<void> {
+    if (this.refused.some((m) => m.id === messageId)) {
+      this.refused = this.refused.filter((m) => m.id !== messageId);
+      this.set({ messages: this.snap.messages.filter((m) => m.id !== messageId) });
+      return;
+    }
     await this.api.call('DELETE', `/v1/chat/messages/${encodeURIComponent(messageId)}`).catch((e: Error) => this.set({ error: e.message }));
   }
 
   async loadOlder(): Promise<void> {
     const c = this.snap.conversation;
-    const first = this.snap.messages.find((m) => !m.pending);
+    const first = this.snap.messages.find((m) => !m.pending && !m.failed);
     if (!c || !first || !this.snap.hasOlder) return;
     const page = await this.api.messages(c.id, { before: first.seq });
     this.set({ messages: mergeMessages(page.messages, this.snap.messages), hasOlder: Boolean(page.more) });

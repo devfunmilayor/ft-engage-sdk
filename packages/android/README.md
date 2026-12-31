@@ -16,7 +16,7 @@ dependencyResolutionManagement {
 
 ```kotlin
 dependencies {
-    implementation("com.github.devfunmilayor:ft-engage-sdk:v0.42.0")
+    implementation("com.github.devfunmilayor:ft-engage-sdk:v0.43.0")
 }
 ```
 
@@ -103,6 +103,8 @@ FtEngagePush.onChatOpened = { _ -> startActivity(Intent(this, ChatActivity::clas
 ```
 
 **Foul language and calls (0.35).** When a message uses foul language the reply carries a warning: `EngageChatScreen` shows it above the message box, and your own screen reads `chat.snapshot.value.conduct` (`level` is `warning` or `strict`) and calls `chat.dismissConduct()` once it was seen. A call to the team uses `engage.placeSupportCall()`; `merged` is true when the team was already ringing, so answer with `answerSupportCall`. `SupportCall.call(context, engage)` from `ft-engage-android-calls` does this for you. The live chat reconnects by itself after a dropped connection.
+
+**Messenger (0.43).** `EngageMessenger.open(context, chat)` shows chats, calls, updates and help in one place. It needs a server with the messenger endpoints.
 
 ## Report issues
 

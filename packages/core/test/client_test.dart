@@ -7,6 +7,31 @@ import 'support.dart';
 
 void main() {
   test(
+    'a declared task is sent as its own event, an empty name as nothing',
+    () async {
+      final transport = ScriptedTransport();
+      final client = await makeClient(transport: transport);
+      await client.taskStarted(' renew_licence ');
+      await client.taskFailed('renew_licence');
+      await client.taskFinished('  ');
+      await client.flush();
+      final events =
+          transport.to('/v1/events').single.json['events'] as List<dynamic>;
+      expect(
+        [for (final e in events) (e as Map)['name']],
+        ['ft.task', 'ft.task'],
+      );
+      expect(
+        [for (final e in events) (e as Map)['props']],
+        [
+          {'task': 'renew_licence', 'state': 'started'},
+          {'task': 'renew_licence', 'state': 'failed'},
+        ],
+      );
+    },
+  );
+
+  test(
     'track queues events and flush sends them with the bearer key',
     () async {
       final transport = ScriptedTransport();

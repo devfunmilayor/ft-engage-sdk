@@ -21,6 +21,8 @@ open class FakeTransport : EngageTransport {
     /** A server without Sync, so these tests see the REST calls; SyncTest covers Sync. */
     override fun exchange(url: String, headers: Map<String, String>, body: String): Pair<Int, String> =
         if (url.endsWith("/v1/graphql")) 404 to "" else post(url, headers, body) to ""
+    override fun get(url: String, headers: Map<String, String>): Pair<Int, String> =
+        if (url.endsWith("/v1/sdk/settings")) 200 to "{\"strictMasking\":false}" else 0 to ""
     fun events(): List<JSONObject> = sent.filter { it.first == "/v1/events" }.flatMap { s -> s.third.getJSONArray("events").let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }
     fun named(n: String) = events().filter { it.getString("name") == n }
 }
@@ -51,6 +53,17 @@ class FtEngageTest {
 
     @Test fun refusesASecretKey() {
         assertThrows(IllegalArgumentException::class.java) { FtEngage(EngageConfig("sk_live_x", "https://x"), MemoryStorage(), FakeTransport()) }
+    }
+
+    @Test fun aDeclaredTaskIsSentAsItsOwnEventAndAnEmptyNameAsNothing() {
+        val t = FakeTransport()
+        val e = make(t)
+        e.taskStarted(" renew_licence ")
+        e.taskFinished("  ")
+        e.flushNow()
+        val sent = t.named("ft.task").single().getJSONObject("props")
+        assertEquals("renew_licence", sent.getString("task"))
+        assertEquals("started", sent.getString("state"))
     }
 
     @Test fun registersIdentifiesThenSendsEvents() {

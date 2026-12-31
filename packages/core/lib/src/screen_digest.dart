@@ -1,8 +1,8 @@
 import 'edge_ai.dart';
-import 'text_redactor.dart';
+import 'screen_text.dart';
 
-String? _hidden(String value, int max) =>
-    redactText(hideNames(value), max: max);
+String? _hidden(String value, int max, bool strict) =>
+    shownText(value, max: max, strict: strict);
 
 /// A form field as the person sees it. The value is never kept, only
 /// whether something was typed and the error shown under it.
@@ -38,23 +38,24 @@ class ScreenDigest {
     this.images = 0,
     this.listItems = 0,
     this.dialog,
-  }) : texts = _clean(texts, 24),
-       buttons = _clean(buttons, 16),
+    this.strict = false,
+  }) : texts = _clean(texts, 24, strict),
+       buttons = _clean(buttons, 16, strict),
        fields = [
          for (final f in fields.take(16))
            ScreenField(
-             label: _hidden(f.label, 60) ?? 'Field',
+             label: _hidden(f.label, 60, strict) ?? 'Field',
              filled: f.filled,
-             error: f.error == null ? null : _hidden(f.error!, 120),
+             error: f.error == null ? null : _hidden(f.error!, 120, strict),
            ),
        ],
        errors = [
          for (final e in errors.take(8))
-           if (_hidden(e.message, 120) case final message?)
+           if (_hidden(e.message, 120, strict) case final message?)
              ScreenError(
                where: e.where,
                message: message,
-               field: e.field == null ? null : _hidden(e.field!, 60),
+               field: e.field == null ? null : _hidden(e.field!, 60, strict),
              ),
        ];
 
@@ -67,11 +68,13 @@ class ScreenDigest {
   final int listItems;
   final String? dialog;
 
-  static List<String> _clean(List<String> items, int cap) {
+  final bool strict;
+
+  static List<String> _clean(List<String> items, int cap, bool strict) {
     final seen = <String>{};
     final out = <String>[];
     for (final raw in items) {
-      final text = _hidden(raw, 60);
+      final text = _hidden(raw, 60, strict);
       if (text == null || !seen.add(text)) continue;
       out.add(text);
       if (out.length >= cap) break;
@@ -98,12 +101,12 @@ class ScreenDigest {
 
   /// Event properties for `screen.changed`, each at most 256 characters.
   Map<String, Object?> toProps() => {
-    'title': ?(title == null ? null : _hidden(title!, 120)),
+    'title': ?(title == null ? null : _hidden(title!, 120, strict)),
     'texts': ?_join(texts),
     'buttons': ?_join(buttons),
     'fields': ?_join(fields.map(_field)),
     'errors': ?_join(errors.map((e) => e.message)),
-    'dialog': ?(dialog == null ? null : _hidden(dialog!, 120)),
+    'dialog': ?(dialog == null ? null : _hidden(dialog!, 120, strict)),
     'text_count': texts.length,
     'button_count': buttons.length,
     'field_count': fields.length,

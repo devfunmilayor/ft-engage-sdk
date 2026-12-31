@@ -23,7 +23,7 @@ await engage.identify('user_1001', { email: 'ada@example.com' });
 engage.track('transfer.sent', { method: 'bank' });
 ```
 
-`autoTrack` records route changes as screens, clicks with their button or link text (and clicks that hit nothing), uncaught errors and promise rejections, the link that opened the page (UTM tags and Meta, TikTok, Snapchat, Google, X and LinkedIn click ids), and what is on the page in words: the heading, text, buttons, form fields (filled or not, never their values), alerts and dialogs. Everything is masked before it leaves the browser: emails, amounts of money and runs of four or more digits. Add `data-engage-sensitive` to any element to keep it out entirely. Turn parts off with `autoTrack(engage, { content: false, taps: false })`.
+`autoTrack` records route changes as screens, clicks with their button or link text (and clicks that hit nothing), uncaught errors and promise rejections, the link that opened the page (UTM tags and Meta, TikTok, Snapchat, Google, X and LinkedIn click ids), and what is on the page in words: the heading, text, buttons, form fields (filled or not, never their values), alerts and dialogs. Names the SDK recognises, emails, amounts of money and runs of four or more digits are masked before anything leaves the browser. A project can also switch on stricter masking in the console, which drops street addresses and covers every capitalised word that is not a common interface word. Add `data-engage-sensitive` to any element to keep it out entirely. Turn parts off with `autoTrack(engage, { content: false, taps: false })`.
 
 ## What was bought
 
@@ -95,6 +95,16 @@ startChatWidget({ chatKey: 'ck_live_…', endpoint: 'https://api.example.com', l
 A launcher and panel in a shadow root, with replies, photos, voice notes, read ticks, typing and offline sending kept in localStorage. To draw your own, `const chat = await engage.chat('ck_live_…')` and `chat.subscribe(render)`.
 
 **Colours, reps and notifications (0.26).** The widget takes every colour from the console's palette, in light and dark mode. In a chat with a person the header shows the rep's photo and name; while the AI answers, an "AI assistant" badge. The ⋮ menu has a "Chat notifications" switch (`chat.setNotifications(on)` in your own screen).
+
+### Messenger
+
+```ts
+import { startMessenger } from '@ft-engage/sdk/web';
+
+startMessenger({ chatKey: 'ck_live_…', endpoint: 'https://api.example.com', liveEndpoint: 'wss://live.example.com/v1/graphql/ws' });
+```
+
+It takes the same options as the chat widget, plus `help` (your article source) and `onOpenUpdate`. Voice calls and live updates need `liveEndpoint`. Screen sharing is not available on the web: a request from the team is declined with a note to the customer.
 
 ## In-app messages (0.27)
 

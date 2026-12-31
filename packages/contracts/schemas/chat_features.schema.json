@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_features.schema.json",
+  "title": "What the company has switched on. A part that is off is absent from the messenger, never greyed out.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "chats",
+    "calls",
+    "customerCalls",
+    "history",
+    "inbox",
+    "tickets",
+    "help",
+    "attachments",
+    "voiceNotes",
+    "screenShare",
+    "assistant",
+    "walkthrough",
+    "tabs",
+    "replyTime"
+  ],
+  "properties": {
+    "chats": {
+      "type": "boolean"
+    },
+    "calls": {
+      "type": "boolean"
+    },
+    "customerCalls": {
+      "type": "boolean"
+    },
+    "history": {
+      "type": "boolean"
+    },
+    "inbox": {
+      "type": "boolean"
+    },
+    "tickets": {
+      "type": "boolean"
+    },
+    "help": {
+      "type": "boolean"
+    },
+    "attachments": {
+      "type": "boolean"
+    },
+    "voiceNotes": {
+      "type": "boolean"
+    },
+    "screenShare": {
+      "type": "boolean"
+    },
+    "assistant": {
+      "type": "boolean"
+    },
+    "walkthrough": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "on",
+        "version",
+        "done",
+        "step",
+        "text"
+      ],
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "text": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "welcome": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "history": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "newChat": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "composer": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "callButton": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "share": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "calls": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "updates": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "help": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "done": {
+              "type": "string",
+              "maxLength": 160
+            }
+          }
+        }
+      }
+    },
+    "tabs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "order",
+        "first"
+      ],
+      "properties": {
+        "order": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "chats",
+              "calls",
+              "updates",
+              "help"
+            ]
+          },
+          "uniqueItems": true,
+          "maxItems": 4
+        },
+        "first": {
+          "enum": [
+            "chats",
+            "calls",
+            "updates",
+            "help",
+            null
+          ]
+        }
+      }
+    },
+    "replyTime": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}
