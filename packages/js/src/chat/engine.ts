@@ -7,8 +7,11 @@ import { deviceSecret, storedDeviceSecret } from '../device_secret.ts';
 import type { Socket } from '../live_link.ts';
 import { ChatApi, ChatPaused, ChatProblem } from './api.ts';
 
-/** The server will never take this message (too long, chat ended, bad reply): drop it rather than retry forever. */
-const permanent = (status: number) => status >= 400 && status < 500 && ![401, 402, 408, 429].includes(status);
+/** The server will never take this message (too long, chat ended, switched off): drop it rather than retry forever.
+ * Storage refusing an upload link can pass with a fresh link, unless it refused the file itself. */
+const permanent = (e: ChatProblem) => e.status >= 400 && e.status < 500 && ![401, 402, 408, 429].includes(e.status) && (e.message !== 'upload_failed' || [400, 413, 415].includes(e.status));
+
+const sessionRefused = (e: unknown): e is ChatProblem => e instanceof ChatProblem && (e.message === 'identity_required' || e.message === 'device_proof_required');
 import { ChatLink } from './link.ts';
 import { mergeMessages, newClientId } from './merge.ts';
 import type { ChatAttachment, ChatConversation, ChatMessage, ChatSnapshot, ChatUser, Fetch } from './types.ts';
@@ -42,6 +45,7 @@ export class FtEngageChat {
   private readonly listeners = new Set<(s: ChatSnapshot) => void>();
   private outbox: Outgoing[] = [];
   private flushing = false;
+  private refused: ChatMessage[] = [];
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
   private stopLive: (() => void) | null = null;
@@ -113,11 +117,15 @@ export class FtEngageChat {
 
   private async saveCache() {
     const { conversation, earlier, theme } = this.snap;
-    await this.store.set('chat.cache', JSON.stringify({ conversation, earlier, theme, messages: this.snap.messages.filter((m) => !m.pending).slice(-200) }));
+    await this.store.set('chat.cache', JSON.stringify({ conversation, earlier, theme, messages: this.snap.messages.filter((m) => !m.pending && !m.failed).slice(-200) }));
+  }
+
+  private localMessage(o: Outgoing, refused = false): ChatMessage {
+    return { id: o.clientId, seq: 0, kind: o.kind, author: 'customer', authorName: null, body: o.body, replyTo: o.replyTo, attachment: o.media ? ({ key: '', mime: o.media.type, size: 0, ...o.media.extra } as ChatAttachment) : null, masked: false, deleted: false, meta: null, clientId: o.clientId, at: o.at, pending: !refused, failed: refused || this.failures > 0 };
   }
 
   private pendingMessages(): ChatMessage[] {
-    return this.outbox.map((o) => ({ id: o.clientId, seq: 0, kind: o.kind, author: 'customer', authorName: null, body: o.body, replyTo: o.replyTo, attachment: o.media ? ({ key: '', mime: o.media.type, size: 0, ...o.media.extra } as ChatAttachment) : null, masked: false, deleted: false, meta: null, clientId: o.clientId, at: o.at, pending: true, failed: this.failures > 0 }));
+    return [...this.refused, ...this.outbox.map((o) => this.localMessage(o))];
   }
 
   /** Opens the session, catches up on what is new, and sends anything queued. */
@@ -137,6 +145,7 @@ export class FtEngageChat {
       await this.flush();
     } catch (e) {
       if (e instanceof ChatPaused) this.set({ status: e.state === 'off' ? 'off' : 'paused' });
+      else if (sessionRefused(e)) this.set({ status: 'off', error: e.message });
       else this.set({ status: 'offline' });
     }
   }
@@ -232,19 +241,21 @@ export class FtEngageChat {
         const o = this.outbox[0]!;
         let attachment: Record<string, unknown> | undefined;
         let conversationId = this.snap.conversation && this.snap.conversation.state !== 'ended' ? this.snap.conversation.id : null;
-        if (o.media) {
-          const up = await this.api.upload(conversationId, o.kind, o.media.type, o.media.bytes);
-          conversationId = up.conversationId;
-          attachment = { ...o.media.extra, key: up.key };
-        }
+        await this.api.open();
         let out: Awaited<ReturnType<ChatApi['send']>>;
         try {
+          if (o.media) {
+            const up = await this.api.upload(conversationId, o.kind, o.media.type, o.media.bytes);
+            conversationId = up.conversationId;
+            attachment = { ...o.media.extra, key: up.key };
+          }
           out = await this.api.send({ ...(conversationId ? { conversationId } : {}), clientId: o.clientId, kind: o.kind, body: o.body, replyTo: this.storedId(o.replyTo), ...(attachment ? { attachment } : {}) });
         } catch (e) {
-          if (!(e instanceof ChatProblem) || !permanent(e.status)) throw e;
+          if (!(e instanceof ChatProblem) || !permanent(e)) throw e;
           this.outbox.shift();
           await this.store.set('chat.outbox', JSON.stringify(this.outbox.filter((x) => !x.media)));
-          this.set({ error: e.message, messages: this.snap.messages.filter((m) => m.clientId !== o.clientId || !m.pending) });
+          this.refused.push(this.localMessage(o, true));
+          this.set({ error: e.message, messages: mergeMessages(this.snap.messages.filter((m) => m.clientId !== o.clientId), this.pendingMessages()) });
           if (e.status === 409) void Promise.resolve().then(() => this.refresh());
           continue;
         }
@@ -257,6 +268,7 @@ export class FtEngageChat {
       this.failures = 0;
     } catch (e) {
       if (e instanceof ChatPaused) this.set({ status: 'paused' });
+      else if (sessionRefused(e)) this.set({ status: 'off', error: e.message });
       else {
         this.failures += 1;
         this.set({ status: 'offline', messages: mergeMessages(this.snap.messages, this.pendingMessages()) });
@@ -328,7 +340,7 @@ export class FtEngageChat {
   /** A reply to a message that was still sending points at its stored copy; anything else not stored is dropped. */
   private storedId(id: string | null): string | null {
     if (!id) return null;
-    const m = this.snap.messages.find((x) => !x.pending && (x.id === id || x.clientId === id));
+    const m = this.snap.messages.find((x) => !x.pending && !x.failed && (x.id === id || x.clientId === id));
     return m ? m.id : null;
   }
 
@@ -387,16 +399,22 @@ export class FtEngageChat {
   startNewChat(): void {
     const c = this.snap.conversation;
     if (!c || c.state !== 'ended') return;
+    this.refused = [];
     this.set({ earlier: [c, ...this.snap.earlier.filter((x) => x.id !== c.id)], conversation: null, messages: [] });
   }
 
   async remove(messageId: string): Promise<void> {
+    if (this.refused.some((m) => m.id === messageId)) {
+      this.refused = this.refused.filter((m) => m.id !== messageId);
+      this.set({ messages: this.snap.messages.filter((m) => m.id !== messageId) });
+      return;
+    }
     await this.api.call('DELETE', `/v1/chat/messages/${encodeURIComponent(messageId)}`).catch((e: Error) => this.set({ error: e.message }));
   }
 
   async loadOlder(): Promise<void> {
     const c = this.snap.conversation;
-    const first = this.snap.messages.find((m) => !m.pending);
+    const first = this.snap.messages.find((m) => !m.pending && !m.failed);
     if (!c || !first || !this.snap.hasOlder) return;
     const page = await this.api.messages(c.id, { before: first.seq });
     this.set({ messages: mergeMessages(page.messages, this.snap.messages), hasOlder: Boolean(page.more) });

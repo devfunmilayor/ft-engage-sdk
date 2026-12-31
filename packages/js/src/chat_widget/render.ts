@@ -45,6 +45,7 @@ const rep = (m: ChatMessage, first: boolean) => {
 const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 const tick = (m: ChatMessage, c: ChatConversation | null) => {
+  if (m.failed && !m.pending) return h('span', { class: 'unsent', title: 'Not sent' }, 'Not sent');
   if (m.pending) return h('span', { html: icons.clock, title: m.failed ? 'Waiting for the network' : 'Sending' });
   if (c && m.seq <= c.agentReadSeq) return h('span', { html: icons.ticks.replace('class="tick"', 'class="tick read"'), title: 'Read' });
   return h('span', { html: icons.ticks, title: 'Delivered' });

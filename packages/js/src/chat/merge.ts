@@ -5,7 +5,7 @@ export const mergeMessages = (a: ChatMessage[], b: ChatMessage[]): ChatMessage[]
   const stored = new Map<string, ChatMessage>();
   const pending = new Map<string, ChatMessage>();
   for (const m of [...a, ...b]) {
-    if (m.pending) {
+    if (m.pending || m.failed) {
       if (m.clientId) pending.set(m.clientId, m);
     } else {
       stored.set(m.id, m);
