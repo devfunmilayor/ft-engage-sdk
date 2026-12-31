@@ -31,6 +31,15 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import android.view.View
+import androidx.compose.ui.platform.LocalView
+import io.ftengage.engageConversation
+import io.ftengage.readScreen
+import io.ftengage.chat.messenger.ui.EngageMessenger
+import io.ftengage.chat.messenger.ui.EngageMessengerActivity
+import org.junit.Assert.assertNull
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import java.io.File
 
 private class MessengerServer : ChatHttp {
@@ -189,3 +198,31 @@ class MessengerTest {
         chat.dispose()
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class MessengerReadingTest {
+    @get:Rule val compose = createComposeRule()
+
+    private fun chat() = runBlocking {
+        FtEngageChat.start("ck_test_x", "https://api.test", storage = MemoryStorage(), http = MessengerServer(), scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+    }
+
+    @Test fun theMessengerScreenMarksWhatItIsDrawnIn() {
+        val chat = chat()
+        lateinit var host: View
+        compose.setContent {
+            host = LocalView.current
+            EngageMessengerScreen(chat)
+        }
+        compose.runOnIdle { assertTrue(host.engageConversation) }
+    }
+
+    @Test fun nothingInTheMessengerActivityIsRead() {
+        EngageMessenger.open(RuntimeEnvironment.getApplication(), chat())
+        val activity = Robolectric.buildActivity(EngageMessengerActivity::class.java).create().get()
+        assertTrue(activity.window.decorView.engageConversation)
+        assertNull(readScreen(activity).title)
+    }
+}
+

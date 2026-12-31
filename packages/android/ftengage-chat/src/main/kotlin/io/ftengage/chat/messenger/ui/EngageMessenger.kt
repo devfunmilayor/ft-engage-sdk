@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -61,6 +62,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.ftengage.chat.FtEngageChat
+import io.ftengage.engageConversation
 import io.ftengage.chat.messenger.CallFilter
 import io.ftengage.chat.messenger.MessengerData
 import io.ftengage.chat.messenger.MessengerTab
@@ -86,6 +88,7 @@ class EngageMessengerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val (data, options) = EngageMessenger.opened ?: return finish()
         enableEdgeToEdge()
+        window.decorView.engageConversation = true
         setContent { EngageMessengerScreen(data.chat, options, data = data, onClose = ::finish) }
     }
 }
@@ -100,6 +103,11 @@ fun EngageMessengerScreen(
     data: MessengerData = remember(chat) { MessengerData(chat) },
 ) {
     val context = LocalContext.current
+    val host = LocalView.current
+    DisposableEffect(host) {
+        host.engageConversation = true
+        onDispose { host.engageConversation = false }
+    }
     val scope = rememberCoroutineScope()
     val s by data.snapshot.collectAsState()
     val chatSnap by chat.snapshot.collectAsState()

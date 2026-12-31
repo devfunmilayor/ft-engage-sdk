@@ -2,6 +2,7 @@
 
 ## 0.43.0
 
+- Nothing on the messenger is read as screen text, and a tap there carries no words. Replay pictures are not changed by this.
 - New messenger in `ftengage-chat`: `EngageMessenger.open(context, chat)` shows chats, calls, updates and help in one place, with a first-run walkthrough. Voice calls use `EngageCallAudio` from `ftengage-calls`. Customers can share this app's screen from a call, after agreeing, with a red Stop bar; the team can point and highlight. `EngageChatScreen` works as before. The messenger needs a server with the messenger endpoints; the older chat screens work with the server you have.
 - A new project setting, off by default, masks names and addresses in screen text more strictly. While it is off, screen text, tap labels, field names and list rows are read and masked as before. While it is on, an address drops the whole piece of text and any capitalised word that is not a common interface word is covered (so product names, places and unusual words are covered too, and apps written in other languages will show little screen text), and words in list rows are not read. Until a new install has read the setting it sends no screen contents, so deploy a server with `GET /v1/sdk/settings` before shipping this. A custom transport must implement `get`, or screen contents are never sent.
 - Taps and rage taps now carry the window size (`vw`, `vh`), so the console can place them on a screen picture. It is left out when unknown.

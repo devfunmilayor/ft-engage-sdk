@@ -21,6 +21,8 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
 import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.WeakHashMap
 
 private const val SENSITIVE_TAG = "engage-sensitive"
 private val errorWords = Regex("\\b(error|failed|invalid|unable|wrong|declined|insufficient|try again|not found|denied|expired|incorrect|required|could not|cannot)\\b", RegexOption.IGNORE_CASE)
@@ -30,6 +32,18 @@ var View.engageSensitive: Boolean
     get() = tag == SENSITIVE_TAG || contentDescription?.toString() == SENSITIVE_TAG
     set(value) {
         tag = if (value) SENSITIVE_TAG else null
+    }
+
+private val conversations: MutableSet<View> = Collections.newSetFromMap(WeakHashMap())
+
+/**
+ * Set by the messenger on itself: nothing inside is read as screen text and a tap there carries no words.
+ * Unlike [engageSensitive] it changes nothing about replay pictures.
+ */
+var View.engageConversation: Boolean
+    get() = this in conversations
+    set(value) {
+        if (value) conversations.add(this) else conversations.remove(this)
     }
 
 class SharedPreferencesStorage(context: Context) : EngageStorage {
@@ -45,6 +59,7 @@ private fun isList(view: View) = view is AbsListView || view.javaClass.name.ends
 /** Reads what is on an activity's screen in words. Field values are never read; with [strict], the words of list rows are not either. */
 fun readScreen(activity: Activity, strict: Boolean = false): ScreenContent {
     val root = activity.window?.decorView ?: return ScreenContent()
+    if (root.engageConversation) return ScreenContent()
     val texts = mutableListOf<String>()
     val buttons = mutableListOf<String>()
     val fields = mutableListOf<ScreenField>()
@@ -54,7 +69,7 @@ fun readScreen(activity: Activity, strict: Boolean = false): ScreenContent {
     val screen = Rect()
     root.getGlobalVisibleRect(screen)
     fun visit(view: View, inRow: Boolean) {
-        if (view.visibility != View.VISIBLE || view.alpha < 0.01f || view.engageSensitive) return
+        if (view.visibility != View.VISIBLE || view.alpha < 0.01f || view.engageSensitive || view.engageConversation) return
         val rect = Rect()
         if (!view.getGlobalVisibleRect(rect) || !Rect.intersects(rect, screen)) return
         when (view) {
@@ -169,7 +184,7 @@ internal fun tapLabel(hit: View?): String? {
     if (hit == null || hit is EditText) return null
     var parent: Any? = hit
     while (parent is View) {
-        if (isList(parent)) return null
+        if (isList(parent) || parent.engageConversation) return null
         parent = parent.parent
     }
     return (hit as? TextView)?.text?.toString() ?: hit.contentDescription?.toString()
