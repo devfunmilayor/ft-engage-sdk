@@ -8,6 +8,7 @@ import type { CardActions, EngageInsets } from './in_app_adaptive.ts';
 import { rnAppLook, rnLookEnv } from './in_app_theme.ts';
 import type { EngageNavigationTheme, LookSources } from './in_app_theme.ts';
 import { Block } from './in_app_blocks.ts';
+import { sizedBlock } from './in_app_element.ts';
 import type { BlockContext, Look } from './in_app_blocks.ts';
 import { inAppController } from './in_app_controller.ts';
 import type { EngageFonts } from './in_app_font.ts';
@@ -107,7 +108,7 @@ const DesignCard = ({ message, design, look, controller, inline, fonts }: { mess
   const bars = Platform.OS === 'ios' ? { top: 47, bottom: 34, left: 0, right: 0 } : { top: 24, bottom: 0, left: 0, right: 0 };
   const sized = sizeOnScreen(design, inline ? { ...screen, width: screen.width - 32 } : screen, inline ? { top: 0, bottom: 0, left: 0, right: 0 } : bars);
   const ctx: BlockContext = {
-    look: { ...look, fonts, imageFit: sized?.fit, imageAspect: sized?.aspect },
+    look: { ...look, fonts, imageFit: sized?.fit, imageAspect: sized?.aspect, banner: design.layout === 'banner' },
     press: (actions, label) => void (inline ? controller.pressInSlot(message, actions, label, ui) : controller.press(message, actions, label, ui)),
     rate: (event, value) => controller.rate(message, event, value),
     copy: (text) => controller.copy(message, text, ui),
@@ -166,7 +167,7 @@ const DesignCard = ({ message, design, look, controller, inline, fonts }: { mess
             if (design.pages.length > 1 && Math.abs(dx) > 50) ui.page(page + (dx < 0 ? 1 : -1));
           },
         },
-        ...pages.map((b, i) => h(Block, { key: `${page}-${i}`, block: b, ctx, index: i })),
+        ...pages.map((b, i) => h(Block, { key: `${page}-${i}`, block: b, ctx, index: i, flush: pages[i + 1]?.box !== undefined && sizedBlock(pages[i + 1]!, screen, design.layout === 'banner')?.own.gap !== undefined })),
       ),
     ) as never,
     dots,
