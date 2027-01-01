@@ -225,4 +225,3 @@ class MessengerReadingTest {
         assertNull(readScreen(activity).title)
     }
 }
-

@@ -13,7 +13,7 @@ export interface ChatAttachment {
 
 /** What a system line is about, so each side words it for itself. */
 export interface ChatMeta {
-  event: 'joined' | 'ended' | 'reopened' | 'screenshot' | 'recording_started' | 'recording_stopped' | 'rated' | 'screen_share' | 'notice';
+  event: 'joined' | 'ended' | 'reopened' | 'screenshot' | 'recording_started' | 'recording_stopped' | 'rated' | 'screen_share' | 'notice' | 'call';
   by?: 'customer' | 'agent' | 'auto';
   name?: string | null;
   /** The rep's photo, on "joined" lines. */
@@ -22,6 +22,8 @@ export interface ChatMeta {
   seconds?: number;
   callId?: string | null;
   callStatus?: string | null;
+  /** Why a call ended: `completed`, `no_answer`, `declined` or `cancelled`. */
+  callReason?: string | null;
 }
 
 export interface ChatMessage {

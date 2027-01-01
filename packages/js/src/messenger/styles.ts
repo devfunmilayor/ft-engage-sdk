@@ -50,6 +50,11 @@ export const messengerCss = `
 .coach .row2 { display: flex; align-items: center; gap: 6px; } .coach .sp { flex: 1; }
 .pop { animation: pop .5s cubic-bezier(.3,1.5,.5,1) both; transform-box: fill-box; transform-origin: center; }
 .wig { animation: wig 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.callcard { align-self: flex-start; display: flex; align-items: center; gap: 12px; max-width: 340px; margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.callcard .k { width: 40px; height: 40px; border-radius: 12px; flex: none; display: grid; place-items: center; color: var(--link); background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+.callcard.alert .k { color: #c8322b; background: color-mix(in srgb, #c8322b 14%, var(--card)); }
+.callcard .tx { flex: 1; min-width: 0; } .callcard b { display: block; } .callcard small { color: var(--muted); }
+.callcard .call-back { min-height: 44px; color: var(--link); font-weight: 600; }
 @keyframes fill { from { transform: scaleX(0); } }
 @keyframes pop { from { opacity: 0; transform: scale(.6) translateY(8px); } }
 @keyframes wig { 0%,60%,100% { transform: rotate(0); } 10%,30%,50% { transform: rotate(-12deg); } 20%,40% { transform: rotate(12deg); } }

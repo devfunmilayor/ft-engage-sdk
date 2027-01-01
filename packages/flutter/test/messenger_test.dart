@@ -193,7 +193,7 @@ void main() {
       ),
     );
     expect(find.text('Call not answered'), findsNothing);
-    expect(find.text('Missed call'), findsOneWidget);
+    expect(find.text('Call declined'), findsOneWidget);
     expect(send().onPressed, isNull);
     await tester.tap(find.byTooltip('Emoji'));
     await _pump(tester);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
+import '../chat/chat_text.dart';
 import 'format.dart';
 import 'host.dart';
 
@@ -15,17 +16,12 @@ class CallCard extends StatelessWidget {
     final c = host.colors;
     final meta = message.meta;
     final missed = meta?.callStatus == 'missed';
-    final mine = meta?.by == 'customer';
     final seconds = meta?.seconds;
-    final title = !missed
-        ? 'Voice call'
-        : mine
-        ? 'Call not answered'
-        : 'Missed call';
+    final alert = callCardMissed(meta);
     final detail = missed || seconds == null
         ? clock(message.at)
         : '${spoken(seconds)}, recorded';
-    final tint = missed && !mine ? c.red : c.accentText;
+    final tint = alert ? c.red : c.accentText;
     final ended = host.chatSnapshot.conversation?.ended ?? false;
     return Align(
       alignment: Alignment.centerLeft,
@@ -44,7 +40,7 @@ class CallCard extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: missed && !mine ? c.red.withValues(alpha: 0.14) : c.soft,
+                color: alert ? c.red.withValues(alpha: 0.14) : c.soft,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
@@ -59,7 +55,7 @@ class CallCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    title,
+                    callCardTitle(meta),
                     style: TextStyle(fontWeight: FontWeight.w600, color: c.ink),
                   ),
                   Text(

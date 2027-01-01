@@ -1,3 +1,4 @@
+import type { ChatMeta } from '../chat/types.ts';
 import type { CallItem, HistoryItem } from './types.ts';
 
 export const listTime = (iso: string) => {
@@ -41,3 +42,14 @@ export const refusalText = (code: string) => {
   if (code === 'rate_limited') return 'Too many calls. Please wait a minute.';
   return 'The call could not be connected. Please try again.';
 };
+
+/** What the call card in a chat says, from the customer's side. */
+export const callCardTitle = (meta: ChatMeta | null | undefined) => {
+  if (meta?.callStatus !== 'missed') return 'Voice call';
+  if (meta.callReason === 'declined') return 'Call declined';
+  if (meta.by !== 'customer') return 'Missed call';
+  return meta.callReason === 'cancelled' ? 'Call cancelled' : 'Call not answered';
+};
+
+/** Only a call the customer did not get to is marked in the warning colour. */
+export const callCardAlert = (meta: ChatMeta | null | undefined) => meta?.callStatus === 'missed' && meta.by !== 'customer' && meta.callReason !== 'declined';

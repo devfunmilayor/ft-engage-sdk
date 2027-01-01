@@ -261,10 +261,9 @@ fun EngageChatScreen(
 @Composable
 private fun CallCard(m: io.ftengage.chat.ChatMessage, p: ChatPalette, snap: io.ftengage.chat.ChatSnapshot, extras: ChatExtras) {
     val missed = m.meta?.callStatus == "missed"
-    val mine = m.meta?.by == "customer"
-    val title = if (!missed) "Voice call" else if (mine) "Call not answered" else "Missed call"
+    val alert = m.meta?.callAlert == true
     val seconds = m.meta?.seconds
-    val tint = if (missed && !mine) Color(0xFFC8322B) else p.accent
+    val tint = if (alert) Color(0xFFC8322B) else p.accent
     Row(
         Modifier.padding(top = 8.dp).widthIn(max = 320.dp).background(p.card, RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -273,7 +272,7 @@ private fun CallCard(m: io.ftengage.chat.ChatMessage, p: ChatPalette, snap: io.f
             Icon(if (missed) Icons.Rounded.CallMissed else Icons.Rounded.Call, null, tint = tint, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.padding(start = 12.dp).weight(1f, fill = false)) {
-            Text(title, color = p.ink, fontWeight = FontWeight.SemiBold)
+            Text(m.meta?.callTitle ?: "Voice call", color = p.ink, fontWeight = FontWeight.SemiBold)
             Text(if (missed || seconds == null) Words.clock(m.time) else "${Words.spoken(seconds)}, recorded", color = p.muted, fontSize = 12.5.sp)
         }
         if (extras.canCall) TextButton(onClick = extras.onCall) { Text(if (snap.conversation?.ended == true) "Request a call back" else "Call back", color = p.accent) }

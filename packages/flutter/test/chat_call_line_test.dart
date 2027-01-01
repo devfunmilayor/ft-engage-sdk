@@ -51,4 +51,25 @@ void main() {
     });
     expect(systemText(m), 'Call · 2:00');
   });
+
+  test('the call card reads from the customer side', () {
+    String title(String status, String by, [String? reason]) => callCardTitle(
+      _line({'by': by, 'callStatus': status, 'callReason': ?reason}).meta,
+    );
+    expect(title('ended', 'agent', 'completed'), 'Voice call');
+    expect(title('missed', 'agent', 'no_answer'), 'Missed call');
+    expect(title('missed', 'customer', 'no_answer'), 'Call not answered');
+    expect(title('missed', 'customer', 'cancelled'), 'Call cancelled');
+    expect(title('missed', 'agent', 'declined'), 'Call declined');
+    expect(
+      callCardMissed(
+        _line({
+          'by': 'agent',
+          'callStatus': 'missed',
+          'callReason': 'declined',
+        }).meta,
+      ),
+      isFalse,
+    );
+  });
 }
