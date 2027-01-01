@@ -244,7 +244,7 @@ fun EngageChatScreen(
                                         delay(1300)
                                         flash = null
                                     }
-                                }, onOpenImage = { zoomed = it }, query = search.orEmpty())
+                                }, onOpenImage = { zoomed = it }, query = search.orEmpty(), reactions = extras?.reactions == true)
                             }
                         }
                     }

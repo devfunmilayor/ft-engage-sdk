@@ -114,6 +114,10 @@ public final class MessengerData: ObservableObject {
         }
         if areas.contains("calls"), f.calls, f.history { await loadCalls() }
         if areas.contains("inbox"), f.inbox { await loadInbox() }
+        if areas.contains("tickets"), f.tickets {
+            set { $0.ticketsChanged += 1 }
+            if snapshot.tickets != nil { await loadTickets() }
+        }
         if areas.contains("tour") { await pushTour() }
     }
 
@@ -227,6 +231,28 @@ public final class MessengerData: ObservableObject {
             _ = try await object("POST", "/v1/chat/calls/seen", [:])
             set { $0.badges.missedCalls = 0 }
         }
+    }
+
+    public func loadTickets(more: Bool = false) async {
+        set { $0.ticketsFailed = false }
+        do {
+            let cursor = more ? snapshot.ticketsCursor.map { "?cursor=\(enc($0))" } ?? "" : ""
+            let j = try await object("GET", "/v1/chat/tickets" + cursor)
+            let tickets = rows(j, "tickets").map(TicketItem.init)
+            set {
+                $0.tickets = more ? ($0.tickets ?? []) + tickets : tickets
+                $0.ticketsCursor = j["nextCursor"] as? String
+            }
+        } catch ChatError.problem(_, "tickets_off") {
+            await loadState()
+        } catch {
+            set { $0.ticketsFailed = true }
+        }
+    }
+
+    /// One ticket with its timeline, or nil when it cannot be read now.
+    public func ticket(_ id: String) async -> TicketItem? {
+        (try? await object("GET", "/v1/chat/tickets/" + enc(id))).map(TicketItem.init)
     }
 
     public func loadInbox() async {

@@ -287,13 +287,16 @@ class FtEngageChat {
               (_, _) => (null, const <ChatMessage>[], false),
               test: (e) => e.code == 'history_off',
             );
+        final reread = conv == null || since == 0
+            ? const <ChatMessage>[]
+            : await _reactionsReread(current.id, since);
         if (conv != null) {
           _set(
             _snap.copyWith(
               conversation: () => conv,
               messages: mergeChatMessages(
                 since > 0 ? _snap.messages : const [],
-                [...msgs, ..._pending],
+                [...reread, ...msgs, ..._pending],
               ),
               hasOlder: since == 0 && msgs.isNotEmpty && msgs.first.seq > 1,
             ),
@@ -315,6 +318,24 @@ class FtEngageChat {
       _set(_snap.copyWith(status: 'offline'));
     }
   }
+
+  /// A reaction changes a message already held, which asking for newer ones never brings back.
+  Future<List<ChatMessage>> _reactionsReread(String id, int held) async {
+    if (!_snap.messages.any((m) => m.reactions != null)) return const [];
+    try {
+      final (_, msgs, _) = await _api.messages(id, before: held + 1);
+      return msgs;
+    } on Object {
+      return const [];
+    }
+  }
+
+  /// A change to a message from before the oldest one loaded would otherwise appear out of place.
+  bool _unloaded(ChatMessage m) =>
+      _snap.hasOlder &&
+      _snap.messages.isNotEmpty &&
+      _snap.messages.first.seq > 0 &&
+      m.seq < _snap.messages.first.seq;
 
   void _stopSocket() {
     _stopLive?.call();
@@ -384,6 +405,7 @@ class FtEngageChat {
         final m = ChatMessage.fromJson(
           (e['message'] as Map).cast<String, dynamic>(),
         );
+        if (_unloaded(m)) return;
         _set(
           _snap.copyWith(
             messages: mergeChatMessages(_snap.messages, [m]),

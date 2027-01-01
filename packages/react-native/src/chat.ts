@@ -40,6 +40,8 @@ export const useChat = (engage: FtEngage | null, chatKey: string, options: { use
       setNotifications: (on: boolean) => chat?.setNotifications(on),
       startNewChat: () => chat?.startNewChat(),
       remove: (messageId: string) => chat?.remove(messageId),
+      /** The customer's reaction on a message, or null to take it off. Only while `message.reactions` is present. */
+      react: async (messageId: string, emoji: string | null) => (chat ? chat.react(messageId, emoji) : false),
       loadOlder: () => chat?.loadOlder(),
       mediaUrl: async (key: string) => (chat ? chat.mediaUrl(key) : null),
     }),

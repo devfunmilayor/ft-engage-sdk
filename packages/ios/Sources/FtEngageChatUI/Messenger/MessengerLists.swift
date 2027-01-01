@@ -14,6 +14,7 @@ struct ChatsTab: View {
     let replay: () -> Void
     let search: (String) -> Void
     let more: () -> Void
+    var tickets: (() -> Void)? = nil
     @State private var filter = 0
     @State private var query = ""
     @State private var picking = false
@@ -55,6 +56,18 @@ struct ChatsTab: View {
                 SearchField(colors: colors, hint: "Search messages and people", text: $query, search: search)
                     .tourAnchor("history")
                     .onChange(of: query) { if $0.isEmpty { search("") } }
+            }
+            if let tickets {
+                Button(action: tickets) {
+                    HStack {
+                        Text("Your tickets").font(.system(size: 15, weight: .semibold)).foregroundStyle(colors.ink)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(colors.muted).accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 14).frame(minHeight: 44).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(colors.line)).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 16).padding(.top, 4)
             }
             Chips(colors: colors, labels: ["All", "Unread", "Open", "Resolved"], selected: filter) { filter = $0 }
             ScrollView {

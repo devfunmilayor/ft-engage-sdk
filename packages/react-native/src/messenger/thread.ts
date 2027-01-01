@@ -1,6 +1,6 @@
 import { createElement as h, useEffect, useRef, useState } from 'react';
 import { FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, Text, TextInput, View } from 'react-native';
-import { callCardAlert, callCardTitle, markMatches, searchMessages, spoken } from '@ft-engage/sdk';
+import { CHAT_REACTIONS, callCardAlert, callCardTitle, markMatches, searchMessages, spoken } from '@ft-engage/sdk';
 import type { ChatAttachment, ChatMessage, ChatSnapshot, FtEngageChat } from '@ft-engage/sdk';
 import { Menu } from './menu.ts';
 import { avatar, backHeader, box, button, tap, txt } from './parts.ts';
@@ -74,9 +74,11 @@ export interface ThreadProps {
   intercept?: { current: (() => boolean) | null };
   /** Space above the screen, so the keyboard does not cover the composer. */
   offset?: number;
+  /** True while the company has reactions on. */
+  reactions?: boolean;
 }
 
-export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNotes, pickers, pinned, togglePin, mark, copy, intercept, offset }: ThreadProps) => {
+export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNotes, pickers, pinned, togglePin, mark, copy, intercept, offset, reactions }: ThreadProps) => {
   const [text, setText] = useState('');
   const [reply, setReply] = useState<ChatMessage | null>(null);
   const [menu, setMenu] = useState(false);
@@ -134,6 +136,38 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
     ...(copy && !m.deleted && m.body ? [['Copy', () => copy(m.body)] as const] : []),
     ...(canDelete(m) ? [['Delete for everyone', () => void chat.remove(m.id)] as const] : []),
   ];
+  const canReact = (m: ChatMessage) => !!reactions && canReply(m);
+  const mineOn = (m: ChatMessage) => m.reactions?.find((r) => r.by === 'customer')?.emoji;
+  const react = (m: ChatMessage, emoji: string | null) => void chat.react(m.id, emoji);
+  const picker = (m: ChatMessage) =>
+    box(
+      { flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 8, paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: c.line },
+      ...CHAT_REACTIONS.map((emoji) => {
+        const on = mineOn(m) === emoji;
+        return h(
+          View,
+          { key: emoji },
+          tap(on ? 'Remove your reaction' : `React ${emoji}`, () => {
+            setChosen(null);
+            react(m, on ? null : emoji);
+          }, { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.soft : 'transparent' }, txt(emoji, { fontSize: 24 })),
+        );
+      }),
+    );
+  const marks = (m: ChatMessage, mine: boolean) =>
+    m.deleted || !m.reactions?.length
+      ? null
+      : box(
+          { flexDirection: 'row', gap: 4, marginTop: 2, justifyContent: mine ? 'flex-end' : 'flex-start' },
+          ...m.reactions.map((r) => {
+            const own = r.by === 'customer';
+            const look = { minWidth: 34, minHeight: 28, borderRadius: 14, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: own ? c.accent : c.line, backgroundColor: c.bg };
+            const face = txt(r.emoji, { fontSize: 15 });
+            return own && canReact(m)
+              ? h(View, { key: r.by }, tap(`Your reaction ${r.emoji}, remove`, () => react(m, null), look, face))
+              : h(View, { key: r.by, accessible: true, accessibilityLabel: `${own ? 'Your reaction' : 'Reaction from the team'} ${r.emoji}`, style: look }, face);
+          }),
+        );
   const state = (m: ChatMessage, read: boolean) => {
     if (m.pending) {
       if (m.failed) return 'Waiting for the network';
@@ -153,14 +187,14 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
     const quoted = m.replyTo ? snap.messages.find((x) => x.id === m.replyTo) : null;
     const read = !!conv && m.seq <= conv.agentReadSeq;
     const options = actions(m);
-    return h(
+    const spoke = canReact(m) ? [...options, ['React', () => setChosen(m)] as const] : options;
+    const body = h(
       Pressable,
       {
         onLongPress: options.length ? () => setChosen(m) : undefined,
         accessibilityHint: options.length ? 'Long press for options' : undefined,
-        accessibilityActions: options.map(([name]) => ({ name, label: name })),
-        onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => options.find(([name]) => name === e.nativeEvent.actionName)?.[1](),
-        style: { alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '82%', marginTop: first ? 8 : 2 },
+        accessibilityActions: spoke.map(([name]) => ({ name, label: name })),
+        onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => spoke.find(([name]) => name === e.nativeEvent.actionName)?.[1](),
       },
       first && !mine ? txt(m.authorName ?? (m.author === 'bot' ? 'Assistant' : (team ?? 'Support')), { color: c.accentText, fontSize: 12.5, fontWeight: '700', marginBottom: 2 }) : null,
       box(
@@ -176,6 +210,7 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
       ),
       txt(`${clock(m.at)}${mine ? ` · ${state(m, read)}` : ''}`, { color: mine && !m.pending && m.failed ? c.red : c.muted, fontSize: 11.5, textAlign: mine ? 'right' : 'left', marginTop: 2 }),
     );
+    return h(View, { style: { alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '82%', marginTop: first ? 8 : 2 } }, body, marks(m, mine));
   };
   const row = ({ item }: { item: ChatMessage }) => {
     const prev = shown[shown.indexOf(item) - 1];
@@ -215,7 +250,7 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
       data: [...shown].reverse(),
       keyExtractor: (m: ChatMessage) => (m.clientId && m.pending ? `c:${m.clientId}` : m.id),
       renderItem: row,
-      extraData: `${query}|${snap.upload?.percent}|${conv?.agentReadSeq}|${conv?.state}`,
+      extraData: `${query}|${reactions}|${snap.upload?.percent}|${conv?.agentReadSeq}|${conv?.state}`,
       keyboardShouldPersistTaps: 'handled',
       style: { flex: 1, backgroundColor: c.alt },
       contentContainerStyle: { padding: 12 },
@@ -275,6 +310,6 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
           ],
         })
       : null,
-    chosen ? h(Menu, { c, close: () => setChosen(null), items: actions(chosen) }) : null,
+    chosen ? h(Menu, { c, close: () => setChosen(null), items: actions(chosen), top: canReact(chosen) ? picker(chosen) : null }) : null,
   );
 };

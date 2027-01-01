@@ -115,6 +115,37 @@ extension MessengerLists on EngageMessengerData {
     await loadCalls();
   });
 
+  Future<void> loadTickets({bool more = false}) async {
+    if (_snap.ticketsFailed) _set(_snap.copyWith(ticketsFailed: false));
+    try {
+      final j = await api.tickets(cursor: more ? _snap.ticketsCursor : null);
+      final items = MessengerApi.ticketItems(j);
+      _set(
+        _snap.copyWith(
+          tickets: more ? [...?_snap.tickets, ...items] : items,
+          ticketsCursor: () => asText(j['nextCursor']),
+        ),
+      );
+    } on ChatProblem catch (e) {
+      if (e.code == 'tickets_off') {
+        await loadState();
+      } else {
+        _set(_snap.copyWith(ticketsFailed: true));
+      }
+    } on Object {
+      _set(_snap.copyWith(ticketsFailed: true));
+    }
+  }
+
+  /// One ticket with its timeline, or null when it cannot be read now.
+  Future<TicketItem?> ticket(String id) async {
+    try {
+      return TicketItem.fromJson(await api.ticket(id));
+    } on Object {
+      return null;
+    }
+  }
+
   Future<void> loadInbox() => _guard(() async {
     final Map<String, dynamic> j;
     try {

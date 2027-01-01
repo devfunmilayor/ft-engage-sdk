@@ -62,6 +62,12 @@ data class ChatMeta(val event: String, val by: String? = null, val name: String?
     val callAlert: Boolean get() = callStatus == "missed" && by != "customer" && callReason != "declined"
 }
 
+/** The reactions a message can take. The server refuses any other. */
+val chatReactions = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
+
+/** One side's reaction to a message: `customer` or `agent`. */
+data class ChatReaction(val emoji: String, val by: String)
+
 data class ChatMessage(
     val id: String,
     val seq: Int = 0,
@@ -81,7 +87,10 @@ data class ChatMessage(
     /** Not on the server yet: queued while offline, or uploading. */
     val pending: Boolean = false,
     val failed: Boolean = false,
+    /** Null while the company has reactions off. */
+    val reactions: List<ChatReaction>? = null,
 ) {
+    val myReaction get() = reactions?.firstOrNull { it.by == "customer" }?.emoji
     val mine get() = author == "customer"
     val isSystem get() = kind == "system" || kind == "rating"
     val time: Date get() = parseTime(at)
@@ -95,6 +104,7 @@ data class ChatMessage(
         if (deleted) put("deleted", true)
         meta?.let { m -> put("meta", JSONObject().put("event", m.event).apply { m.by?.let { put("by", it) }; m.name?.let { put("name", it) }; m.rating?.let { put("rating", it) }; m.avatarUrl?.let { put("avatarUrl", it) }; m.seconds?.let { put("seconds", it) }; m.callId?.let { put("callId", it) }; m.callStatus?.let { put("callStatus", it) }; m.callReason?.let { put("callReason", it) } }) }
         clientId?.let { put("clientId", it) }
+        reactions?.let { all -> put("reactions", JSONArray(all.map { JSONObject().put("emoji", it.emoji).put("by", it.by) })) }
     }
 
     companion object {
@@ -113,6 +123,7 @@ data class ChatMessage(
             meta = o.optJSONObject("meta")?.let { ChatMeta(it.optString("event"), it.optStringOrNull("by"), it.optStringOrNull("name"), it.optIntOrNull("rating"), it.optStringOrNull("avatarUrl"), it.optIntOrNull("seconds"), it.optStringOrNull("callId"), it.optStringOrNull("callStatus"), it.optStringOrNull("callReason")) },
             clientId = o.optStringOrNull("clientId"),
             at = o.optString("at"),
+            reactions = o.optJSONArray("reactions")?.let { a -> List(a.length()) { i -> a.getJSONObject(i).let { ChatReaction(it.optString("emoji"), it.optString("by")) } } },
         )
     }
 }

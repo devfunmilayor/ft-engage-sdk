@@ -10,6 +10,7 @@ import 'help_source.dart';
 import 'help_view.dart';
 import 'host.dart';
 import 'thread_view.dart';
+import 'tickets_view.dart';
 import 'update_detail.dart';
 import 'updates_view.dart';
 import 'views.dart';
@@ -57,6 +58,7 @@ Widget listPane(MessengerHost host, MessengerTab tab, MessengerDetail? detail) {
       selectedId: detail is ChatDetail
           ? host.chatSnapshot.conversation?.id
           : null,
+      ticketsOpen: detail is TicketsDetail || detail is TicketDetail,
     ),
     MessengerTab.calls => CallsView(
       host: host,
@@ -72,6 +74,8 @@ Widget detailPane(MessengerHost host, MessengerDetail detail) =>
       ChatDetail() => ThreadView(host: host),
       CallDetailPage(:final call) => CallDetailView(host: host, call: call),
       UpdateDetail(:final id) => UpdateDetailView(host: host, id: id),
+      TicketsDetail() => TicketsView(host: host),
+      TicketDetail(:final id) => TicketView(host: host, id: id),
       ArticleDetail(:final article) => ArticleView(
         host: host,
         article: article as EngageHelpArticle,

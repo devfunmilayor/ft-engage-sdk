@@ -178,7 +178,9 @@ class _EngageMessengerState extends State<EngageMessenger>
     return PopScope(
       canPop: wide || detail == null,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) select(null);
+        if (!popped) {
+          select(detail is TicketDetail ? const TicketsDetail() : null);
+        }
       },
       child: Scaffold(
         backgroundColor: colors.bg,

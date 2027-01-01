@@ -74,6 +74,37 @@ extension FtEngageChatMessenger on FtEngageChat {
     _fresh = false;
   }
 
+  /// Puts the customer's reaction on a message, or takes it off with null. Shown at once and put back if refused.
+  Future<bool> react(String messageId, String? emoji) async {
+    final before = _snap.messages.where((m) => m.id == messageId).firstOrNull;
+    if (before == null || before.pending || before.failed) return false;
+    _replace(before.reacted(emoji));
+    try {
+      final j = await _api.call(
+        emoji == null ? 'DELETE' : 'PUT',
+        '/v1/chat/messages/${Uri.encodeComponent(messageId)}/reaction',
+        emoji == null ? null : {'emoji': emoji},
+      );
+      final saved = j['message'];
+      if (saved is Map) {
+        _replace(ChatMessage.fromJson(saved.cast<String, dynamic>()));
+      }
+      return true;
+    } on Object {
+      _replace(before);
+      return false;
+    }
+  }
+
+  void _replace(ChatMessage next) {
+    if (!_snap.messages.any((m) => m.id == next.id)) return;
+    _set(
+      _snap.copyWith(
+        messages: [for (final m in _snap.messages) m.id == next.id ? next : m],
+      ),
+    );
+  }
+
   Future<void> shareScreen({List<String> tools = const []}) async {
     final c = _snap.conversation;
     if (c == null || c.ended || _snap.screen == 'on') return;

@@ -20,6 +20,34 @@ Future<void> showMessageMenu(
     c,
     title: 'Message',
     children: (sheet) => [
+      if (host.snapshot.features.reactions &&
+          open &&
+          !m.isSystem &&
+          !m.deleted &&
+          !m.pending &&
+          !m.failed)
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            for (final emoji in chatReactions)
+              IconButton(
+                isSelected: emoji == m.myReaction,
+                style: IconButton.styleFrom(
+                  backgroundColor: emoji == m.myReaction ? c.soft : null,
+                ),
+                tooltip: emoji == m.myReaction
+                    ? 'Remove your reaction'
+                    : 'React $emoji',
+                onPressed: () {
+                  Navigator.pop(sheet);
+                  unawaited(
+                    host.chat.react(m.id, emoji == m.myReaction ? null : emoji),
+                  );
+                },
+                icon: Text(emoji, style: const TextStyle(fontSize: 24)),
+              ),
+          ],
+        ),
       if (open && !m.deleted && !m.pending && !m.failed)
         SheetOption(
           colors: c,

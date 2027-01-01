@@ -58,6 +58,10 @@ extension MessengerSync on EngageMessengerData {
     }
     if (areas.contains('calls') && f.calls && f.history) await loadCalls();
     if (areas.contains('inbox') && f.inbox) await loadInbox();
+    if (areas.contains('tickets') && f.tickets) {
+      _set(_snap.copyWith(ticketsChanged: _snap.ticketsChanged + 1));
+      if (_snap.tickets != null) await loadTickets();
+    }
     if (areas.contains('tour')) await _pushTour();
   }
 
@@ -70,6 +74,7 @@ extension MessengerSync on EngageMessengerData {
       'presence',
       'tour',
       'screen',
+      'tickets',
     ]);
     return Future.value();
   }

@@ -81,6 +81,11 @@ public struct EngageMessengerView: View {
         load(tab)
     }
 
+    private func showTickets() {
+        show(.tickets)
+        Task { await data.loadTickets() }
+    }
+
     private func openChat(_ id: String?) {
         chosen = .chats
         detail = .thread
@@ -187,7 +192,7 @@ public struct EngageMessengerView: View {
         .onChange(of: s.status) { _ in arrived() }
         .onChange(of: s.call) { _ in calls.follow(data, options.calls) }
         .onChange(of: phase) { p in
-            if p == .active, s.status != "loading" { data.overview(["chats", "calls", "inbox", "settings", "presence"]) }
+            if p == .active, s.status != "loading" { data.overview(["chats", "calls", "inbox", "tickets", "settings", "presence"]) }
             if p == .background { chat.hide() }
         }
         .onDisappear {
@@ -211,7 +216,11 @@ public struct EngageMessengerView: View {
         case .thread:
             EngageChatView(chat: chat)
                 .environment(\.chatExtras, ChatExtras(canCall: canCall, onCall: { callTeam(chat.snapshot.conversation?.id) }, onBack: { showTab(.chats) }, attachments: s.features.attachments, voiceNotes: s.features.voiceNotes,
-                                                       pinned: s.pins.contains(chat.snapshot.conversation?.id ?? ""), onPin: { if let id = chat.snapshot.conversation?.id { data.togglePin(id) } }))
+                                                       pinned: s.pins.contains(chat.snapshot.conversation?.id ?? ""), onPin: { if let id = chat.snapshot.conversation?.id { data.togglePin(id) } }, reactions: s.features.reactions))
+        case .tickets:
+            TicketsView(colors: c, s: s, back: { show(nil) }, open: { show(.ticket($0)) }, retry: { Task { await data.loadTickets() } }, more: { Task { await data.loadTickets(more: true) } })
+        case .ticket(let id):
+            TicketView(colors: c, data: data, id: id, changed: s.ticketsChanged, back: { showTickets() }, openChat: { openChat($0) }).id(id)
         case .update(let id):
             UpdateDetailView(colors: c, message: s.inbox?.first { $0.id == id }, back: { show(nil) }) { message, link in
                 if let custom = options.onOpenUpdate { custom(message, link) }
@@ -242,7 +251,7 @@ public struct EngageMessengerView: View {
             switch current {
             case .chats:
                 ChatsTab(colors: c, s: s, chat: chat, topics: options.topics, onClose: onClose, open: { openChat($0) }, new: { newChat($0) }, replay: replay,
-                         search: { q in Task { await data.loadHistory(q) } }, more: { Task { await data.loadHistory(more: true) } })
+                         search: { q in Task { await data.loadHistory(q) } }, more: { Task { await data.loadHistory(more: true) } }, tickets: s.features.tickets ? { showTickets() } : nil)
             case .calls:
                 CallsTab(colors: c, s: s, onClose: onClose, filter: { f in Task { await data.loadCalls(f) } }, more: { Task { await data.loadCalls(more: true) } },
                          call: canCall ? { callTeam($0) } : nil, open: { detail = .call($0) })

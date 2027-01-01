@@ -14,6 +14,8 @@ struct ChatBubbleView: View {
     var query = ""
     let onReply: (ChatMessage) -> Void
     let onJump: (String) -> Void
+    /// True while the company has reactions on.
+    var reactions = false
 
     @State private var drag: CGFloat = 0
     @State private var armed = false
@@ -21,6 +23,32 @@ struct ChatBubbleView: View {
     private var ended: Bool { snapshot.conversation?.ended ?? false }
     private var canDelete: Bool {
         message.mine && message.pending != true && message.deleted != true && !ended && Date().timeIntervalSince(message.date) < 3600
+    }
+
+    private var canReact: Bool {
+        reactions && !ended && message.deleted != true && message.pending != true && message.failed != true
+    }
+
+    private func react(_ emoji: String?) {
+        Task { await chat.react(message.id, emoji) }
+    }
+
+    @ViewBuilder private var marks: some View {
+        if message.deleted != true, let all = message.reactions, !all.isEmpty {
+            HStack(spacing: 4) {
+                ForEach(all, id: \.by) { r in
+                    let own = r.by == "customer"
+                    let face = Text(r.emoji).font(.system(size: 15))
+                        .frame(minWidth: 34, minHeight: 28).background(palette.card, in: Capsule())
+                        .overlay(Capsule().stroke(own ? palette.accent : palette.line))
+                    if own && canReact {
+                        Button { react(nil) } label: { face }.buttonStyle(.plain).accessibilityLabel("Your reaction \(r.emoji), remove")
+                    } else {
+                        face.accessibilityLabel("\(own ? "Your reaction" : "Reaction from the team") \(r.emoji)")
+                    }
+                }
+            }
+        }
     }
 
     private var shape: BubbleShape {
@@ -83,9 +111,17 @@ struct ChatBubbleView: View {
             if !message.mine && (message.author == "agent" || message.author == "bot") {
                 if first { RepAvatar(message: message, palette: palette).padding(.top, 2) } else { Color.clear.frame(width: 24, height: 1) }
             }
+            VStack(alignment: message.mine ? .trailing : .leading, spacing: 3) {
             content
                 .fixedSize(horizontal: false, vertical: true)
                 .contextMenu {
+                    if canReact {
+                        Menu {
+                            ForEach(chatReactions, id: \.self) { emoji in
+                                Button(message.myReaction == emoji ? "\(emoji)  Remove" : emoji) { react(message.myReaction == emoji ? nil : emoji) }
+                            }
+                        } label: { Label("React", systemImage: "face.smiling") }
+                    }
                     if !ended, message.deleted != true {
                         Button { onReply(message) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
                     }
@@ -96,6 +132,8 @@ struct ChatBubbleView: View {
                         Button(role: .destructive) { Task { await chat.remove(message.id) } } label: { Label("Delete for everyone", systemImage: "trash") }
                     }
                 }
+            marks
+            }
             if !message.mine { Spacer(minLength: 56) }
         }
         .padding(.top, first ? 8 : 2)

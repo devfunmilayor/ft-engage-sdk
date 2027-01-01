@@ -5,7 +5,7 @@ export const messengerCss = `
 .panel.wide { width: min(880px, calc(100vw - 40px)); }
 .panel.wide .msgr { display: grid; grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "ribbon ribbon" "banner banner" "side main" "tabs main"; }
 .panel.wide .ribbon { grid-area: ribbon; } .panel.wide .banner { grid-area: banner; } .panel.wide .side { grid-area: side; } .panel.wide .pane:not(.side) { grid-area: main; border-left: 1px solid var(--line); } .panel.wide .tabs { grid-area: tabs; }
-.panel.wide .dh .back { display: none; }
+.panel.wide .dh:not(.always) .back { display: none; }
 @media (max-width: 719px) { .grow { display: none !important; } }
 .ph { display: flex; align-items: center; gap: 8px; padding: 14px 16px 8px; } .ph h2 { flex: 1; margin: 0; font-size: 20px; }
 .ph button, .dh button { min-width: 40px; min-height: 40px; display: grid; place-items: center; border-radius: 10px; }
@@ -64,6 +64,10 @@ export const messengerCss = `
 .finder small { color: var(--muted); white-space: nowrap; } .finder button { min-width: 40px; min-height: 40px; display: grid; place-items: center; }
 .bubble mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; font-weight: 700; }
 .earlier, .person { min-height: 44px; flex: none; color: var(--link); font-weight: 600; } .earlier { align-self: center; } .person { align-self: flex-start; margin: 8px 0 0; padding: 0 16px; border: 1px solid var(--accent); border-radius: 999px; }
+.tstatus { flex: none; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--link); background: color-mix(in srgb, var(--accent) 14%, var(--bg)); }
+.tstatus.done { color: var(--muted); background: var(--line); }
+.tentry { display: flex; align-items: center; justify-content: space-between; min-height: 44px; flex: none; margin: 0 14px 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; font-weight: 600; }
+.steps { list-style: none; padding: 0; } .steps li { padding: 8px 0 8px 14px; border-left: 2px solid var(--accent); } .steps b { display: block; } .steps small { color: var(--muted); }
 .callcard { align-self: flex-start; display: flex; align-items: center; gap: 12px; max-width: 340px; margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
 .callcard .k { width: 40px; height: 40px; border-radius: 12px; flex: none; display: grid; place-items: center; color: var(--link); background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
 .callcard.alert .k { color: #c8322b; background: color-mix(in srgb, #c8322b 14%, var(--card)); }

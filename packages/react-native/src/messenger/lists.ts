@@ -43,6 +43,8 @@ export const ChatsTab = (p: {
   search: (q: string) => void;
   more: () => void;
   mark: (name: string) => (node: unknown) => void;
+  /** Opens the person's tickets; null while the company has tickets off. */
+  tickets?: (() => void) | null;
 }) => {
   const { c, s } = p;
   const [filter, setFilter] = useState(0);
@@ -62,6 +64,9 @@ export const ChatsTab = (p: {
           setQuery(v);
           if (!v) p.search('');
         }, p.search))
+      : null,
+    p.tickets
+      ? tap('Your tickets', p.tickets, { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginHorizontal: 16, marginTop: 4, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: c.line }, txt('Your tickets', { flex: 1, color: c.ink, fontSize: 15, fontWeight: '600' }), txt('›', { color: c.muted, fontSize: 20 }))
       : null,
     chips(c, FILTERS, filter, setFilter),
     scroll(

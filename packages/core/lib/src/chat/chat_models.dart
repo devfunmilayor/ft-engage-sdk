@@ -102,6 +102,29 @@ class ChatMeta {
   };
 }
 
+/// The reactions a message can take. The server refuses any other.
+const chatReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
+/// One side's reaction to a message: `by` is `customer` or `agent`.
+class ChatReaction {
+  const ChatReaction({required this.emoji, required this.by});
+
+  final String emoji;
+  final String by;
+
+  bool get mine => by == 'customer';
+
+  Map<String, Object?> toJson() => {'emoji': emoji, 'by': by};
+
+  static List<ChatReaction>? listFrom(Object? raw) => raw is! List
+      ? null
+      : [
+          for (final r in raw)
+            if (r is Map && r['emoji'] is String && r['by'] is String)
+              ChatReaction(emoji: r['emoji'] as String, by: r['by'] as String),
+        ];
+}
+
 class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -120,6 +143,7 @@ class ChatMessage {
     this.clientId,
     this.pending = false,
     this.failed = false,
+    this.reactions,
   });
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
@@ -143,6 +167,7 @@ class ChatMessage {
         : null,
     clientId: j['clientId'] as String?,
     at: DateTime.parse(j['at'] as String),
+    reactions: ChatReaction.listFrom(j['reactions']),
   );
 
   final String id;
@@ -168,8 +193,23 @@ class ChatMessage {
   /// The last try failed; it is retried automatically.
   final bool failed;
 
+  /// Null while the company has reactions off.
+  final List<ChatReaction>? reactions;
+
   bool get mine => author == 'customer';
   bool get isSystem => kind == 'system' || kind == 'rating';
+
+  String? get myReaction => reactions?.where((r) => r.mine).firstOrNull?.emoji;
+
+  /// This message as it will be once the customer's reaction is `emoji`.
+  ChatMessage reacted(String? emoji) => ChatMessage.fromJson({
+    ...toJson().cast<String, dynamic>(),
+    'reactions': [
+      if (emoji != null) {'emoji': emoji, 'by': 'customer'},
+      for (final r in reactions ?? const <ChatReaction>[])
+        if (!r.mine) r.toJson(),
+    ],
+  });
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -186,6 +226,8 @@ class ChatMessage {
     'meta': meta?.toJson(),
     'clientId': clientId,
     'at': at.toIso8601String(),
+    if (reactions != null)
+      'reactions': [for (final r in reactions!) r.toJson()],
   };
 }
 

@@ -280,3 +280,89 @@ test('on a wide screen the panel can hold the list and the open chat together', 
   ui.destroy();
   chat.dispose();
 });
+
+const line = (seq: number, over: Record<string, unknown> = {}) => ({ id: `m${seq}`, seq, kind: 'text', author: 'agent', authorName: 'Ada', body: 'Done.', replyTo: null, attachment: null, masked: false, deleted: false, meta: null, clientId: null, at: '2027-01-01T09:00:00.000Z', reactions: [], ...over });
+
+const withTickets = (r: Record<string, any>) => {
+  r['GET /v1/chat/state'].features = { ...r['GET /v1/chat/state'].features, tickets: true, reactions: true };
+  r['GET /v1/chat/tickets'] = fixture('chattickets-page');
+  r['GET /v1/chat/tickets/tkt_1'] = fixture('chatticketitem-timeline');
+};
+
+test('tickets are unknown until asked for, and a tickets note reads them again', async () => {
+  const s = server(withTickets);
+  const chat = await start(s);
+  const data = new MessengerData(chat, { jitter: () => 0 });
+  await data.start();
+  assert.equal(data.snapshot.tickets, null);
+  data.overview(['tickets']);
+  await tick(40);
+  assert.equal(s.requests.filter((r) => r === 'GET /v1/chat/tickets').length, 0, 'nothing is fetched before the list is opened');
+  await data.loadTickets();
+  assert.equal(data.snapshot.tickets![0]!.number, 12);
+  assert.equal((await data.ticket('tkt_1'))!.timeline!.length, 2);
+  data.overview(['tickets']);
+  await tick(40);
+  assert.equal(s.requests.filter((r) => r === 'GET /v1/chat/tickets').length, 2);
+  data.dispose();
+  chat.dispose();
+});
+
+test('a reaction shows at once, is sent, and a removed one is deleted', async () => {
+  const s = server((r) => {
+    withTickets(r);
+    r['GET /v1/chat/messages'] = { ...r['GET /v1/chat/messages'], messages: [line(1)] };
+    r['PUT /v1/chat/messages/m1/reaction'] = { message: line(1, { reactions: [{ emoji: '👍', by: 'customer' }] }) };
+    r['DELETE /v1/chat/messages/m1/reaction'] = { message: line(1) };
+  });
+  const chat = await start(s);
+  await chat.refresh();
+  const done = chat.react('m1', '👍');
+  assert.deepEqual(chat.snapshot.messages[0]!.reactions, [{ emoji: '👍', by: 'customer' }]);
+  assert.equal(await done, true);
+  assert.deepEqual(s.bodies['PUT /v1/chat/messages/m1/reaction'], { emoji: '👍' });
+  await chat.react('m1', null);
+  assert.deepEqual(chat.snapshot.messages[0]!.reactions, []);
+  assert.equal(await chat.react('missing', '👍'), false);
+  chat.dispose();
+});
+
+test('the widget offers tickets only while they are on, and opens one with its timeline', async () => {
+  dom();
+  const s = server(withTickets);
+  const chat = await start(s);
+  const m = mountMessenger(chat, { open: true, jitter: () => 0 });
+  await m.ready;
+  await tick();
+  click(m.root.querySelector('.tentry'));
+  await tick();
+  assert.match(m.root.querySelector('.msgr')!.textContent!, /Transfer not received/);
+  click(m.root.querySelector('.rows .item'));
+  await tick();
+  assert.match(m.root.querySelector('.msgr')!.textContent!, /Ticket #12/);
+  assert.match(m.root.querySelector('.msgr')!.textContent!, /Resolved/);
+  assert.match(m.root.querySelector('.msgr')!.textContent!, /Open the chat/);
+  m.destroy();
+  chat.dispose();
+});
+
+test('a message in the messenger takes a reaction from its picker and shows it', async () => {
+  dom();
+  const s = server((r) => {
+    withTickets(r);
+    r['GET /v1/chat/messages'] = { ...r['GET /v1/chat/messages'], messages: [line(1)] };
+    r['PUT /v1/chat/messages/m1/reaction'] = { message: line(1, { reactions: [{ emoji: '👍', by: 'customer' }] }) };
+  });
+  const chat = await start(s);
+  const m = mountMessenger(chat, { open: true, jitter: () => 0 });
+  await m.ready;
+  await tick();
+  click(m.root.querySelector('.rows .item'));
+  await tick(60);
+  click(m.root.querySelector('button[aria-label="React 👍"]'));
+  await tick(40);
+  assert.deepEqual(s.bodies['PUT /v1/chat/messages/m1/reaction'], { emoji: '👍' });
+  assert.ok(m.root.querySelector('.reaction.own'));
+  m.destroy();
+  chat.dispose();
+});

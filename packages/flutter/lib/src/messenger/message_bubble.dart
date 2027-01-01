@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
@@ -87,6 +89,8 @@ class MessageBubble extends StatelessWidget {
           },
           child: bubble,
         ),
+        if (!m.deleted && (m.reactions?.isNotEmpty ?? false))
+          MessageReactions(host: host, message: m),
         if (mine)
           Padding(
             padding: const EdgeInsets.only(top: 2),
@@ -161,6 +165,59 @@ class MessageBubble extends StatelessWidget {
             const SizedBox(width: 8),
           ],
           Flexible(child: column),
+        ],
+      ),
+    );
+  }
+}
+
+/// What each side put on a message. Tapping your own takes it off.
+class MessageReactions extends StatelessWidget {
+  const MessageReactions({
+    super.key,
+    required this.host,
+    required this.message,
+  });
+
+  final MessengerHost host;
+  final ChatMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = host.colors;
+    final open = !(host.chatSnapshot.conversation?.ended ?? false);
+    final on = host.snapshot.features.reactions && open;
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Wrap(
+        spacing: 4,
+        children: [
+          for (final r in message.reactions ?? const <ChatReaction>[])
+            Semantics(
+              button: r.mine && on,
+              label: r.mine ? 'Your reaction' : 'Reaction from the team',
+              child: InkWell(
+                key: ValueKey('reaction-${message.id}-${r.by}'),
+                borderRadius: BorderRadius.circular(14),
+                onTap: r.mine && on
+                    ? () => unawaited(host.chat.react(message.id, null))
+                    : null,
+                child: Container(
+                  constraints: BoxConstraints(
+                    minWidth: 32,
+                    minHeight: r.mine ? 32 : 26,
+                  ),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: r.mine ? c.soft : c.card,
+                    border: Border.all(color: c.line),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(r.emoji, style: const TextStyle(fontSize: 15)),
+                ),
+              ),
+            ),
         ],
       ),
     );

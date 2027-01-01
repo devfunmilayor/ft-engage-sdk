@@ -21,7 +21,8 @@ export type { Handoff, SupportCallInfo, SupportChat, SupportChatMessage } from '
 export { SupportCall } from './support_call.ts';
 export { FtEngageChat } from './chat/engine.ts';
 export type { ChatOptions } from './chat/engine.ts';
-export type { ChatAttachment, ChatConversation, ChatMessage, ChatMeta, ChatSnapshot, ChatTheme, ChatUser } from './chat/types.ts';
+export type { ChatAttachment, ChatConversation, ChatMessage, ChatMeta, ChatReaction, ChatSnapshot, ChatTheme, ChatUser } from './chat/types.ts';
+export { CHAT_REACTIONS } from './chat/types.ts';
 export { mergeMessages } from './chat/merge.ts';
 export { LiveLink } from './live_link.ts';
 export { MessengerData, visibleTabs } from './messenger/data.ts';
@@ -30,7 +31,7 @@ export type { MessengerSnapshot, MessengerDataOptions } from './messenger/data.t
 export { MessengerCall } from './messenger/call.ts';
 export type { CallPhase, MakeCall } from './messenger/call.ts';
 export { callCardAlert, callCardTitle, callLine, historyLine, listTime, refusalText, spoken, timer } from './messenger/format.ts';
-export type { ActiveCall, Badges, CallFilter, CallItem, Features, HelpArticle, HelpSource, HistoryItem, Tab } from './messenger/types.ts';
+export type { ActiveCall, Badges, CallFilter, CallItem, Features, HelpArticle, HelpSource, HistoryItem, Tab, TicketItem, TicketStatus } from './messenger/types.ts';
 export type { SealPolicy } from './seal_policy.ts';
 export type { Inbox, InboxButton, InboxMessage } from './inbox.ts';
 export { createInboxStore } from './inbox_store.ts';

@@ -2,6 +2,9 @@
 
 ## 0.44.0
 
+- Messenger: customers see the tickets the team raised on their chats, with status, expected time, history and a way back to the chat.
+- Customers can react to a message and see the team's reaction. Messenger only.
+- Needs a server with these endpoints, and the project switches Tickets and Reactions, which are off by default.
 - The call card in a chat says how the call went (missed, declined, cancelled or not answered).
 - Messenger: pinned chats stay right in the two pane layout and are kept for each signed in person.
 - Messenger: search inside a chat now marks the words, counts matches and can look further back.

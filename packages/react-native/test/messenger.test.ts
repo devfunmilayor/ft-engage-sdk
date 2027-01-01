@@ -180,3 +180,65 @@ test('a message has its own menu, a refused one says so, and back steps out one 
   view.unmount();
   chat.dispose();
 });
+
+test('tickets open from the chat list only while they are on', async () => {
+  const s = server();
+  s.state.features = { ...s.state.features, tickets: true };
+  s.replies['GET /v1/chat/tickets'] = fixture('chattickets-page');
+  s.replies['GET /v1/chat/tickets/tkt_1'] = fixture('chatticketitem-timeline');
+  const chat = await FtEngageChat.start({ chatKey: 'ck_test_key', endpoint: 'https://api.test', fetch: s.fetch });
+  const view = render(EngageMessenger, { chat });
+  const settle = async () => {
+    await view.settle();
+    await tick();
+    await view.settle();
+  };
+  await settle();
+  await settle();
+  press(view.all, 'Your tickets');
+  await settle();
+  press(view.all, 'Transfer not received, ');
+  await settle();
+  await settle();
+  const seen = view.text().join(' ');
+  assert.ok(seen.includes('Ticket #12'));
+  assert.ok(seen.includes('Resolved'));
+  press(view.all, 'Back');
+  await settle();
+  assert.ok(view.text().join(' ').includes('Your tickets'));
+  view.unmount();
+  chat.dispose();
+});
+
+test('a customer reacts from the message menu and takes it off from the chip', async () => {
+  const s = server();
+  s.state.features = { ...s.state.features, reactions: true };
+  const line = { id: 'm1', seq: 1, kind: 'text', author: 'agent', authorName: 'Ada', body: 'Done.', replyTo: null, attachment: null, masked: false, deleted: false, meta: null, clientId: null, at: new Date().toISOString(), reactions: [] };
+  s.replies['GET /v1/chat/messages'] = { ...s.replies['GET /v1/chat/messages'], messages: [line] };
+  s.replies['PUT /v1/chat/messages/m1/reaction'] = { message: { ...line, reactions: [{ emoji: '👍', by: 'customer' }] } };
+  s.replies['DELETE /v1/chat/messages/m1/reaction'] = { message: line };
+  const chat = await FtEngageChat.start({ chatKey: 'ck_test_key', endpoint: 'https://api.test', fetch: s.fetch });
+  const view = render(EngageMessenger, { chat });
+  const settle = async () => {
+    await view.settle();
+    await tick();
+    await view.settle();
+  };
+  await settle();
+  await settle();
+  press(view.all, 'Transfer not received');
+  await settle();
+  await settle();
+  const bubble = view.all((n) => !!n.props.onLongPress)[0];
+  assert.ok(bubble, 'the message can be long pressed');
+  bubble.props.onLongPress();
+  await settle();
+  press(view.all, 'React 👍');
+  await settle();
+  assert.deepEqual(s.bodies['PUT /v1/chat/messages/m1/reaction'], { emoji: '👍' });
+  press(view.all, 'Your reaction 👍, remove');
+  await settle();
+  assert.ok(s.requests.includes('DELETE /v1/chat/messages/m1/reaction'));
+  view.unmount();
+  chat.dispose();
+});

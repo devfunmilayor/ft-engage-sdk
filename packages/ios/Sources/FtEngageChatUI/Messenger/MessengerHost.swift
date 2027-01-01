@@ -35,6 +35,8 @@ struct ConversationMark: UIViewRepresentable {
 
 enum MessengerDetail: Equatable {
     case thread
+    case tickets
+    case ticket(String)
     case update(String)
     case article(HelpArticle)
     case call(CallItem)
@@ -49,6 +51,7 @@ struct ChatExtras {
     var voiceNotes: Bool
     var pinned = false
     var onPin: () -> Void = {}
+    var reactions = false
 }
 
 private struct ChatExtrasKey: EnvironmentKey {

@@ -45,6 +45,16 @@ public struct ChatMeta: Codable, Sendable, Equatable {
     public var callAlert: Bool { callStatus == "missed" && by != "customer" && callReason != "declined" }
 }
 
+/// The reactions a message can take. The server refuses any other.
+public let chatReactions = ["👍", "❤️", "😂", "😮", "😢", "🙏"]
+
+/// One side's reaction to a message: `customer` or `agent`.
+public struct ChatReaction: Codable, Sendable, Equatable {
+    public var emoji: String
+    public var by: String
+    public init(emoji: String, by: String) { self.emoji = emoji; self.by = by }
+}
+
 public struct ChatMessage: Codable, Sendable, Identifiable, Equatable {
     public var id: String
     public var seq: Int
@@ -64,6 +74,8 @@ public struct ChatMessage: Codable, Sendable, Identifiable, Equatable {
     /// Not on the server yet: queued while offline, or uploading.
     public var pending: Bool?
     public var failed: Bool?
+    /// Nil while the company has reactions off.
+    public var reactions: [ChatReaction]? = nil
 
     public init(id: String, seq: Int = 0, kind: String, author: String, authorName: String? = nil, body: String, replyTo: String? = nil, attachment: ChatAttachment? = nil, masked: Bool? = nil, deleted: Bool? = nil, meta: ChatMeta? = nil, clientId: String? = nil, at: String, pending: Bool? = nil, failed: Bool? = nil) {
         self.id = id; self.seq = seq; self.kind = kind; self.author = author; self.authorName = authorName; self.body = body
@@ -89,9 +101,11 @@ public struct ChatMessage: Codable, Sendable, Identifiable, Equatable {
         at = try c.decodeIfPresent(String.self, forKey: .at) ?? ChatMessage.iso.string(from: Date())
         pending = try c.decodeIfPresent(Bool.self, forKey: .pending)
         failed = try c.decodeIfPresent(Bool.self, forKey: .failed)
+        reactions = try? c.decodeIfPresent([ChatReaction].self, forKey: .reactions)
     }
 
     public var mine: Bool { author == "customer" }
+    public var myReaction: String? { reactions?.first { $0.by == "customer" }?.emoji }
     public var isSystem: Bool { kind == "system" || kind == "rating" }
     public var date: Date { ChatMessage.iso.date(from: at) ?? ChatMessage.isoShort.date(from: at) ?? Date() }
 

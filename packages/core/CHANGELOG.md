@@ -2,6 +2,8 @@
 
 ## 0.44.0
 
+- `FtEngageChat.react`, `chatReactions` and `ChatMessage.reactions`; `loadTickets`, `ticket` and `TicketItem` on `EngageMessengerData`.
+- Needs a server with these endpoints, and the project switches Tickets and Reactions, which are off by default.
 - `togglePin` and `pins` on `EngageMessengerData`, `searchMessages` and `matchRanges`, and `ChatSnapshot.upload` with the `ProgressChatHttp` interface for transports that can report it. No count is given on the web.
 - `ChatMeta.callReason` says why a call did not connect.
 - Error reports keep more of a long message: up to three parts (`message`, `message_2`, `message_3`) of 256 characters, masked and grouped as before.

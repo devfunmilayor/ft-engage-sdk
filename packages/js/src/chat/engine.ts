@@ -153,7 +153,8 @@ export class FtEngageChat {
           if (e instanceof ChatProblem && e.message === 'history_off') return null;
           throw e;
         });
-        if (page) this.set({ conversation: page.conversation, messages: mergeMessages(since ? this.snap.messages : [], [...page.messages, ...this.pendingMessages()]), hasOlder: since === 0 && (page.messages[0]?.seq ?? 1) > 1 });
+        const reread = page && since ? await this.reactionsReread(current.id, since) : [];
+        if (page) this.set({ conversation: page.conversation, messages: mergeMessages(since ? this.snap.messages : [], [...reread, ...page.messages, ...this.pendingMessages()]), hasOlder: since === 0 && (page.messages[0]?.seq ?? 1) > 1 });
       }
       if (this.visible) this.goLive();
       await this.flush();
@@ -161,6 +162,35 @@ export class FtEngageChat {
       if (e instanceof ChatPaused) this.set({ status: e.state === 'off' ? 'off' : 'paused' });
       else if (sessionRefused(e)) this.set({ status: 'off', error: e.message });
       else this.set({ status: 'offline' });
+    }
+  }
+
+  /** A reaction changes a message already held, which asking for newer ones never brings back. */
+  private async reactionsReread(conversationId: string, held: number): Promise<ChatMessage[]> {
+    if (!this.snap.messages.some((m) => m.reactions)) return [];
+    try {
+      return (await this.api.messages(conversationId, { before: held + 1 })).messages;
+    } catch {
+      return [];
+    }
+  }
+
+  private replace(next: ChatMessage): void {
+    if (this.snap.messages.some((m) => m.id === next.id)) this.set({ messages: this.snap.messages.map((m) => (m.id === next.id ? next : m)) });
+  }
+
+  /** Puts the customer's reaction on a message, or takes it off with null. Shown at once and put back if refused. */
+  async react(messageId: string, emoji: string | null): Promise<boolean> {
+    const before = this.snap.messages.find((m) => m.id === messageId);
+    if (!before || before.pending || before.failed) return false;
+    this.replace({ ...before, reactions: [...(emoji ? [{ emoji, by: 'customer' as const }] : []), ...(before.reactions ?? []).filter((r) => r.by !== 'customer')] });
+    try {
+      const out = await this.api.call(emoji ? 'PUT' : 'DELETE', `/v1/chat/messages/${encodeURIComponent(messageId)}/reaction`, emoji ? { emoji } : undefined);
+      if (out.message) this.replace(out.message as ChatMessage);
+      return true;
+    } catch {
+      this.replace(before);
+      return false;
     }
   }
 
@@ -202,6 +232,8 @@ export class FtEngageChat {
         break;
       case 'message': {
         const m = e.message as ChatMessage;
+        const oldest = this.snap.messages[0]?.seq ?? 0;
+        if (this.snap.hasOlder && oldest > 0 && m.seq < oldest) break;
         this.set({ messages: mergeMessages(this.snap.messages, [m]), agentTyping: m.author === 'agent' || m.author === 'bot' ? null : this.snap.agentTyping, conversation: c && m.seq > c.lastSeq ? { ...c, lastSeq: m.seq } : c });
         if (this.visible) this.seen();
         break;

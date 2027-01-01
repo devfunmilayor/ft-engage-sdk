@@ -60,7 +60,14 @@ header button { color: var(--on-header); width: 34px; height: 34px; border-radiu
 .quote { border-left: 3px solid var(--accent); background: rgb(0 0 0 / .045); border-radius: 8px; padding: 5px 8px; margin-bottom: 5px; font-size: 12.5px; color: var(--muted); cursor: pointer; white-space: normal; }
 .quote b { display: block; color: var(--link); font-size: 12px; }
 .reply-btn { opacity: 0; transition: opacity .15s; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; color: var(--muted); }
-.row:hover .reply-btn { opacity: 1; }
+.row:hover .reply-btn, .reply-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .reply-btn { opacity: .7; } }
+.picker { position: absolute; bottom: calc(100% - 4px); left: 40px; z-index: 3; display: flex; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); box-shadow: 0 10px 26px rgb(0 0 0 / .18); }
+.picker[hidden] { display: none; } .mine .picker { left: auto; right: 8px; }
+.picker button { width: 40px; height: 40px; border-radius: 20px; font-size: 20px; } .picker button:hover, .picker button[aria-pressed="true"] { background: var(--line); }
+.reactions { clear: both; display: flex; gap: 4px; margin-top: 4px; }
+.reaction { display: inline-grid; place-items: center; min-width: 30px; height: 26px; padding: 0 6px; border: 1px solid var(--line); border-radius: 13px; background: var(--card); color: var(--ink); font-size: 14px; }
+.reaction.own { border-color: var(--accent); } button.reaction { min-height: 30px; cursor: pointer; }
 .img { display: block; border-radius: 12px; max-width: 240px; max-height: 300px; object-fit: cover; background: var(--line) center/cover; cursor: zoom-in; margin-bottom: 3px; }
 .voice { display: flex; align-items: center; gap: 8px; min-width: 210px; }
 .voice .play { width: 34px; height: 34px; border-radius: 17px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; flex: none; }

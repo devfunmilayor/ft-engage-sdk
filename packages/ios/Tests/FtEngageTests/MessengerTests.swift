@@ -114,3 +114,75 @@ final class MessengerTests: XCTestCase {
         chat.dispose()
     }
 }
+
+private final class TicketServer: ChatHttp, @unchecked Sendable {
+    private let lock = NSLock()
+    var asked: [String] = []
+    var refuse = false
+
+    private func answer(_ method: String, _ url: URL) -> (Int, Data) {
+        lock.withLock {
+            asked.append("\(method) \(url.path)")
+            let whole: [String: Any] = ["state": "active", "features": ["chats": true, "tickets": true, "reactions": true]]
+            let line: [String: Any] = ["id": "m1", "seq": 1, "kind": "text", "author": "agent", "body": "Done.", "reactions": []]
+            let ticket: [String: Any] = ["id": "t1", "number": 12, "subject": "Transfer not received", "status": "resolved", "conversationId": "c1"]
+            var out: [String: Any] = [:]
+            var status = 200
+            switch url.path {
+            case "/v1/chat/session":
+                out = whole.merging(["token": "t", "expiresAt": ChatMessage.iso.string(from: Date().addingTimeInterval(3600)), "conversations": [["id": "c1", "state": "agent"]]]) { a, _ in a }
+            case "/v1/chat/state": out = whole
+            case "/v1/chat/messages": out = ["conversation": ["id": "c1", "state": "agent"], "messages": [line]]
+            case "/v1/chat/tickets": out = ["tickets": [ticket]]
+            case "/v1/chat/tickets/t1": out = ticket.merging(["timeline": [["at": "2027-01-01T09:00:00Z", "status": "open"]]]) { a, _ in a }
+            case "/v1/chat/messages/m1/reaction":
+                if refuse { status = 403; out = ["error": "reactions_off"] } else {
+                    out = ["message": line.merging(["reactions": method == "PUT" ? [["emoji": "👍", "by": "customer"]] : []]) { _, b in b }]
+                }
+            default: break
+            }
+            return (status, try! JSONSerialization.data(withJSONObject: out))
+        }
+    }
+
+    func send(_ method: String, _ url: URL, headers: [String: String], body: Data?) async throws -> (Int, Data) { answer(method, url) }
+    func put(_ url: URL, headers: [String: String], body: Data) async throws -> Int { 200 }
+}
+
+@MainActor
+final class TicketsAndReactionsTests: XCTestCase {
+    private func start(_ server: TicketServer) async -> FtEngageChat {
+        await FtEngageChat.start(chatKey: "ck_test_x", endpoint: URL(string: "https://api.test")!, storage: MemoryStorage(), http: server)
+    }
+
+    func testTicketsAreUnknownUntilAskedForAndCarryATimeline() async {
+        let server = TicketServer()
+        let chat = await start(server)
+        let data = MessengerData(chat: chat, jitter: { 0 })
+        await data.start()
+        XCTAssertNil(data.snapshot.tickets)
+        await data.loadTickets()
+        XCTAssertEqual(data.snapshot.tickets?.first?.number, 12)
+        let one = await data.ticket("t1")
+        XCTAssertEqual(one?.timeline.count, 1)
+        data.dispose()
+        chat.dispose()
+    }
+
+    func testAReactionIsPutRemovedAndPutBackWhenRefused() async {
+        let server = TicketServer()
+        let chat = await start(server)
+        await chat.refresh()
+        var ok = await chat.react("m1", "👍")
+        XCTAssertTrue(ok)
+        XCTAssertEqual(chat.snapshot.messages.first?.myReaction, "👍")
+        ok = await chat.react("m1", nil)
+        XCTAssertNil(chat.snapshot.messages.first?.myReaction)
+        XCTAssertTrue(server.asked.contains("DELETE /v1/chat/messages/m1/reaction"))
+        server.refuse = true
+        ok = await chat.react("m1", "👍")
+        XCTAssertFalse(ok)
+        XCTAssertNil(chat.snapshot.messages.first?.myReaction)
+        chat.dispose()
+    }
+}
