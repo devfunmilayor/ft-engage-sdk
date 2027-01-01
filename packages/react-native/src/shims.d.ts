@@ -6,6 +6,9 @@ declare module 'react-native' {
   export const NativeModules: Record<string, any>;
   export const View: unknown;
   export const ScrollView: unknown;
+  export const FlatList: unknown;
+  export const KeyboardAvoidingView: unknown;
+  export const BackHandler: { addEventListener(type: 'hardwareBackPress', fn: () => boolean): { remove(): void } };
   export const I18nManager: { isRTL: boolean };
   export function useWindowDimensions(): { width: number; height: number; fontScale: number };
   export const Text: unknown;

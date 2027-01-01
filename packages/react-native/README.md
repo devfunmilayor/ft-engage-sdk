@@ -46,7 +46,7 @@ const { snapshot, send, sendMedia, talkToPerson, end, rate } = useChat(engage, '
 trackPush(engage, messaging(), { onChat: (conversationId) => navigation.navigate('Chat') })
 ```
 
-**Messenger (0.41).** `<EngageMessenger chat={chat} />` shows chats, calls, updates and help in one place, and `EngageScreenShare` handles sharing the screen. It needs a server with the messenger endpoints.
+**Messenger (0.41).** `<EngageMessenger chat={chat} />` shows chats, calls, updates and help in one place, and `EngageScreenShare` handles sharing the screen. It needs a server with the messenger endpoints. Pass `copy` (your clipboard) to offer Copy on a message, and `insets` so the keyboard and the header sit clear of the screen edges.
 
 ## In-app messages (0.27)
 

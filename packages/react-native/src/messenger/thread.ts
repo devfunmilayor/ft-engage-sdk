@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, useRef, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { callCardAlert, callCardTitle, markMatches, searchMessages, spoken } from '@ft-engage/sdk';
 import type { ChatAttachment, ChatMessage, ChatSnapshot, FtEngageChat } from '@ft-engage/sdk';
 import { Menu } from './menu.ts';
@@ -17,6 +17,8 @@ export interface Picked {
 export type Pickers = Partial<Record<'attach' | 'camera' | 'voice', () => Promise<Picked | null>>>;
 
 const clock = (at: string) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const day = (at: string) => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+const HOUR = 3600_000;
 const FACES = ['😠', '😕', '😐', '🙂', '😍'];
 const WORDS = ['Very bad', 'Bad', 'Okay', 'Good', 'Loved it'];
 
@@ -66,20 +68,41 @@ export interface ThreadProps {
   pinned: boolean;
   togglePin: () => void;
   mark: (name: string) => (node: unknown) => void;
+  /** Your clipboard; Copy shows only when given. */
+  copy?: ((text: string) => void) | undefined;
+  /** Set by the thread so the phone's back button closes its menu or search first. */
+  intercept?: { current: (() => boolean) | null };
+  /** Space above the screen, so the keyboard does not cover the composer. */
+  offset?: number;
 }
 
-export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNotes, pickers, pinned, togglePin, mark }: ThreadProps) => {
+export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNotes, pickers, pinned, togglePin, mark, copy, intercept, offset }: ThreadProps) => {
   const [text, setText] = useState('');
   const [reply, setReply] = useState<ChatMessage | null>(null);
   const [menu, setMenu] = useState(false);
+  const [chosen, setChosen] = useState<ChatMessage | null>(null);
   const [query, setQuery] = useState<string | null>(null);
   const searching = !!query?.trim();
   const shown = searchMessages(snap.messages, query ?? '');
-  const list = useRef<{ scrollToEnd?: (o: { animated: boolean }) => void } | null>(null);
   const conv = snap.conversation;
   const ended = conv?.state === 'ended';
   const rep = conv?.state === 'agent' ? (conv.agentName ?? team ?? 'Support') : (team ?? 'Support');
   useEffect(() => chat.seen(), [snap.messages.length]);
+  if (intercept) {
+    intercept.current = () => {
+      if (menu) setMenu(false);
+      else if (chosen) setChosen(null);
+      else if (query !== null) setQuery(null);
+      else return false;
+      return true;
+    };
+  }
+  useEffect(
+    () => () => {
+      if (intercept) intercept.current = null;
+    },
+    [],
+  );
   const status = snap.agentTyping ? `${snap.agentTyping} is typing…` : conv?.state === 'agent' ? 'Online' : conv?.state === 'queued' ? 'Connecting you to a person' : ended ? 'Chat ended' : conv?.state === 'bot' ? 'AI assistant' : 'We usually reply in a few minutes';
   const send = () => {
     if (!text.trim()) return;
@@ -104,17 +127,42 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
       call ? tap(ended ? 'Request a call back' : 'Call back', call, { minHeight: 40, justifyContent: 'center' }, txt(ended ? 'Request a call back' : 'Call back', { color: c.accentText, fontWeight: '600' })) : null,
     );
   };
+  const canReply = (m: ChatMessage) => !ended && !m.deleted && !m.pending && !m.failed;
+  const canDelete = (m: ChatMessage) => m.author === 'customer' && !ended && !m.deleted && !m.pending && !m.failed && Date.now() - Date.parse(m.at) < HOUR;
+  const actions = (m: ChatMessage): Array<readonly [string, () => void]> => [
+    ...(canReply(m) ? [['Reply', () => setReply(m)] as const] : []),
+    ...(copy && !m.deleted && m.body ? [['Copy', () => copy(m.body)] as const] : []),
+    ...(canDelete(m) ? [['Delete for everyone', () => void chat.remove(m.id)] as const] : []),
+  ];
+  const state = (m: ChatMessage, read: boolean) => {
+    if (m.pending) {
+      if (m.failed) return 'Waiting for the network';
+      return snap.upload?.clientId === m.clientId ? `Uploading ${snap.upload?.percent}%` : 'Sending';
+    }
+    if (m.failed) return 'Not sent';
+    return read ? 'Read' : 'Delivered';
+  };
   const bubble = (m: ChatMessage): Node => {
     if (m.kind === 'system' || m.kind === 'rating') {
       if ((m.meta as { event?: string } | null | undefined)?.event === 'call') return callCard(m);
-      return h(View, { key: m.id, style: { alignItems: 'center', paddingVertical: 6 } }, txt(systemLine(m), { color: c.muted, fontSize: 12, textAlign: 'center' }));
+      return h(View, { style: { alignItems: 'center', paddingVertical: 6 } }, txt(systemLine(m), { color: c.muted, fontSize: 12, textAlign: 'center' }));
     }
     const mine = m.author === 'customer';
+    const prev = shown[shown.indexOf(m) - 1];
+    const first = !prev || prev.author !== m.author || prev.kind === 'system' || prev.kind === 'rating' || Date.parse(m.at) - Date.parse(prev.at) > 180_000;
     const quoted = m.replyTo ? snap.messages.find((x) => x.id === m.replyTo) : null;
     const read = !!conv && m.seq <= conv.agentReadSeq;
+    const options = actions(m);
     return h(
       Pressable,
-      { key: m.clientId && m.pending ? `c:${m.clientId}` : m.id, onLongPress: () => setReply(m), accessibilityHint: 'Long press to reply', style: { alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '82%', marginTop: 8 } },
+      {
+        onLongPress: options.length ? () => setChosen(m) : undefined,
+        accessibilityHint: options.length ? 'Long press for options' : undefined,
+        accessibilityActions: options.map(([name]) => ({ name, label: name })),
+        onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => options.find(([name]) => name === e.nativeEvent.actionName)?.[1](),
+        style: { alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '82%', marginTop: first ? 8 : 2 },
+      },
+      first && !mine ? txt(m.authorName ?? (m.author === 'bot' ? 'Assistant' : (team ?? 'Support')), { color: c.accentText, fontSize: 12.5, fontWeight: '700', marginBottom: 2 }) : null,
       box(
         { padding: 10, borderRadius: 14, backgroundColor: mine ? c.soft : c.bg, borderWidth: mine ? 0 : 1, borderColor: c.line, gap: 4 },
         quoted ? txt(quoted.body || 'Attachment', { color: c.muted, fontSize: 13, borderLeftWidth: 3, borderLeftColor: c.accent, paddingLeft: 8 }, { numberOfLines: 2 }) : null,
@@ -126,11 +174,16 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
             )
           : null,
       ),
-      txt(`${clock(m.at)}${mine ? ` · ${m.pending ? (m.failed ? 'Waiting for the network' : snap.upload?.clientId === m.clientId ? `Uploading ${snap.upload?.percent}%` : 'Sending') : read ? 'Read' : 'Delivered'}` : ''}`, { color: c.muted, fontSize: 11.5, textAlign: mine ? 'right' : 'left', marginTop: 2 }),
+      txt(`${clock(m.at)}${mine ? ` · ${state(m, read)}` : ''}`, { color: mine && !m.pending && m.failed ? c.red : c.muted, fontSize: 11.5, textAlign: mine ? 'right' : 'left', marginTop: 2 }),
     );
   };
-  return box(
-    { flex: 1 },
+  const row = ({ item }: { item: ChatMessage }) => {
+    const prev = shown[shown.indexOf(item) - 1];
+    return h(View, null, !prev || day(prev.at) !== day(item.at) ? txt(day(item.at), { color: c.muted, fontSize: 12, textAlign: 'center', paddingVertical: 8 }) : null, bubble(item));
+  };
+  return h(
+    KeyboardAvoidingView,
+    { behavior: Platform.OS === 'ios' ? 'padding' : undefined, keyboardVerticalOffset: offset ?? 0, style: { flex: 1 } },
     backHeader(
       c,
       rep,
@@ -156,15 +209,24 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
           icon('Close search', '✕', () => setQuery(null)),
         ),
     txt(status, { color: c.muted, fontSize: 12.5, textAlign: 'center', paddingBottom: 4 }),
-    h(
-      ScrollView,
-      { ref: list, style: { flex: 1, backgroundColor: c.alt }, contentContainerStyle: { padding: 12 }, onContentSizeChange: () => !searching && list.current?.scrollToEnd?.({ animated: true }) },
-      snap.hasOlder ? button(c, searching ? 'Search earlier messages' : 'Earlier messages', () => void chat.loadOlder(), true) : null,
-      !searching && snap.messages.length === 0 ? txt(snap.theme.greeting, { color: c.ink, fontSize: 17, fontWeight: '600', textAlign: 'center', padding: 40 }) : null,
-      searching && !shown.length ? txt('No message has that word.', { color: c.muted, textAlign: 'center', padding: 24 }) : null,
-      ...shown.map(bubble),
-      !searching && conv?.state === 'bot' ? button(c, 'Talk to a person', () => void chat.talkToPerson(), true, { alignSelf: 'flex-start', marginTop: 8 }) : null,
-    ),
+    // Upside down, so the newest message stays in view and only what is on screen is drawn.
+    h(FlatList, {
+      inverted: true,
+      data: [...shown].reverse(),
+      keyExtractor: (m: ChatMessage) => (m.clientId && m.pending ? `c:${m.clientId}` : m.id),
+      renderItem: row,
+      extraData: `${query}|${snap.upload?.percent}|${conv?.agentReadSeq}|${conv?.state}`,
+      keyboardShouldPersistTaps: 'handled',
+      style: { flex: 1, backgroundColor: c.alt },
+      contentContainerStyle: { padding: 12 },
+      ListHeaderComponent: !searching && conv?.state === 'bot' ? button(c, 'Talk to a person', () => void chat.talkToPerson(), true, { alignSelf: 'flex-start', marginTop: 8 }) : null,
+      ListFooterComponent: box(
+        {},
+        snap.hasOlder ? button(c, searching ? 'Search earlier messages' : 'Earlier messages', () => void chat.loadOlder(), true) : null,
+        !searching && snap.messages.length === 0 ? txt(snap.theme.greeting, { color: c.ink, fontSize: 17, fontWeight: '600', textAlign: 'center', padding: 40 }) : null,
+        searching && !shown.length ? txt('No message has that word.', { color: c.muted, textAlign: 'center', padding: 24 }) : null,
+      ),
+    }),
     snap.conduct ? tap('Dismiss the warning', () => chat.dismissConduct(), { padding: 12, backgroundColor: c.soft }, txt(snap.conduct.text, { color: c.ink, fontSize: 13 })) : null,
     snap.status === 'paused' || snap.status === 'off'
       ? txt('Chat is unavailable right now. Please try again later.', { color: c.muted, textAlign: 'center', padding: 18 })
@@ -199,7 +261,7 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
               attachments && pickers.camera ? icon('Camera', '◉', () => void pick(pickers.camera!)) : null,
               box({ flex: 1 }),
               voiceNotes && pickers.voice ? icon('Record a voice note', '●', () => void pick(pickers.voice!)) : null,
-              tap('Send', send, { width: 46, height: 46, borderRadius: 23, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', opacity: text.trim() ? 1 : 0.5 }, txt('➤', { color: c.onAccent, fontSize: 18 })),
+              h(Pressable, { accessibilityRole: 'button', accessibilityLabel: 'Send', accessibilityState: { disabled: !text.trim() }, disabled: !text.trim(), onPress: send, style: { width: 46, height: 46, borderRadius: 23, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', opacity: text.trim() ? 1 : 0.5 } }, txt('➤', { color: c.onAccent, fontSize: 18 })),
             ),
           ),
     menu
@@ -213,5 +275,6 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
           ],
         })
       : null,
+    chosen ? h(Menu, { c, close: () => setChosen(null), items: actions(chosen) }) : null,
   );
 };
