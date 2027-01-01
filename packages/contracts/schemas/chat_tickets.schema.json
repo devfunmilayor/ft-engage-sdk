@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_tickets.schema.json",
+  "title": "GET /v1/chat/tickets",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tickets",
+    "nextCursor"
+  ],
+  "properties": {
+    "tickets": {
+      "type": "array",
+      "items": {
+        "$ref": "chat_ticket_item.schema.json"
+      }
+    },
+    "nextCursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

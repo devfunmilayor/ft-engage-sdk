@@ -58,6 +58,20 @@
         }
       ]
     },
+    "reactions": {
+      "description": "Sent only while the project has reactions on, at most one for each side. Absent means none to show.",
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["emoji", "by"],
+        "properties": {
+          "emoji": { "type": "string", "maxLength": 8 },
+          "by": { "enum": ["customer", "agent"] }
+        }
+      }
+    },
     "clientId": { "type": ["string", "null"] },
     "at": { "type": "string", "format": "date-time" }
   }

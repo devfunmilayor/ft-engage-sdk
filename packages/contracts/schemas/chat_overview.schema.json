@@ -23,7 +23,8 @@
           "settings",
           "presence",
           "tour",
-          "screen"
+          "screen",
+          "tickets"
         ]
       },
       "uniqueItems": true
