@@ -6,7 +6,7 @@ Identify people, record events and revenue, register for push, decide which in-a
 
 ## Install
 
-Unity 2021.3 or later. In the Package Manager choose **Add package from git URL** and give the address of this repository followed by `?path=packages/unity`.
+Unity 2021.3 or later. In the Package Manager choose **Add package from git URL** and give the address of this repository followed by `?path=packages/unity#unity-v0.3.0`, which pins this release.
 
 ## Use
 
