@@ -14,6 +14,7 @@ public final class FtEngageChat: ObservableObject {
         var body: String
         var replyTo: String?
         var at: String
+        var topicId: String?
         var media: Media?
 
         struct Media: Codable {
@@ -325,10 +326,11 @@ public final class FtEngageChat: ObservableObject {
     }
 
     /// Sends text. Works offline: it shows at once with a clock and goes when the network is back.
-    public func send(_ text: String, replyTo: String? = nil) {
+    /// A `topicId` from the project's topics places the chat the message opens.
+    public func send(_ text: String, replyTo: String? = nil, topicId: String? = nil) {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty, snapshot.conversation?.ended != true else { return }
-        queue(Outgoing(clientId: Self.newClientId(), kind: "text", body: body, replyTo: replyTo, at: ChatMessage.iso.string(from: Date())))
+        queue(Outgoing(clientId: Self.newClientId(), kind: "text", body: body, replyTo: replyTo, at: ChatMessage.iso.string(from: Date()), topicId: topicId))
     }
 
     /// Sends a picture, voice note or PDF that the screen already compressed.
@@ -451,7 +453,7 @@ public final class FtEngageChat: ObservableObject {
                     a.size = m.bytes.count
                     body["attachment"] = try JSONSerialization.jsonObject(with: try JSONEncoder().encode(a))
                 }
-                if let c = conversationId { body["conversationId"] = c }
+                if let c = conversationId { body["conversationId"] = c } else if let t = o.topicId { body["topicId"] = t }
                 let data: Data
                 do {
                     data = try await api.post("/v1/chat/messages", body)

@@ -43,11 +43,13 @@ public struct EngageMessengerView: View {
         _data = StateObject(wrappedValue: MessengerData(chat: chat))
         _chosen = State(initialValue: options.tab)
     }
+    @State private var emailLine: String?
 
     private var s: MessengerSnapshot { data.snapshot }
     private var theme: ChatTheme { s.theme.flatMap { $0.accent == nil ? nil : $0 } ?? chat.snapshot.theme }
     private var colors: MessengerColors { MessengerColors(theme: theme, dark: scheme == .dark) }
-    private var tabs: [MessengerTab] { visibleTabs(s.features, help: options.help != nil) }
+    private var help: EngageHelpSource? { options.help ?? (s.features.help ? data.servedHelp : nil) }
+    private var tabs: [MessengerTab] { visibleTabs(s.features, help: help != nil) }
     private var current: MessengerTab { (chosen ?? s.features.first).flatMap { tabs.contains($0) ? $0 : nil } ?? tabs[0] }
     private var canCall: Bool { options.calls != nil && data.live && s.features.calls && s.features.customerCalls && s.status == "ready" }
 
@@ -103,13 +105,34 @@ public struct EngageMessengerView: View {
         if let topic { chat.send(topic) }
     }
 
+    /// The project's own topics, which place the chat they open in the right queue.
+    private func newChat(served topic: ChatTopicChoice) {
+        newChat()
+        chat.send(topic.title, topicId: topic.id)
+    }
+
+    private var chatExtras: ChatExtras {
+        let id = chat.snapshot.conversation?.id
+        let muted = id.map { s.features.mutedChats.contains($0) } ?? false
+        var extras = ChatExtras(canCall: canCall, onCall: { callTeam(id) }, onBack: { showTab(.chats) }, attachments: s.features.attachments, voiceNotes: s.features.voiceNotes)
+        extras.pinned = s.pins.contains(id ?? "")
+        extras.onPin = { if let id { data.togglePin(id) } }
+        extras.reactions = s.features.reactions
+        if s.features.mute, let id {
+            extras.muted = muted
+            extras.onMute = { Task { await data.setChatMuted(id, !muted) } }
+        }
+        if s.features.emailCopy, let id { extras.onEmail = { Task { emailLine = await data.emailChat(id) } } }
+        return extras
+    }
+
     private func callTeam(_ conversationId: String?) {
         calls.place(data, options.calls, conversationId) { openChat($0) }
     }
 
     private func replay() {
         show(nil)
-        touring = tourSteps(s, help: options.help != nil, calls: canCall, topics: !options.topics.isEmpty)
+        touring = tourSteps(s, help: help != nil, calls: canCall, topics: !options.topics.isEmpty || !s.features.topics.isEmpty)
     }
 
     private func arrived() {
@@ -215,8 +238,8 @@ public struct EngageMessengerView: View {
         switch detail {
         case .thread:
             EngageChatView(chat: chat)
-                .environment(\.chatExtras, ChatExtras(canCall: canCall, onCall: { callTeam(chat.snapshot.conversation?.id) }, onBack: { showTab(.chats) }, attachments: s.features.attachments, voiceNotes: s.features.voiceNotes,
-                                                       pinned: s.pins.contains(chat.snapshot.conversation?.id ?? ""), onPin: { if let id = chat.snapshot.conversation?.id { data.togglePin(id) } }, reactions: s.features.reactions))
+                .environment(\.chatExtras, chatExtras)
+                .alert(emailLine ?? "", isPresented: Binding(get: { emailLine != nil }, set: { if !$0 { emailLine = nil } })) { Button("OK", role: .cancel) {} }
         case .tickets:
             TicketsView(colors: c, s: s, back: { show(nil) }, open: { show(.ticket($0)) }, retry: { Task { await data.loadTickets() } }, more: { Task { await data.loadTickets(more: true) } })
         case .ticket(let id):
@@ -227,7 +250,7 @@ public struct EngageMessengerView: View {
                 else if let link, link.hasPrefix("https://"), let url = URL(string: link) { UIApplication.shared.open(url) }
             }
         case .article(let article):
-            ArticleView(colors: c, article: article, back: { show(nil) }, help: options.help, chat: s.features.chats ? { newChat() } : nil)
+            ArticleView(colors: c, article: article, back: { show(nil) }, help: help, chat: s.features.chats ? { newChat() } : nil).id(article.id)
         case .call(let call):
             CallDetailView(colors: c, call: call, back: { show(nil) }, dial: canCall ? { callTeam(call.conversationId) } : nil, openChat: { openChat(call.conversationId) })
         case nil:
@@ -250,7 +273,7 @@ public struct EngageMessengerView: View {
         } else {
             switch current {
             case .chats:
-                ChatsTab(colors: c, s: s, chat: chat, topics: options.topics, onClose: onClose, open: { openChat($0) }, new: { newChat($0) }, replay: replay,
+                ChatsTab(colors: c, s: s, chat: chat, topics: options.topics, onClose: onClose, open: { openChat($0) }, new: { newChat($0) }, served: { newChat(served: $0) }, replay: replay,
                          search: { q in Task { await data.loadHistory(q) } }, more: { Task { await data.loadHistory(more: true) } }, tickets: s.features.tickets ? { showTickets() } : nil)
             case .calls:
                 CallsTab(colors: c, s: s, onClose: onClose, filter: { f in Task { await data.loadCalls(f) } }, more: { Task { await data.loadCalls(more: true) } },
@@ -261,7 +284,7 @@ public struct EngageMessengerView: View {
                     detail = .update(m.id)
                 }
             case .help:
-                HelpTab(colors: c, help: options.help, onClose: onClose, open: { detail = .article($0) }, chat: s.features.chats ? { newChat() } : nil)
+                HelpTab(colors: c, help: help, onClose: onClose, open: { detail = .article($0) }, chat: s.features.chats ? { newChat() } : nil)
             }
         }
     }

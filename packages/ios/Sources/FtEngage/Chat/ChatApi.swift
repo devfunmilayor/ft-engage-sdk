@@ -103,7 +103,7 @@ final class ChatApi {
     private(set) var raw = Data()
     var userId: String? { user?.id }
     var paused: Bool { session?.state == "paused" }
-    private static let pausedPaths = ["/v1/chat/state", "/v1/chat/inbox", "/v1/chat/tour"]
+    private static let pausedPaths = ["/v1/chat/state", "/v1/chat/inbox", "/v1/chat/tour", "/v1/chat/help"]
 
     init(endpoint: URL, chatKey: String, installId: String, user: (id: String, hash: String?, expiresAt: Int?)?, http: ChatHttp, deviceSecret: String? = nil) {
         var b = endpoint.absoluteString
