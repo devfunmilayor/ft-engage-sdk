@@ -318,3 +318,28 @@ test('a refused upload is marked failed, not retried, and what is queued behind 
   assert.ok(chat.snapshot.messages.every((m) => !m.failed));
   chat.dispose();
 });
+
+test('an upload says how far it has got, in steps, and stops saying once sent', async () => {
+  const s = server();
+  const seen: number[] = [];
+  const chat = await FtEngageChat.start({
+    chatKey: 'ck_test_x',
+    endpoint: 'https://api.test',
+    fetch: s.fetch as any,
+    put: async (url, _headers, _body, onSent) => {
+      for (const f of [0.02, 0.51, 0.52, 1]) onSent(f);
+      s.puts.push(new URL(url).pathname);
+      return 200;
+    },
+  });
+  chat.subscribe((snap) => {
+    if (snap.upload && snap.upload.percent !== seen.at(-1)) seen.push(snap.upload.percent);
+  });
+  await tick();
+  chat.sendMedia('image', new Uint8Array(4), 'image/jpeg');
+  await tick(10);
+  assert.deepEqual(seen, [0, 50, 100]);
+  assert.equal(chat.snapshot.upload, null);
+  assert.equal(s.messages.length, 1);
+  chat.dispose();
+});

@@ -166,6 +166,13 @@ class _ChatBubbleState extends State<ChatBubble>
               if (m.masked) Icon(Icons.shield_outlined, size: 12, color: meta),
               const SizedBox(width: 3),
               Text(clockOf(m.at), style: TextStyle(fontSize: 10, color: meta)),
+              if (m.pending && s.upload?.clientId == m.clientId) ...[
+                const SizedBox(width: 3),
+                Text(
+                  'Uploading ${s.upload!.percent}%',
+                  style: TextStyle(fontSize: 10, color: meta),
+                ),
+              ],
               if (mine) ...[
                 const SizedBox(width: 3),
                 Ticks(message: m, chat: s.conversation, colors: c),

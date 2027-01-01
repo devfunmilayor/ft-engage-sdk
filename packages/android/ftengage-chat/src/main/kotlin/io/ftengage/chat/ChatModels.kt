@@ -240,6 +240,9 @@ data class ChatConduct(
     }
 }
 
+/** How far the picture, voice note or file being sent has got. */
+data class ChatUpload(val clientId: String, val percent: Int)
+
 data class ChatSnapshot(
     val status: String = "loading",
     val theme: ChatTheme = ChatTheme(),
@@ -250,6 +253,7 @@ data class ChatSnapshot(
     val earlier: List<ChatConversation> = emptyList(),
     val agentTyping: String? = null,
     val hasOlder: Boolean = false,
+    val upload: ChatUpload? = null,
     val error: String? = null,
     /** Screen sharing: `asked` (the team asked to see this app's screen) or `on` (sharing). */
     val screen: String? = null,

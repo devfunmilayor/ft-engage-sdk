@@ -99,10 +99,10 @@ export const threadView = (host: ThreadHost) => {
     const rows = shown.map((m, i) => {
       const prev = shown[i - 1];
       const first = !prev || prev.author !== m.author || prev.kind === 'system';
-      const key = `${m.id}|${m.pending}|${m.failed}|${m.deleted}|${m.seq <= (snap.conversation?.agentReadSeq ?? 0)}|${first}|${host.canCall()}|${snap.conversation?.state}|${query}`;
+      const key = `${m.id}|${m.pending}|${m.failed}|${m.deleted}|${m.seq <= (snap.conversation?.agentReadSeq ?? 0)}|${first}|${host.canCall()}|${snap.conversation?.state}|${query}|${snap.upload?.clientId === m.clientId ? snap.upload?.percent : ''}`;
       const old = urls.get(m.id);
       if (old?.getAttribute('data-key') === key) return old;
-      const row = m.meta?.event === 'call' ? callCard(m) : renderMessage(m, first, { ...ctx, conversation: snap.conversation, dataSaver: snap.options.dataSaver, query });
+      const row = m.meta?.event === 'call' ? callCard(m) : renderMessage(m, first, { ...ctx, conversation: snap.conversation, dataSaver: snap.options.dataSaver, query, upload: snap.upload });
       row.setAttribute('data-key', key);
       urls.set(m.id, row);
       return row;

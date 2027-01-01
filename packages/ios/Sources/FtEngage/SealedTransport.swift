@@ -127,4 +127,8 @@ public struct SealedChatHttp: ChatHttp {
     public func put(_ url: URL, headers: [String: String], body: Data) async throws -> Int {
         try await plain.put(url, headers: headers, body: body)
     }
+
+    public func put(_ url: URL, headers: [String: String], body: Data, onSent: @escaping @Sendable (Int) -> Void) async throws -> Int {
+        try await plain.put(url, headers: headers, body: body, onSent: onSent)
+    }
 }

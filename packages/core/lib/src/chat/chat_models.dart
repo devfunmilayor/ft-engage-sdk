@@ -446,8 +446,12 @@ class ChatConduct {
   bool get strict => level == 'strict';
 }
 
+/// How far the picture, voice note or file being sent has got.
+typedef ChatUpload = ({String clientId, int percent});
+
 class ChatSnapshot {
   const ChatSnapshot({
+    this.upload,
     this.status = 'loading',
     this.theme = const ChatTheme(),
     this.dataSaver = false,
@@ -477,6 +481,7 @@ class ChatSnapshot {
   final List<ChatConversation> earlier;
   final String? agentTyping;
   final bool hasOlder;
+  final ChatUpload? upload;
   final String? error;
 
   /// Screen sharing: `asked` (the team asked to see this app's screen; show the consent sheet) or `on` (sharing).
@@ -519,6 +524,7 @@ class ChatSnapshot {
     List<ChatConversation>? earlier,
     String? Function()? agentTyping,
     bool? hasOlder,
+    ChatUpload? Function()? upload,
     String? Function()? error,
     String? Function()? screen,
     String? Function()? screenAskedBy,
@@ -538,6 +544,7 @@ class ChatSnapshot {
     earlier: earlier ?? this.earlier,
     agentTyping: agentTyping == null ? this.agentTyping : agentTyping(),
     hasOlder: hasOlder ?? this.hasOlder,
+    upload: upload == null ? this.upload : upload(),
     error: error == null ? this.error : error(),
     screen: screen == null ? this.screen : screen(),
     screenAskedBy: screenAskedBy == null ? this.screenAskedBy : screenAskedBy(),

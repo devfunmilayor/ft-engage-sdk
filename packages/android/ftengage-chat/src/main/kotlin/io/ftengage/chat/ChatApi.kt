@@ -7,6 +7,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okio.BufferedSink
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -16,6 +18,9 @@ import java.util.concurrent.TimeUnit
 interface ChatHttp {
     suspend fun send(method: String, url: String, headers: Map<String, String>, body: String?): Pair<Int, String>
     suspend fun put(url: String, headers: Map<String, String>, body: ByteArray): Int
+
+    /** Like [put], telling how many bytes have gone. Called from any thread. */
+    suspend fun putReporting(url: String, headers: Map<String, String>, body: ByteArray, onSent: (Int) -> Unit): Int = put(url, headers, body)
 }
 
 class OkHttpChatHttp(private val client: OkHttpClient = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()) : ChatHttp {
@@ -26,8 +31,26 @@ class OkHttpChatHttp(private val client: OkHttpClient = OkHttpClient.Builder().c
         client.newCall(b.build()).execute().use { it.code to (it.body?.string() ?: "") }
     }
 
-    override suspend fun put(url: String, headers: Map<String, String>, body: ByteArray): Int = withContext(Dispatchers.IO) {
-        val b = Request.Builder().url(url).put(body.toRequestBody(headers["content-type"]?.toMediaType()))
+    override suspend fun put(url: String, headers: Map<String, String>, body: ByteArray): Int = upload(url, headers, body.toRequestBody(headers["content-type"]?.toMediaType()))
+
+    override suspend fun putReporting(url: String, headers: Map<String, String>, body: ByteArray, onSent: (Int) -> Unit): Int =
+        upload(url, headers, object : RequestBody() {
+            override fun contentType() = headers["content-type"]?.toMediaType()
+            override fun contentLength() = body.size.toLong()
+            override fun writeTo(sink: BufferedSink) {
+                var at = 0
+                while (at < body.size) {
+                    val n = minOf(16_384, body.size - at)
+                    sink.write(body, at, n)
+                    sink.flush()
+                    at += n
+                    onSent(at)
+                }
+            }
+        })
+
+    private suspend fun upload(url: String, headers: Map<String, String>, body: RequestBody): Int = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url(url).put(body)
         headers.forEach { (k, v) -> b.header(k, v) }
         client.newBuilder().callTimeout(2, TimeUnit.MINUTES).build().newCall(b.build()).execute().use { it.code }
     }
@@ -45,6 +68,8 @@ class SealedChatHttp @JvmOverloads constructor(private val plain: ChatHttp, endp
         }
 
     override suspend fun put(url: String, headers: Map<String, String>, body: ByteArray): Int = plain.put(url, headers, body)
+
+    override suspend fun putReporting(url: String, headers: Map<String, String>, body: ByteArray, onSent: (Int) -> Unit): Int = plain.putReporting(url, headers, body, onSent)
 }
 
 /** The trial ended unpaid (`paused`) or chat is switched off (`off`). */
@@ -117,9 +142,9 @@ internal class ChatApi(
     }
 
     /** Uploads straight to storage with a short-lived link; our servers never see the bytes. */
-    suspend fun upload(conversationId: String?, kind: String, type: String, bytes: ByteArray): Pair<String, String> {
+    suspend fun upload(conversationId: String?, kind: String, type: String, bytes: ByteArray, onSent: (Int) -> Unit = {}): Pair<String, String> {
         val link = call("POST", "/v1/chat/uploads", JSONObject().put("kind", kind).put("type", type).put("size", bytes.size).apply { conversationId?.let { put("conversationId", it) } })
-        val status = http.put(link.optString("url"), mapOf("content-type" to type), bytes)
+        val status = http.putReporting(link.optString("url"), mapOf("content-type" to type), bytes, onSent)
         if (status >= 300) throw ChatProblem(status, "upload_failed")
         return link.optString("conversationId") to link.optString("key")
     }

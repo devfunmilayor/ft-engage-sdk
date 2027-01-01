@@ -101,6 +101,12 @@ class MessageBubble extends StatelessWidget {
                   style: TextStyle(fontSize: 11.5, color: c.muted),
                 ),
                 const SizedBox(width: 4),
+                if (m.pending &&
+                    host.chatSnapshot.upload?.clientId == m.clientId)
+                  Text(
+                    'Uploading ${host.chatSnapshot.upload!.percent}% ',
+                    style: TextStyle(fontSize: 11.5, color: c.muted),
+                  ),
                 if (m.failed && !m.pending)
                   Text(
                     'Not sent ',

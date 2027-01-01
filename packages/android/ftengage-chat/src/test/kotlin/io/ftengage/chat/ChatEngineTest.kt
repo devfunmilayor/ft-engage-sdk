@@ -15,7 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class FakeChatServer : ChatHttp {
+open class FakeChatServer : ChatHttp {
     var online = true
     var paused = false
     var conversation: JSONObject? = null
@@ -92,6 +92,27 @@ class ChatEngineTest {
         assertEquals(1, server.puts)
         assertEquals("chat/c1/abc", chat.snapshot.value.messages.last().attachment?.key)
         assertEquals("m1", chat.snapshot.value.messages.last().replyTo)
+        chat.dispose()
+    }
+
+    @Test fun anUploadSaysHowFarItHasGot() = runTest {
+        val seen = mutableListOf<Int>()
+        lateinit var chat: FtEngageChat
+        val server = object : FakeChatServer() {
+            override suspend fun putReporting(url: String, headers: Map<String, String>, body: ByteArray, onSent: (Int) -> Unit): Int {
+                for (sent in listOf(2, 4)) {
+                    onSent(sent)
+                    kotlinx.coroutines.yield()
+                    chat.snapshot.value.upload?.let { seen += it.percent }
+                }
+                return 200
+            }
+        }
+        chat = start(server)
+        chat.sendMedia("image", byteArrayOf(1, 2, 3, 4), "image/jpeg", ChatAttachment(mime = "image/jpeg"))
+        runCurrent()
+        assertEquals(listOf(50, 100), seen)
+        assertNull(chat.snapshot.value.upload)
         chat.dispose()
     }
 

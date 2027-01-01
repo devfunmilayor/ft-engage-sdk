@@ -615,6 +615,18 @@ class FtEngageChat {
     return null;
   }
 
+  /// Steps of five, so a large file does not redraw the chat for every packet.
+  void _uploaded(_Outgoing o, int sent) {
+    final percent = sent * 100 ~/ o.bytes!.length ~/ 5 * 5;
+    if (_snap.upload?.clientId == o.clientId &&
+        _snap.upload?.percent == percent) {
+      return;
+    }
+    _set(
+      _snap.copyWith(upload: () => (clientId: o.clientId, percent: percent)),
+    );
+  }
+
   Future<void> _flush() async {
     if (_flushing || _snap.status == 'paused' || _snap.status == 'off') return;
     _flushing = true;
@@ -635,7 +647,9 @@ class FtEngageChat {
               o.kind,
               o.type!,
               o.bytes!,
+              onSent: (sent) => _uploaded(o, sent),
             );
+            _set(_snap.copyWith(upload: () => null));
             conversationId = cid;
             attachment = {...?o.extra?.toJson(), 'key': key}
               ..remove('mime')
@@ -706,6 +720,7 @@ class FtEngageChat {
       _retry?.cancel();
       _retry = Timer(Duration(seconds: min(60, 1 << _failures)), refresh);
     } finally {
+      if (_snap.upload != null) _set(_snap.copyWith(upload: () => null));
       _flushing = false;
     }
   }

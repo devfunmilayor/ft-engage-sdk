@@ -53,6 +53,9 @@ struct ChatBubbleView: View {
                     Image(systemName: "lock.shield").font(.system(size: 10)).foregroundStyle(palette.faint).accessibilityLabel("Sensitive details hidden")
                 }
                 Text(ChatWords.clock(m.date)).font(.system(size: 11)).foregroundStyle(palette.faint)
+                if let u = snapshot.upload, m.pending == true, u.clientId == m.clientId {
+                    Text("Uploading \(u.percent)%").font(.system(size: 11)).foregroundStyle(palette.faint)
+                }
                 if m.mine { Ticks(message: m, conversation: snapshot.conversation, palette: palette) }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
