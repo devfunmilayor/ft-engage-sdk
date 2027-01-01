@@ -76,6 +76,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.ftengage.chat.FtEngageChat
+import io.ftengage.chat.searchMessages
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.TextStyle
 import io.ftengage.chat.messenger.ui.ChatExtras
 import io.ftengage.chat.messenger.ui.LocalChatExtras
 import io.ftengage.chat.messenger.ui.Words
@@ -139,7 +147,11 @@ fun EngageChatScreen(
         if (list.firstVisibleItemIndex <= 1) list.animateScrollToItem(0)
         if (list.firstVisibleItemIndex == 0) chat.seen()
     }
-    LaunchedEffect(list.canScrollForward, snap.hasOlder) { if (!list.canScrollForward && snap.hasOlder) chat.loadOlder() }
+    val extras = LocalChatExtras.current
+    var search by remember(snap.conversation?.id) { mutableStateOf<String?>(null) }
+    val searching = !search.isNullOrBlank()
+    val found = remember(snap.messages, search) { searchMessages(snap.messages, search.orEmpty()) }
+    LaunchedEffect(list.canScrollForward, snap.hasOlder, searching) { if (!searching && !list.canScrollForward && snap.hasOlder) chat.loadOlder() }
 
     val status = snap.agentTyping?.let { "$it is typing…" } ?: when (snap.conversation?.state) {
         "agent" -> "Online"
@@ -148,8 +160,7 @@ fun EngageChatScreen(
         "bot" -> "AI assistant"
         else -> "We usually reply in a few minutes"
     }
-    val rows = remember(snap.messages, snap.agentTyping) { buildRows(snap) }
-    val extras = LocalChatExtras.current
+    val rows = remember(found, snap.agentTyping, searching) { buildRows(if (searching) snap.copy(messages = found, agentTyping = null) else snap) }
 
     Column(Modifier.fillMaxSize().background(p.bg).imePadding()) {
         // In the messenger the thread has a plain header; on its own it keeps the company colour.
@@ -186,11 +197,26 @@ fun EngageChatScreen(
                         trailingIcon = { Switch(checked = snap.notify, onCheckedChange = null) },
                         onClick = { menu = false; chat.setNotifications(!snap.notify) },
                     )
+                    if (extras != null) DropdownMenuItem(text = { Text("Search in this chat") }, onClick = { menu = false; search = "" })
                     if (extras != null && c != null) DropdownMenuItem(text = { Text(if (extras.pinned) "Unpin chat" else "Pin chat") }, onClick = { menu = false; extras.onPin() })
                     if (c != null && !c.ended) DropdownMenuItem(text = { Text("End chat") }, onClick = { menu = false; scope.launch { chat.end() } })
                 }
             }
         }
+        search?.let { q ->
+            Row(Modifier.fillMaxWidth().background(p.card).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) {
+                    if (q.isEmpty()) Text("Search in this chat", color = p.muted, fontSize = 15.sp)
+                    BasicTextField(
+                        q, { search = it }, singleLine = true, textStyle = TextStyle(fontSize = 15.sp, color = p.ink), cursorBrush = SolidColor(p.accent),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search in this chat" },
+                    )
+                }
+                if (searching) Text(if (found.size == 1) "1 match" else "${found.size} matches", color = p.muted, fontSize = 12.5.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                IconButton(onClick = { search = null }) { Icon(Icons.Rounded.Close, "Close search", tint = p.ink) }
+            }
+        }
+        if (searching && snap.hasOlder) TextButton(onClick = { scope.launch { chat.loadOlder() } }, modifier = Modifier.fillMaxWidth()) { Text("Search earlier messages", color = p.accent) }
         AnimatedVisibility(snap.status == "offline" || backOnline, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Text(
                 if (backOnline) "Back online" else "You're offline. Messages will send when you're back.",
@@ -201,7 +227,7 @@ fun EngageChatScreen(
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (rows.isEmpty()) {
-                Text(snap.theme.greeting, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = p.ink, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(28.dp))
+                Text(if (searching) "No message has that word." else snap.theme.greeting, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = p.ink, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(28.dp))
             } else {
                 LazyColumn(state = list, reverseLayout = true, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), modifier = Modifier.fillMaxSize()) {
                     items(rows.asReversed(), key = { it.key }) { r ->
@@ -218,7 +244,7 @@ fun EngageChatScreen(
                                         delay(1300)
                                         flash = null
                                     }
-                                }, onOpenImage = { zoomed = it })
+                                }, onOpenImage = { zoomed = it }, query = search.orEmpty())
                             }
                         }
                     }

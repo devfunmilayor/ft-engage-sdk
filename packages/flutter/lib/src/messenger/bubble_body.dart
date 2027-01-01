@@ -7,10 +7,16 @@ import '../chat/chat_text.dart';
 import 'host.dart';
 
 class BubbleBody extends StatelessWidget {
-  const BubbleBody({super.key, required this.host, required this.message});
+  const BubbleBody({
+    super.key,
+    required this.host,
+    required this.message,
+    this.query = '',
+  });
 
   final MessengerHost host;
   final ChatMessage message;
+  final String query;
 
   @override
   Widget build(BuildContext context) {
@@ -79,11 +85,30 @@ class BubbleBody extends StatelessWidget {
             },
           ),
         if (!m.deleted && m.body.isNotEmpty)
-          Text(
-            m.body,
+          Text.rich(
+            TextSpan(children: _marked(m.body, c.accent)),
             style: TextStyle(fontSize: 14.5, height: 1.45, color: c.ink),
           ),
       ],
     );
+  }
+
+  List<TextSpan> _marked(String text, Color accent) {
+    final out = <TextSpan>[];
+    var from = 0;
+    for (final (start, end) in matchRanges(text, query)) {
+      out.add(TextSpan(text: text.substring(from, start)));
+      out.add(
+        TextSpan(
+          text: text.substring(start, end),
+          style: TextStyle(
+            backgroundColor: accent.withValues(alpha: 0.28),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+      from = end;
+    }
+    return out..add(TextSpan(text: text.substring(from)));
   }
 }

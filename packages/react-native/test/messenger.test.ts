@@ -89,3 +89,31 @@ test('the team can draw on a shared screen and the drawing goes when sharing sto
   assert.equal(chat.snapshot.screen, null);
   chat.dispose();
 });
+
+test('a chat can be searched from its menu', async () => {
+  const s = server();
+  const chat = await FtEngageChat.start({ chatKey: 'ck_test_key', endpoint: 'https://api.test', fetch: s.fetch });
+  const view = render(EngageMessenger, { chat });
+  const settle = async () => {
+    await view.settle();
+    await tick();
+    await view.settle();
+  };
+  await settle();
+  await settle();
+  press(view.all, 'Transfer not received');
+  await settle();
+  press(view.all, 'More');
+  await settle();
+  press(view.all, 'Search in this chat');
+  await settle();
+  const box = view.all((n) => n.props.accessibilityLabel === 'Search in this chat' && !!n.props.onChangeText)[0]!;
+  box.props.onChangeText('nothing like this');
+  await settle();
+  assert.ok(view.text().join(' ').includes('No message has that word.'));
+  press(view.all, 'Close search');
+  await settle();
+  assert.ok(!view.text().join(' ').includes('No message has that word.'));
+  view.unmount();
+  chat.dispose();
+});

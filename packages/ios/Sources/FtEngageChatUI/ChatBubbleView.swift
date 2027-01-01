@@ -11,6 +11,7 @@ struct ChatBubbleView: View {
     let chat: FtEngageChat
     let palette: ChatPalette
     let highlight: Bool
+    var query = ""
     let onReply: (ChatMessage) -> Void
     let onJump: (String) -> Void
 
@@ -44,7 +45,7 @@ struct ChatBubbleView: View {
                     Label(a.name ?? "Document.pdf", systemImage: "doc.richtext").foregroundStyle(palette.ink)
                 }
                 if !m.body.isEmpty {
-                    Text(m.body).font(.system(size: 16)).foregroundStyle(m.mine ? palette.onMine : palette.ink).textSelection(.enabled)
+                    Text(marked(m.body)).font(.system(size: 16)).foregroundStyle(m.mine ? palette.onMine : palette.ink).textSelection(.enabled)
                 }
             }
             HStack(spacing: 3) {
@@ -61,6 +62,16 @@ struct ChatBubbleView: View {
         .overlay(shape.stroke(m.mine ? Color.clear : palette.line))
         .shadow(color: .black.opacity(0.04), radius: 1.5, y: 1)
         .animation(.easeOut(duration: 0.3), value: highlight)
+    }
+
+    private func marked(_ text: String) -> AttributedString {
+        var out = AttributedString(text)
+        for r in matchRanges(text, query) {
+            guard let from = AttributedString.Index(r.lowerBound, within: out), let to = AttributedString.Index(r.upperBound, within: out) else { continue }
+            out[from..<to].backgroundColor = palette.accent.opacity(0.3)
+            out[from..<to].inlinePresentationIntent = .stronglyEmphasized
+        }
+        return out
     }
 
     var body: some View {

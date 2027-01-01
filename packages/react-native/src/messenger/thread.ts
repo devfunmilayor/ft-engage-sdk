@@ -1,7 +1,8 @@
 import { createElement as h, useEffect, useRef, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, TextInput, View } from 'react-native';
-import { callCardAlert, callCardTitle, spoken } from '@ft-engage/sdk';
+import { Image, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { callCardAlert, callCardTitle, markMatches, searchMessages, spoken } from '@ft-engage/sdk';
 import type { ChatAttachment, ChatMessage, ChatSnapshot, FtEngageChat } from '@ft-engage/sdk';
+import { Menu } from './menu.ts';
 import { avatar, backHeader, box, button, tap, txt } from './parts.ts';
 import type { Colors, Node } from './parts.ts';
 
@@ -70,6 +71,10 @@ export interface ThreadProps {
 export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNotes, pickers, pinned, togglePin, mark }: ThreadProps) => {
   const [text, setText] = useState('');
   const [reply, setReply] = useState<ChatMessage | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [query, setQuery] = useState<string | null>(null);
+  const searching = !!query?.trim();
+  const shown = searchMessages(snap.messages, query ?? '');
   const list = useRef<{ scrollToEnd?: (o: { animated: boolean }) => void } | null>(null);
   const conv = snap.conversation;
   const ended = conv?.state === 'ended';
@@ -114,7 +119,12 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
         { padding: 10, borderRadius: 14, backgroundColor: mine ? c.soft : c.bg, borderWidth: mine ? 0 : 1, borderColor: c.line, gap: 4 },
         quoted ? txt(quoted.body || 'Attachment', { color: c.muted, fontSize: 13, borderLeftWidth: 3, borderLeftColor: c.accent, paddingLeft: 8 }, { numberOfLines: 2 }) : null,
         m.deleted ? txt('Deleted message', { color: c.muted, fontStyle: 'italic' }) : m.attachment ? h(Media, { c, chat, m }) : null,
-        !m.deleted && m.body ? txt(m.body, { color: c.ink, fontSize: 16 }) : null,
+        !m.deleted && m.body
+          ? txt(
+              markMatches(m.body, query ?? '').map((p, i) => (p.match ? h(Text, { key: i, style: { backgroundColor: c.soft, fontWeight: '700' } }, p.text) : p.text)),
+              { color: c.ink, fontSize: 16 },
+            )
+          : null,
       ),
       txt(`${clock(m.at)}${mine ? ` · ${m.pending ? (m.failed ? 'Waiting for the network' : 'Sending') : read ? 'Read' : 'Delivered'}` : ''}`, { color: c.muted, fontSize: 11.5, textAlign: mine ? 'right' : 'left', marginTop: 2 }),
     );
@@ -127,17 +137,33 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
       back,
       avatar(c, rep, conv?.state === 'agent' ? conv.agentAvatarUrl : null, 34),
       call ? h(View, { ref: mark('callButton'), collapsable: false }, icon('Call', '✆', call)) : null,
-      conv ? tap(pinned ? 'Unpin chat' : 'Pin chat', togglePin, { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, txt(pinned ? '★' : '☆', { color: pinned ? c.accentText : c.muted, fontSize: 20 })) : null,
-      conv && !ended && conv.state !== 'agent' ? icon('Talk to a person', '☺', () => void chat.talkToPerson()) : null,
-      conv && !ended ? icon('End chat', '⊘', () => void chat.end()) : null,
+      icon('More', '⋯', () => setMenu(true)),
     ),
+    query === null
+      ? null
+      : box(
+          { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 6 },
+          h(TextInput, {
+            value: query,
+            autoFocus: true,
+            accessibilityLabel: 'Search in this chat',
+            placeholder: 'Search in this chat',
+            placeholderTextColor: c.muted,
+            onChangeText: setQuery,
+            style: { flex: 1, minHeight: 44, borderRadius: 10, backgroundColor: c.alt, color: c.ink, paddingHorizontal: 12, fontSize: 16 },
+          }),
+          searching ? txt(`${shown.length} ${shown.length === 1 ? 'match' : 'matches'}`, { color: c.muted, fontSize: 12.5 }, { accessibilityLiveRegion: 'polite' }) : null,
+          icon('Close search', '✕', () => setQuery(null)),
+        ),
     txt(status, { color: c.muted, fontSize: 12.5, textAlign: 'center', paddingBottom: 4 }),
     h(
       ScrollView,
-      { ref: list, style: { flex: 1, backgroundColor: c.alt }, contentContainerStyle: { padding: 12 }, onContentSizeChange: () => list.current?.scrollToEnd?.({ animated: true }) },
-      snap.hasOlder ? button(c, 'Earlier messages', () => void chat.loadOlder(), true) : null,
-      snap.messages.length === 0 ? txt(snap.theme.greeting, { color: c.ink, fontSize: 17, fontWeight: '600', textAlign: 'center', padding: 40 }) : null,
-      ...snap.messages.map(bubble),
+      { ref: list, style: { flex: 1, backgroundColor: c.alt }, contentContainerStyle: { padding: 12 }, onContentSizeChange: () => !searching && list.current?.scrollToEnd?.({ animated: true }) },
+      snap.hasOlder ? button(c, searching ? 'Search earlier messages' : 'Earlier messages', () => void chat.loadOlder(), true) : null,
+      !searching && snap.messages.length === 0 ? txt(snap.theme.greeting, { color: c.ink, fontSize: 17, fontWeight: '600', textAlign: 'center', padding: 40 }) : null,
+      searching && !shown.length ? txt('No message has that word.', { color: c.muted, textAlign: 'center', padding: 24 }) : null,
+      ...shown.map(bubble),
+      !searching && conv?.state === 'bot' ? button(c, 'Talk to a person', () => void chat.talkToPerson(), true, { alignSelf: 'flex-start', marginTop: 8 }) : null,
     ),
     snap.conduct ? tap('Dismiss the warning', () => chat.dismissConduct(), { padding: 12, backgroundColor: c.soft }, txt(snap.conduct.text, { color: c.ink, fontSize: 13 })) : null,
     snap.status === 'paused' || snap.status === 'off'
@@ -176,5 +202,16 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
               tap('Send', send, { width: 46, height: 46, borderRadius: 23, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', opacity: text.trim() ? 1 : 0.5 }, txt('➤', { color: c.onAccent, fontSize: 18 })),
             ),
           ),
+    menu
+      ? h(Menu, {
+          c,
+          close: () => setMenu(false),
+          items: [
+            ['Search in this chat', () => setQuery('')],
+            ...(conv ? [[pinned ? 'Unpin chat' : 'Pin chat', togglePin] as const] : []),
+            ...(conv && !ended ? [['End chat', () => void chat.end()] as const] : []),
+          ],
+        })
+      : null,
   );
 };

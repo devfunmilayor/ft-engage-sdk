@@ -16,12 +16,14 @@ class MessageBubble extends StatelessWidget {
     required this.message,
     required this.first,
     required this.onReply,
+    this.query = '',
   });
 
   final MessengerHost host;
   final ChatMessage message;
   final bool first;
   final ValueChanged<ChatMessage> onReply;
+  final String query;
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +47,7 @@ class MessageBubble extends StatelessWidget {
           bottomRight: const Radius.circular(14),
         ),
       ),
-      child: BubbleBody(host: host, message: m),
+      child: BubbleBody(host: host, message: m, query: query),
     );
     final column = Column(
       crossAxisAlignment: mine

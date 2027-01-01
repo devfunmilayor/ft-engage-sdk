@@ -5,6 +5,7 @@ import { h } from '../chat_widget/dom.ts';
 import { icons } from '../chat_widget/icons.ts';
 import { DEFAULT_EMOJI_BASE, ratingSheet } from '../chat_widget/rating.ts';
 import { renderMessage } from '../chat_widget/render.ts';
+import { searchMessages } from '../chat/search.ts';
 import { callCardAlert, callCardTitle, spoken } from './format.ts';
 import type { MessengerSnapshot } from './data.ts';
 
@@ -23,11 +24,36 @@ export const threadView = (host: ThreadHost) => {
   const { chat } = host;
   const title = h('b');
   const sub = h('small');
-  const callButton = h('button', { 'aria-label': 'Call', 'data-tour': 'callButton', hidden: true, onclick: () => host.call() }, 'Call');
-  const person = h('button', { 'aria-label': 'Talk to a person', hidden: true, onclick: () => void chat.talkToPerson() }, 'Person');
-  const end = h('button', { 'aria-label': 'End chat', hidden: true, onclick: () => void chat.end() }, 'End');
-  const pin = h('button', { 'aria-label': 'Pin chat', hidden: true, onclick: () => snap.conversation && host.togglePin(snap.conversation.id) }, 'Pin');
-  const header = h('div', { class: 'dh' }, h('button', { class: 'back', 'aria-label': 'Back', onclick: () => host.back() }, '‹'), h('div', { class: 'who' }, title, sub), pin, person, callButton, end);
+  const callButton = h('button', { 'aria-label': 'Call', 'data-tour': 'callButton', hidden: true, html: icons.phone, onclick: () => host.call() });
+  const menu = h('div', { class: 'menu', role: 'menu', hidden: true });
+  const more = h('button', { 'aria-label': 'More', 'aria-haspopup': 'menu', 'aria-expanded': 'false', html: icons.more, onclick: () => showMenu(menu.hidden) });
+  const showMenu = (yes: boolean) => {
+    menu.hidden = !yes;
+    more.setAttribute('aria-expanded', String(yes));
+  };
+  const item = (label: string, run: () => void) => h('button', { role: 'menuitem', onclick: () => {
+    showMenu(false);
+    run();
+  } }, label);
+  const header = h('div', { class: 'dh' }, h('button', { class: 'back', 'aria-label': 'Back', onclick: () => host.back() }, '‹'), h('div', { class: 'who' }, title, sub), callButton, more);
+  const find = h('input', { class: 'find', type: 'search', 'aria-label': 'Search in this chat', placeholder: 'Search in this chat' }) as HTMLInputElement;
+  const found = h('small', { role: 'status' });
+  const finder = h('div', { class: 'finder', hidden: true }, find, found, h('button', { 'aria-label': 'Close search', html: icons.close, onclick: () => search(null) }));
+  let query = '';
+  const search = (next: string | null) => {
+    finder.hidden = next === null;
+    query = next ?? '';
+    find.value = query;
+    if (next !== null) find.focus?.();
+    messages();
+  };
+  find.addEventListener('input', () => {
+    query = find.value;
+    messages();
+  });
+  finder.addEventListener('keydown', (e) => {
+    if ((e as KeyboardEvent).key === 'Escape') search(null);
+  });
   const list = h('div', { class: 'list', role: 'log', 'aria-live': 'polite' });
   const notice = h('div', { class: 'banner', hidden: true });
   const write = composer(chat, (text) => {
@@ -36,11 +62,12 @@ export const threadView = (host: ThreadHost) => {
   });
   const writer = h('div', { 'data-tour': 'composer' }, write.el);
   const footer = h('div');
-  const el = h('div', { class: 'pane thread' }, header, notice, list, footer);
+  const el = h('div', { class: 'pane thread' }, header, menu, finder, notice, list, footer);
   const rated = new Set<string>();
   const urls = new Map<string, HTMLElement>();
   let snap: ChatSnapshot = chat.snapshot;
   let asked = false;
+  let menuFor: string | undefined;
 
   const ctx = {
     byId: (id: string | null) => (id ? snap.messages.find((m) => m.id === id) : undefined),
@@ -67,21 +94,28 @@ export const threadView = (host: ThreadHost) => {
   };
 
   const messages = () => {
-    const rows = snap.messages.map((m, i) => {
-      const prev = snap.messages[i - 1];
+    const searching = !!query.trim();
+    const shown = searchMessages(snap.messages, query);
+    const rows = shown.map((m, i) => {
+      const prev = shown[i - 1];
       const first = !prev || prev.author !== m.author || prev.kind === 'system';
-      const key = `${m.id}|${m.pending}|${m.failed}|${m.deleted}|${m.seq <= (snap.conversation?.agentReadSeq ?? 0)}|${first}|${host.canCall()}|${snap.conversation?.state}`;
+      const key = `${m.id}|${m.pending}|${m.failed}|${m.deleted}|${m.seq <= (snap.conversation?.agentReadSeq ?? 0)}|${first}|${host.canCall()}|${snap.conversation?.state}|${query}`;
       const old = urls.get(m.id);
       if (old?.getAttribute('data-key') === key) return old;
-      const row = m.meta?.event === 'call' ? callCard(m) : renderMessage(m, first, { ...ctx, conversation: snap.conversation, dataSaver: snap.options.dataSaver });
+      const row = m.meta?.event === 'call' ? callCard(m) : renderMessage(m, first, { ...ctx, conversation: snap.conversation, dataSaver: snap.options.dataSaver, query });
       row.setAttribute('data-key', key);
       urls.set(m.id, row);
       return row;
     });
-    if (snap.agentTyping) rows.push(h('div', { class: 'typing', 'aria-label': `${snap.agentTyping} is typing` }, h('i'), h('i'), h('i')));
-    if (!snap.messages.length) rows.push(h('div', { class: 'empty' }, h('b', {}, snap.theme.greeting), 'Ask anything.'));
+    const n = shown.length;
+    found.textContent = searching ? `${n} ${n === 1 ? 'match' : 'matches'}` : '';
+    if (searching && snap.hasOlder) rows.unshift(h('button', { class: 'earlier', onclick: () => void chat.loadOlder() }, 'Search earlier messages'));
+    if (searching && !n) rows.push(h('div', { class: 'empty' }, 'No message has that word.'));
+    if (!searching && snap.conversation?.state === 'bot') rows.push(h('button', { class: 'person', onclick: () => void chat.talkToPerson() }, 'Talk to a person'));
+    if (!searching && snap.agentTyping) rows.push(h('div', { class: 'typing', 'aria-label': `${snap.agentTyping} is typing` }, h('i'), h('i'), h('i')));
+    if (!searching && !snap.messages.length) rows.push(h('div', { class: 'empty' }, h('b', {}, snap.theme.greeting), 'Ask anything.'));
     list.replaceChildren(...rows);
-    list.scrollTop = list.scrollHeight;
+    if (!searching) list.scrollTop = list.scrollHeight;
   };
 
   const render = (s: ChatSnapshot, m: MessengerSnapshot) => {
@@ -92,12 +126,19 @@ export const threadView = (host: ThreadHost) => {
     title.textContent = c?.state === 'agent' ? (c.agentName ?? team) : team;
     sub.textContent = s.agentTyping ? `${s.agentTyping} is typing…` : c?.state === 'agent' && here?.agentOnline ? 'Online' : c?.state === 'queued' ? 'Connecting you to a person' : c?.state === 'bot' ? 'AI assistant' : (m.features.replyTime ?? 'Send us a message');
     const open = !!c && c.state !== 'ended';
-    end.hidden = !open;
-    pin.hidden = !c;
+    if (c?.id !== menuFor) {
+      menuFor = c?.id;
+      showMenu(false);
+      finder.hidden = true;
+      query = '';
+      find.value = '';
+    }
     const kept = !!c && host.pinned(c.id);
-    pin.textContent = kept ? 'Unpin' : 'Pin';
-    pin.setAttribute('aria-label', kept ? 'Unpin chat' : 'Pin chat');
-    person.hidden = !(open && c.state === 'bot');
+    menu.replaceChildren(
+      item('Search in this chat', () => search('')),
+      ...(c ? [item(kept ? 'Unpin chat' : 'Pin chat', () => host.togglePin(c.id))] : []),
+      ...(open ? [item('End chat', () => void chat.end())] : []),
+    );
     callButton.hidden = !host.canCall() || c?.state === 'ended';
     write.allow(m.features);
     if (s.screen === 'asked' && !asked) {

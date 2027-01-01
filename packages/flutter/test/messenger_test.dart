@@ -227,6 +227,27 @@ void main() {
     expect(_words(), isEmpty);
   });
 
+  testWidgets('search in a chat says how many matched and marks the words', (
+    tester,
+  ) async {
+    final server = _Server();
+    await _open(tester, server);
+    await tester.tap(find.text('Transfer not received'));
+    await _pump(tester);
+    await tester.tap(find.byTooltip('Chat details'));
+    await _pump(tester);
+    await tester.tap(find.text('Search in this chat'));
+    await _pump(tester);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search in this chat'),
+      'nothing like this',
+    );
+    await _pump(tester);
+    expect(find.text('No message has that word.'), findsOneWidget);
+    expect(find.text('0 matches'), findsOneWidget);
+    expect(_words(), isEmpty);
+  });
+
   testWidgets('a paused plan keeps updates working', (tester) async {
     final server = _Server();
     server.replies['GET /v1/chat/state']!['state'] = 'paused';

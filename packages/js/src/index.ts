@@ -25,6 +25,7 @@ export type { ChatAttachment, ChatConversation, ChatMessage, ChatMeta, ChatSnaps
 export { mergeMessages } from './chat/merge.ts';
 export { LiveLink } from './live_link.ts';
 export { MessengerData, visibleTabs } from './messenger/data.ts';
+export { markMatches, searchMessages } from './chat/search.ts';
 export type { MessengerSnapshot, MessengerDataOptions } from './messenger/data.ts';
 export { MessengerCall } from './messenger/call.ts';
 export type { CallPhase, MakeCall } from './messenger/call.ts';

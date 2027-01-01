@@ -1,4 +1,5 @@
 import type { ChatConversation, ChatMessage } from '../chat/types.ts';
+import { markMatches } from '../chat/search.ts';
 import { h } from './dom.ts';
 import { icons } from './icons.ts';
 
@@ -59,6 +60,8 @@ export interface RenderCtx {
   onJump: (id: string) => void;
   onView: (url: string) => void;
   dataSaver: boolean;
+  /** Words being searched for, marked in the bubbles. */
+  query?: string;
 }
 
 const quote = (m: ChatMessage, onTap?: () => void) => h('div', { class: 'quote', onclick: onTap }, h('b', {}, who(m)), preview(m));
@@ -135,7 +138,7 @@ export const renderMessage = (m: ChatMessage, first: boolean, ctx: RenderCtx): H
     !m.deleted && m.kind === 'image' && m.attachment ? image(m, ctx) : null,
     !m.deleted && m.kind === 'voice' && m.attachment ? voice(m, ctx) : null,
     !m.deleted && m.kind === 'file' && m.attachment ? file(m, ctx) : null,
-    !m.deleted && m.body ? m.body : null,
+    ...(!m.deleted && m.body ? markMatches(m.body, ctx.query ?? '').map((p) => (p.match ? h('mark', {}, p.text) : p.text)) : []),
     h('span', { class: 'meta' }, m.masked ? '🛡 ' : '', clock(m.at), mine ? tick(m, ctx.conversation) : null),
   );
   const reply = h('button', { class: 'reply-btn', 'aria-label': 'Reply', html: icons.reply, onclick: () => ctx.onReply(m) });

@@ -51,6 +51,14 @@ export const messengerCss = `
 .coach .row2 { display: flex; align-items: center; gap: 6px; } .coach .sp { flex: 1; }
 .pop { animation: pop .5s cubic-bezier(.3,1.5,.5,1) both; transform-box: fill-box; transform-origin: center; }
 .wig { animation: wig 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.thread { position: relative; }
+.menu { position: absolute; top: 52px; right: 8px; z-index: 3; display: flex; flex-direction: column; min-width: 190px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 12px 30px rgb(0 0 0 / .18); }
+.menu button { min-height: 44px; padding: 0 12px; text-align: left; border-radius: 8px; } .menu button:hover { background: var(--line); }
+.finder { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--card); }
+.finder .find { flex: 1; min-width: 0; min-height: 40px; border: 0; border-radius: 10px; padding: 0 12px; background: var(--line); color: var(--ink); font: inherit; }
+.finder small { color: var(--muted); white-space: nowrap; } .finder button { min-width: 40px; min-height: 40px; display: grid; place-items: center; }
+.bubble mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; font-weight: 700; }
+.earlier, .person { min-height: 44px; flex: none; color: var(--link); font-weight: 600; } .earlier { align-self: center; } .person { align-self: flex-start; margin: 8px 0 0; padding: 0 16px; border: 1px solid var(--accent); border-radius: 999px; }
 .callcard { align-self: flex-start; display: flex; align-items: center; gap: 12px; max-width: 340px; margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
 .callcard .k { width: 40px; height: 40px; border-radius: 12px; flex: none; display: grid; place-items: center; color: var(--link); background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
 .callcard.alert .k { color: #c8322b; background: color-mix(in srgb, #c8322b 14%, var(--card)); }
