@@ -15,11 +15,11 @@ const avatar = (name: string, online = false) => h('span', { class: `av${online 
 
 export const chatMatches = (c: HistoryItem, f: ChatFilter) => (f === 'all' ? true : f === 'unread' ? c.unread > 0 : f === 'open' ? c.state !== 'ended' : c.state === 'ended');
 
-export const chatRows = (rows: HistoryItem[], current: string | null, open: (id: string) => void) =>
-  h(
-    'div',
-    { class: 'rows' },
-    ...rows.map((c) => {
+export const chatRows = (rows: HistoryItem[], current: string | null, open: (id: string) => void, pins: string[] = []) => {
+  const pinned = rows.filter((r) => pins.includes(r.id));
+  const rest = rows.filter((r) => !pins.includes(r.id));
+  const group = (label: string) => h('div', { class: 'group', role: 'heading', 'aria-level': '3' }, label);
+  const item = (c: HistoryItem) => {
       const title = c.title ?? c.agentName ?? 'Ask anything';
       return h(
         'button',
@@ -28,8 +28,9 @@ export const chatRows = (rows: HistoryItem[], current: string | null, open: (id:
         h('span', { class: 'tx' }, h('b', {}, title), h('p', {}, historyLine(c))),
         h('span', { class: 'side' }, listTime(c.lastMessageAt), c.unread ? h('span', { class: 'badge' }, String(c.unread)) : c.state === 'ended' ? h('span', {}, 'Ended') : null),
       );
-    }),
-  );
+  };
+  return h('div', { class: 'rows' }, ...(pinned.length ? [group('Pinned'), ...pinned.map(item), ...(rest.length ? [group('Recent')] : [])] : []), ...rest.map(item));
+};
 
 export const callsView = (s: MessengerSnapshot, filter: (f: CallFilter) => void, call: ((conversationId: string | null) => void) | null, open: (id: string) => void) => {
   const filters: Array<[CallFilter, string]> = [['all', 'All'], ['missed', 'Missed'], ['received', 'Received']];

@@ -192,3 +192,39 @@ test('a call card reads from the customer\'s side', () => {
   assert.equal(callCardAlert(meta('missed', 'agent', 'declined')), false);
   assert.equal(callCardAlert(meta('missed', 'customer', 'no_answer')), false);
 });
+
+test('a pinned chat goes to the top and stays pinned on this device', async () => {
+  const s = server();
+  dom();
+  const chat = await start(s);
+  const data = new MessengerData(chat, { jitter: () => 0 });
+  await data.start();
+  await data.togglePin('c-old');
+  assert.deepEqual(data.snapshot.pins, ['c-old']);
+  const again = new MessengerData(chat, { jitter: () => 0 });
+  await again.start();
+  assert.deepEqual(again.snapshot.pins, ['c-old']);
+  await again.togglePin('c-old');
+  assert.deepEqual(again.snapshot.pins, []);
+  data.dispose();
+  again.dispose();
+  chat.dispose();
+});
+
+test('the chat list puts pinned chats under their own heading', async () => {
+  const s = server();
+  dom();
+  const chat = await start(s);
+  const ui = mountMessenger(chat, { open: true, jitter: () => 0 });
+  await ui.ready;
+  await tick(60);
+  const rows = ui.root.querySelectorAll('.rows .item');
+  assert.ok(rows.length >= 1);
+  assert.equal(ui.root.querySelector('.rows .group'), null);
+  const last = s.replies['GET /v1/chat/history'].chats.at(-1);
+  await ui.data.togglePin(last.id);
+  assert.equal(ui.root.querySelector('.rows .group')!.textContent, 'Pinned');
+  assert.ok(ui.root.querySelector('.rows .item')!.textContent!.includes(last.title ?? last.agentName));
+  ui.destroy();
+  chat.dispose();
+});

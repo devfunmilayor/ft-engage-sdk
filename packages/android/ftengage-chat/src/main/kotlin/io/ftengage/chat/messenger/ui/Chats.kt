@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -150,7 +151,11 @@ internal fun ChatsTab(
             shown.isEmpty() && (rows.orEmpty().isNotEmpty() || s.query.isNotEmpty()) -> Blank(c, "Nothing found", "Try another word or filter.")
             shown.isEmpty() -> Blank(c, "No chats yet", "Ask us anything. Your messages stay here.", "Start a chat", new)
             else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(shown, key = { it.id }) { ChatRow(c, it, s.query, s.theme?.teamName, onOpen) }
+                val (pinned, rest) = shown.partition { it.id in s.pins }
+                if (pinned.isNotEmpty()) item(key = "pinned") { GroupLabel(c, "Pinned") }
+                items(pinned, key = { it.id }) { ChatRow(c, it, s.query, s.theme?.teamName, onOpen) }
+                if (pinned.isNotEmpty() && rest.isNotEmpty()) item(key = "recent") { GroupLabel(c, "Recent") }
+                items(rest, key = { it.id }) { ChatRow(c, it, s.query, s.theme?.teamName, onOpen) }
                 if (s.features.history && s.historyCursor != null) item {
                     GhostButton(c, "Show older chats", Modifier.padding(16.dp).fillMaxWidth(), onMore)
                 }
@@ -169,6 +174,11 @@ internal fun ChatsTab(
             }
         }
     }
+}
+
+@Composable
+private fun GroupLabel(c: MessengerColors, text: String) {
+    Text(text, color = c.muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp, 10.dp, 16.dp, 4.dp).semantics { heading() })
 }
 
 @Composable

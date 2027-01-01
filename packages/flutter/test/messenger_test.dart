@@ -209,6 +209,24 @@ void main() {
     expect(find.text('Share screen'), findsOneWidget);
   });
 
+  testWidgets('a pinned chat goes under its own heading and stays there', (
+    tester,
+  ) async {
+    final server = _Server();
+    await _open(tester, server);
+    expect(find.text('Pinned'), findsNothing);
+    await tester.tap(find.text('Transfer not received'));
+    await _pump(tester);
+    await tester.tap(find.byTooltip('Chat details'));
+    await _pump(tester);
+    await tester.tap(find.text('Pin chat'));
+    await _pump(tester);
+    await tester.tap(find.byTooltip('Back'));
+    await _pump(tester);
+    expect(find.text('Pinned'), findsOneWidget);
+    expect(_words(), isEmpty);
+  });
+
   testWidgets('a paused plan keeps updates working', (tester) async {
     final server = _Server();
     server.replies['GET /v1/chat/state']!['state'] = 'paused';

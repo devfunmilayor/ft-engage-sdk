@@ -62,10 +62,12 @@ export interface ThreadProps {
   attachments: boolean;
   voiceNotes: boolean;
   pickers: Pickers;
+  pinned: boolean;
+  togglePin: () => void;
   mark: (name: string) => (node: unknown) => void;
 }
 
-export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNotes, pickers, mark }: ThreadProps) => {
+export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNotes, pickers, pinned, togglePin, mark }: ThreadProps) => {
   const [text, setText] = useState('');
   const [reply, setReply] = useState<ChatMessage | null>(null);
   const list = useRef<{ scrollToEnd?: (o: { animated: boolean }) => void } | null>(null);
@@ -125,6 +127,7 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
       back,
       avatar(c, rep, conv?.state === 'agent' ? conv.agentAvatarUrl : null, 34),
       call ? h(View, { ref: mark('callButton'), collapsable: false }, icon('Call', '✆', call)) : null,
+      conv ? tap(pinned ? 'Unpin chat' : 'Pin chat', togglePin, { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, txt(pinned ? '★' : '☆', { color: pinned ? c.accentText : c.muted, fontSize: 20 })) : null,
       conv && !ended && conv.state !== 'agent' ? icon('Talk to a person', '☺', () => void chat.talkToPerson()) : null,
       conv && !ended ? icon('End chat', '⊘', () => void chat.end()) : null,
     ),

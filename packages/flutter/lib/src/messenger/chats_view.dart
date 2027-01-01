@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
@@ -25,21 +24,8 @@ class ChatsView extends StatefulWidget {
 
 class _ChatsViewState extends State<ChatsView> {
   var _filter = ChatFilter.all;
-  var _pins = <String>{};
 
   MessengerHost get host => widget.host;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
-    final raw = await host.chat.messengerStore.read('messenger.pins');
-    if (!mounted || raw == null) return;
-    setState(() => _pins = {...(jsonDecode(raw) as List).cast<String>()});
-  }
 
   Widget _group(String label, IconData? icon) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
@@ -75,12 +61,13 @@ class _ChatsViewState extends State<ChatsView> {
     final c = host.colors;
     final s = host.snapshot;
     final history = s.features.history;
+    final pins = s.pins;
     final all = history
         ? [...?s.history?.map(rowOfHistory)]
         : rowsFromChat(host.chatSnapshot);
     final rows = all.where((r) => matches(r, _filter)).toList();
-    final pinned = rows.where((r) => _pins.contains(r.id)).toList();
-    final rest = rows.where((r) => !_pins.contains(r.id)).toList();
+    final pinned = rows.where((r) => pins.contains(r.id)).toList();
+    final rest = rows.where((r) => !pins.contains(r.id)).toList();
     final loading = all.isEmpty && s.status == 'loading';
     return Column(
       children: [

@@ -127,6 +127,9 @@ public struct EngageChatView: View {
                 Toggle(isOn: Binding(get: { snap.notify }, set: { on in Task { await chat.setNotifications(on) } })) {
                     Label("Chat notifications", systemImage: "bell")
                 }
+                if let extras, snap.conversation != nil {
+                    Button(action: extras.onPin) { Label(extras.pinned ? "Unpin chat" : "Pin chat", systemImage: extras.pinned ? "pin.slash" : "pin") }
+                }
                 if let c = snap.conversation, !c.ended {
                     Button(role: .destructive) { Task { await chat.end() } } label: { Label("End chat", systemImage: "xmark.circle") }
                 }

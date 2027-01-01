@@ -56,6 +56,7 @@ class MessengerData(
     }
 
     suspend fun start() {
+        loadPins()
         chat.refresh()
         loadState()
         pushTour()
@@ -221,6 +222,19 @@ class MessengerData(
             s.copy(inbox = inbox, badges = s.badges.copy(inbox = s.badges.inbox?.let { inbox.count { m -> !m.read } }))
         }
         guard { ids.chunked(100).forEach { chat.api.call("POST", "/v1/chat/inbox/read", JSONObject().put("ids", JSONArray(it))) } }
+    }
+
+    private val pinsKey get() = "messenger.pins.${chat.api.userId.orEmpty()}"
+
+    private fun loadPins() {
+        val a = chat.store.get(pinsKey)?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return
+        set { it.copy(pins = List(a.length()) { i -> a.optString(i) }.toSet()) }
+    }
+
+    /** Keeps a chat at the top of the list on this device. */
+    fun togglePin(conversationId: String) {
+        set { it.copy(pins = if (conversationId in it.pins) it.pins - conversationId else it.pins + conversationId) }
+        chat.store.set(pinsKey, JSONArray(state.value.pins.toList()).toString())
     }
 
     private val tourKey get() = "messenger.tour.${chat.api.userId.orEmpty()}"

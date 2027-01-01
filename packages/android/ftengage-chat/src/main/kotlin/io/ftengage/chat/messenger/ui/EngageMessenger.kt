@@ -205,7 +205,8 @@ fun EngageMessengerScreen(
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (val d = detail) {
                         Detail.Thread -> CompositionLocalProvider(
-                            LocalChatExtras provides ChatExtras(canCall, { callTeam(chat.snapshot.value.conversation?.id) }, s.features.attachments, s.features.voiceNotes, anchors),
+                            LocalChatExtras provides ChatExtras(canCall, { callTeam(chat.snapshot.value.conversation?.id) }, s.features.attachments, s.features.voiceNotes, anchors,
+                                pinned = chatSnap.conversation?.id in s.pins, onPin = { chatSnap.conversation?.let { data.togglePin(it.id) } }),
                         ) { EngageChatScreen(chat, onBack = { showTab(MessengerTab.CHATS) }, dark = dark) }
                         is Detail.Update -> UpdateDetail(c, s.inbox?.firstOrNull { it.id == d.id }, onBack = { show(null) }) { message, link ->
                             val custom = options.onOpenUpdate

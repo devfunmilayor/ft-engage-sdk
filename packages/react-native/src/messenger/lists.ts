@@ -24,6 +24,14 @@ const FILTERS = ['All', 'Unread', 'Open', 'Resolved'];
 
 export const chatMatches = (item: HistoryItem, filter: number) => (filter === 1 ? item.unread > 0 : filter === 2 ? item.state !== 'ended' : filter === 3 ? item.state === 'ended' : true);
 
+/** Pinned chats first, with a heading over each of the two groups. */
+export const pinnedFirst = (rows: HistoryItem[], pins: string[]): Array<[HistoryItem, string | null]> => {
+  const pinned = rows.filter((r) => pins.includes(r.id));
+  if (!pinned.length) return rows.map((r) => [r, null]);
+  const rest = rows.filter((r) => !pins.includes(r.id));
+  return [...pinned.map((r, i): [HistoryItem, string | null] => [r, i ? null : 'Pinned']), ...rest.map((r, i): [HistoryItem, string | null] => [r, i ? null : 'Recent'])];
+};
+
 export const ChatsTab = (p: {
   c: Colors;
   s: MessengerSnapshot;
@@ -63,10 +71,11 @@ export const ChatsTab = (p: {
           ? blank(c, 'Nothing found', 'Try another word or filter.')
           : shown.length === 0
             ? blank(c, 'No chats yet', 'Ask us anything. Your messages stay here.', 'Start a chat', p.newChat)
-            : shown.map((item) =>
+            : pinnedFirst(shown, s.pins).map(([item, label]) =>
                 h(
                   View,
                   { key: item.id },
+                  label ? txt(label, { color: c.muted, fontSize: 12.5, fontWeight: '600', paddingHorizontal: 16, paddingTop: 8 }, { accessibilityRole: 'header' }) : null,
                   tap(
                     `${item.title ?? item.agentName ?? 'Ask anything'}${item.unread ? `, ${item.unread} unread` : ''}`,
                     () => p.open(item.id),

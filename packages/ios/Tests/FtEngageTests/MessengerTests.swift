@@ -44,6 +44,17 @@ final class MessengerTests: XCTestCase {
         return (chat, MessengerData(chat: chat, jitter: { 0 }))
     }
 
+    func testAPinnedChatStaysPinnedOnThisDevice() async {
+        let (chat, data) = await start(MessengerServer())
+        await data.start()
+        data.togglePin("c1")
+        let again = MessengerData(chat: chat, jitter: { 0 })
+        await again.start()
+        XCTAssertEqual(again.snapshot.pins, ["c1"])
+        again.togglePin("c1")
+        XCTAssertTrue(again.snapshot.pins.isEmpty)
+    }
+
     func testReadsOnlyWhatChangedAndKeepsTheTourOnTheDevice() async {
         let server = MessengerServer()
         let (chat, data) = await start(server)

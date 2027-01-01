@@ -136,6 +136,8 @@ data class MessengerSnapshot(
     val filter: CallFilter = CallFilter.ALL,
     val inbox: List<InboxMessage>? = null,
     val inboxSignIn: Boolean = false,
+    /** Chats pinned on this device. */
+    val pins: Set<String> = emptySet(),
 )
 
 fun visibleTabs(f: MessengerFeatures, help: Boolean): List<MessengerTab> {

@@ -20,6 +20,7 @@ class MessengerSnapshot {
     this.inbox,
     this.agentShowing = false,
     this.inboxSignIn = false,
+    this.pins = const {},
   });
 
   final String status;
@@ -37,6 +38,7 @@ class MessengerSnapshot {
   final List<InboxMessage>? inbox;
   final bool agentShowing;
   final bool inboxSignIn;
+  final Set<String> pins;
 
   MessengerSnapshot copyWith({
     String? status,
@@ -54,6 +56,7 @@ class MessengerSnapshot {
     List<InboxMessage>? inbox,
     bool? agentShowing,
     bool? inboxSignIn,
+    Set<String>? pins,
   }) => MessengerSnapshot(
     status: status ?? this.status,
     theme: theme ?? this.theme,
@@ -70,5 +73,6 @@ class MessengerSnapshot {
     inbox: inbox ?? this.inbox,
     agentShowing: agentShowing ?? this.agentShowing,
     inboxSignIn: inboxSignIn ?? this.inboxSignIn,
+    pins: pins ?? this.pins,
   );
 }

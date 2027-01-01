@@ -147,6 +147,20 @@ class MessengerTest {
         chat.dispose()
     }
 
+    @Test fun aPinnedChatStaysPinnedOnThisDevice() = runBlocking {
+        val chat = start(MessengerServer())
+        val data = MessengerData(chat, jitter = { 0 })
+        data.start()
+        data.togglePin("c0")
+        val again = MessengerData(chat, jitter = { 0 })
+        again.start()
+        assertEquals(setOf("c0"), again.snapshot.value.pins)
+        again.togglePin("c0")
+        assertTrue(again.snapshot.value.pins.isEmpty())
+        data.dispose()
+        again.dispose()
+    }
+
     private fun settle(ms: Long = 1500) {
         repeat((ms / 100).toInt()) {
             compose.mainClock.advanceTimeBy(100)

@@ -49,6 +49,7 @@ public final class MessengerData: ObservableObject {
     }
 
     public func start() async {
+        loadPins()
         await chat.refresh()
         await loadState()
         await pushTour()
@@ -250,6 +251,19 @@ public final class MessengerData: ObservableObject {
                 _ = try await object("POST", "/v1/chat/inbox/read", ["ids": Array(ids[i..<min(i + 100, ids.count)])])
             }
         }
+    }
+
+    private var pinsKey: String { "messenger.pins.\(chat.api.userId ?? "")" }
+
+    private func loadPins() {
+        guard let raw = chat.store.get(pinsKey), let pins = try? JSONDecoder().decode([String].self, from: Data(raw.utf8)) else { return }
+        set { $0.pins = Set(pins) }
+    }
+
+    /// Keeps a chat at the top of the list on this device.
+    public func togglePin(_ conversationId: String) {
+        set { if $0.pins.remove(conversationId) == nil { $0.pins.insert(conversationId) } }
+        chat.store.set(pinsKey, (try? JSONEncoder().encode(snapshot.pins.sorted())).map { String(decoding: $0, as: UTF8.self) })
     }
 
     private var tourKey: String { "messenger.tour.\(chat.api.userId ?? "")" }

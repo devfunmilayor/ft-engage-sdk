@@ -20,6 +20,8 @@ export interface MessengerSnapshot {
   filter: CallFilter;
   inbox: InboxMessage[] | null;
   inboxSignIn: boolean;
+  /** Chats pinned on this device. */
+  pins: string[];
 }
 
 export interface MessengerDataOptions {
@@ -27,7 +29,7 @@ export interface MessengerDataOptions {
   presenceMs?: number;
 }
 
-const empty = (): MessengerSnapshot => ({ status: 'loading', theme: null, features: NO_FEATURES, badges: { chats: null, missedCalls: null, inbox: null }, teamOnline: null, call: null, history: null, historyCursor: null, query: '', calls: null, callsCursor: null, filter: 'all', inbox: null, inboxSignIn: false });
+const empty = (): MessengerSnapshot => ({ status: 'loading', theme: null, features: NO_FEATURES, badges: { chats: null, missedCalls: null, inbox: null }, teamOnline: null, call: null, history: null, historyCursor: null, query: '', calls: null, callsCursor: null, filter: 'all', inbox: null, inboxSignIn: false, pins: [] });
 const OVERVIEW = 'subscription { chatOverview }';
 const signInNeeded = (e: unknown) => e instanceof ChatProblem && (e.message === 'identity_required' || e.message === 'device_proof_required');
 const count = (v: unknown) => (typeof v === 'number' ? v : null);
@@ -74,6 +76,7 @@ export class MessengerData {
   }
 
   async start(): Promise<void> {
+    await this.loadPins();
     await this.chat.refresh();
     await this.loadState();
     await this.pushTour();
@@ -224,6 +227,28 @@ export class MessengerData {
     return this.guard(async () => {
       for (let i = 0; i < ids.length; i += 100) await this.call('POST', '/v1/chat/inbox/read', { ids: ids.slice(i, i + 100) });
     });
+  }
+
+  private pinsKey() {
+    return `messenger.pins.${this.chat.messenger.userId ?? ''}`;
+  }
+
+  private async loadPins(): Promise<void> {
+    try {
+      const raw = await this.chat.messenger.store.get(this.pinsKey());
+      const pins = raw ? (JSON.parse(raw) as unknown) : [];
+      if (Array.isArray(pins)) this.set({ pins: pins.filter((p): p is string => typeof p === 'string') });
+    } catch {
+      return;
+    }
+  }
+
+  /** Keeps a chat at the top of the list on this device. */
+  async togglePin(conversationId: string): Promise<void> {
+    const had = this.snapshot.pins.includes(conversationId);
+    const pins = had ? this.snapshot.pins.filter((p) => p !== conversationId) : [...this.snapshot.pins, conversationId];
+    this.set({ pins });
+    await this.chat.messenger.store.set(this.pinsKey(), JSON.stringify(pins));
   }
 
   private tourKey() {

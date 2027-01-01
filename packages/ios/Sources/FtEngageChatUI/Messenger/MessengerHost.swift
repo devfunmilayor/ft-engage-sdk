@@ -47,6 +47,8 @@ struct ChatExtras {
     var onBack: () -> Void
     var attachments: Bool
     var voiceNotes: Bool
+    var pinned = false
+    var onPin: () -> Void = {}
 }
 
 private struct ChatExtrasKey: EnvironmentKey {
