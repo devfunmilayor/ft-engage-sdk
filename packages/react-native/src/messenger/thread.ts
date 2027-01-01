@@ -1,6 +1,6 @@
 import { createElement as h, useEffect, useRef, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, TextInput, View } from 'react-native';
-import { spoken } from '@ft-engage/sdk';
+import { callCardAlert, callCardTitle, spoken } from '@ft-engage/sdk';
 import type { ChatAttachment, ChatMessage, ChatSnapshot, FtEngageChat } from '@ft-engage/sdk';
 import { avatar, backHeader, box, button, tap, txt } from './parts.ts';
 import type { Colors, Node } from './parts.ts';
@@ -88,11 +88,11 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
   const icon = (label: string, glyph: string, run: () => void) => tap(label, run, { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, txt(glyph, { color: c.muted, fontSize: 20 }));
   const callCard = (m: ChatMessage) => {
     const missed = m.meta?.callStatus === 'missed';
-    const title = !missed ? 'Voice call' : m.meta?.by === 'customer' ? 'Call not answered' : 'Missed call';
+    const title = callCardTitle(m.meta);
     return h(
       View,
       { key: m.id, style: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, marginTop: 8, borderRadius: 14, borderWidth: 1, borderColor: c.line, backgroundColor: c.bg } },
-      txt('✆', { color: missed ? c.red : c.accentText, fontSize: 22 }),
+      txt('✆', { color: callCardAlert(m.meta) ? c.red : c.accentText, fontSize: 22 }),
       box({}, txt(title, { color: c.ink, fontWeight: '600' }), txt(!missed && m.meta?.seconds != null ? `${spoken(m.meta.seconds)}, recorded` : clock(m.at), { color: c.muted, fontSize: 12.5 })),
       call ? tap(ended ? 'Request a call back' : 'Call back', call, { minHeight: 40, justifyContent: 'center' }, txt(ended ? 'Request a call back' : 'Call back', { color: c.accentText, fontWeight: '600' })) : null,
     );

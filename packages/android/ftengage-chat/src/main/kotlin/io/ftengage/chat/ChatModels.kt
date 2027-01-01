@@ -47,7 +47,20 @@ data class ChatAttachment(
 }
 
 /** What a system line is about, so each side words it for itself. */
-data class ChatMeta(val event: String, val by: String? = null, val name: String? = null, val rating: Int? = null, val avatarUrl: String? = null, val seconds: Int? = null, val callId: String? = null, val callStatus: String? = null)
+data class ChatMeta(val event: String, val by: String? = null, val name: String? = null, val rating: Int? = null, val avatarUrl: String? = null, val seconds: Int? = null, val callId: String? = null, val callStatus: String? = null, val callReason: String? = null) {
+    /** What the call card says, from the customer's side. */
+    val callTitle: String
+        get() = when {
+            callStatus != "missed" -> "Voice call"
+            callReason == "declined" -> "Call declined"
+            by != "customer" -> "Missed call"
+            callReason == "cancelled" -> "Call cancelled"
+            else -> "Call not answered"
+        }
+
+    /** Only a call the customer did not get to is marked in the warning colour. */
+    val callAlert: Boolean get() = callStatus == "missed" && by != "customer" && callReason != "declined"
+}
 
 data class ChatMessage(
     val id: String,
@@ -80,7 +93,7 @@ data class ChatMessage(
         attachment?.let { put("attachment", it.toJson()) }
         if (masked) put("masked", true)
         if (deleted) put("deleted", true)
-        meta?.let { m -> put("meta", JSONObject().put("event", m.event).apply { m.by?.let { put("by", it) }; m.name?.let { put("name", it) }; m.rating?.let { put("rating", it) }; m.avatarUrl?.let { put("avatarUrl", it) }; m.seconds?.let { put("seconds", it) }; m.callId?.let { put("callId", it) }; m.callStatus?.let { put("callStatus", it) } }) }
+        meta?.let { m -> put("meta", JSONObject().put("event", m.event).apply { m.by?.let { put("by", it) }; m.name?.let { put("name", it) }; m.rating?.let { put("rating", it) }; m.avatarUrl?.let { put("avatarUrl", it) }; m.seconds?.let { put("seconds", it) }; m.callId?.let { put("callId", it) }; m.callStatus?.let { put("callStatus", it) }; m.callReason?.let { put("callReason", it) } }) }
         clientId?.let { put("clientId", it) }
     }
 
@@ -97,7 +110,7 @@ data class ChatMessage(
             attachment = ChatAttachment.from(o.optJSONObject("attachment")),
             masked = o.optBoolean("masked"),
             deleted = o.optBoolean("deleted"),
-            meta = o.optJSONObject("meta")?.let { ChatMeta(it.optString("event"), it.optStringOrNull("by"), it.optStringOrNull("name"), it.optIntOrNull("rating"), it.optStringOrNull("avatarUrl"), it.optIntOrNull("seconds"), it.optStringOrNull("callId"), it.optStringOrNull("callStatus")) },
+            meta = o.optJSONObject("meta")?.let { ChatMeta(it.optString("event"), it.optStringOrNull("by"), it.optStringOrNull("name"), it.optIntOrNull("rating"), it.optStringOrNull("avatarUrl"), it.optIntOrNull("seconds"), it.optStringOrNull("callId"), it.optStringOrNull("callStatus"), it.optStringOrNull("callReason")) },
             clientId = o.optStringOrNull("clientId"),
             at = o.optString("at"),
         )

@@ -28,7 +28,7 @@ export { MessengerData, visibleTabs } from './messenger/data.ts';
 export type { MessengerSnapshot, MessengerDataOptions } from './messenger/data.ts';
 export { MessengerCall } from './messenger/call.ts';
 export type { CallPhase, MakeCall } from './messenger/call.ts';
-export { callLine, historyLine, listTime, refusalText, spoken, timer } from './messenger/format.ts';
+export { callCardAlert, callCardTitle, callLine, historyLine, listTime, refusalText, spoken, timer } from './messenger/format.ts';
 export type { ActiveCall, Badges, CallFilter, CallItem, Features, HelpArticle, HelpSource, HistoryItem, Tab } from './messenger/types.ts';
 export type { SealPolicy } from './seal_policy.ts';
 export type { Inbox, InboxButton, InboxMessage } from './inbox.ts';

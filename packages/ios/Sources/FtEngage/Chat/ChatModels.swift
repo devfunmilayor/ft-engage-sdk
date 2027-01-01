@@ -30,6 +30,19 @@ public struct ChatMeta: Codable, Sendable, Equatable {
     public var seconds: Int?
     public var callId: String?
     public var callStatus: String?
+    /// Why a call ended: `completed`, `no_answer`, `declined` or `cancelled`.
+    public var callReason: String?
+
+    /// What the call card says, from the customer's side.
+    public var callTitle: String {
+        if callStatus != "missed" { return "Voice call" }
+        if callReason == "declined" { return "Call declined" }
+        if by != "customer" { return "Missed call" }
+        return callReason == "cancelled" ? "Call cancelled" : "Call not answered"
+    }
+
+    /// Only a call the customer did not get to is marked in the warning colour.
+    public var callAlert: Bool { callStatus == "missed" && by != "customer" && callReason != "declined" }
 }
 
 public struct ChatMessage: Codable, Sendable, Identifiable, Equatable {

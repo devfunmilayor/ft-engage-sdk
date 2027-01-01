@@ -5,6 +5,7 @@ import { parseHTML } from 'linkedom';
 import { FtEngageChat } from '../src/index.ts';
 import { MessengerData } from '../src/messenger/data.ts';
 import { mountMessenger } from '../src/messenger/widget.ts';
+import { callCardAlert, callCardTitle } from '../src/messenger/format.ts';
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../../contracts/fixtures/valid/${name}.json`, import.meta.url), 'utf8'));
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
@@ -159,4 +160,35 @@ test('the walkthrough shows once and skipping it is saved', async () => {
   assert.deepEqual(s.bodies['PUT /v1/chat/tour'], { version: 1, status: 'skipped', step: 1 });
   m.destroy();
   chat.dispose();
+});
+
+test('a call is a card in the chat that says how it went and offers a call back', async () => {
+  const s = server((r) => {
+    r['GET /v1/chat/messages'] = { ...r['GET /v1/chat/messages'], messages: [fixture('chatmessage-calldeclined')] };
+  });
+  dom();
+  const chat = await start(s);
+  const ui = mountMessenger(chat, { open: true, makeCall: () => ({}) as any, jitter: () => 0 });
+  await ui.ready;
+  await tick();
+  click(ui.root.querySelector('.rows .item'));
+  await tick(60);
+  const card = ui.root.querySelector('.callcard');
+  assert.ok(card, 'the call shows as a card');
+  assert.equal(card.querySelector('b')!.textContent, 'Call declined');
+  ui.destroy();
+  chat.dispose();
+});
+
+test('a call card reads from the customer\'s side', () => {
+  const meta = (callStatus: string, by: string, callReason?: string) => ({ event: 'call' as const, callStatus, by: by as 'agent', callReason });
+  assert.equal(callCardTitle(meta('ended', 'agent', 'completed')), 'Voice call');
+  assert.equal(callCardTitle(meta('missed', 'agent', 'no_answer')), 'Missed call');
+  assert.equal(callCardTitle(meta('missed', 'agent', 'cancelled')), 'Missed call');
+  assert.equal(callCardTitle(meta('missed', 'customer', 'no_answer')), 'Call not answered');
+  assert.equal(callCardTitle(meta('missed', 'customer', 'cancelled')), 'Call cancelled');
+  assert.equal(callCardTitle(meta('missed', 'customer', 'declined')), 'Call declined');
+  assert.equal(callCardAlert(meta('missed', 'agent', 'no_answer')), true);
+  assert.equal(callCardAlert(meta('missed', 'agent', 'declined')), false);
+  assert.equal(callCardAlert(meta('missed', 'customer', 'no_answer')), false);
 });

@@ -61,3 +61,19 @@ String durationOf(int ms) {
   final s = (ms / 1000).round();
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
+
+/// What the call card says, from the customer's side.
+String callCardTitle(ChatMeta? meta) {
+  if (meta?.callStatus != 'missed') return 'Voice call';
+  if (meta?.callReason == 'declined') return 'Call declined';
+  if (meta?.by != 'customer') return 'Missed call';
+  return meta?.callReason == 'cancelled'
+      ? 'Call cancelled'
+      : 'Call not answered';
+}
+
+/// Only a call the customer did not get to is marked in the warning colour.
+bool callCardMissed(ChatMeta? meta) =>
+    meta?.callStatus == 'missed' &&
+    meta?.by != 'customer' &&
+    meta?.callReason != 'declined';

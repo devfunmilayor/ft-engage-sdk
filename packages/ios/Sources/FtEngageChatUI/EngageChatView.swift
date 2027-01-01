@@ -236,14 +236,13 @@ public struct EngageChatView: View {
     /// A finished or missed call in the thread, with call back.
     private func callCard(_ m: ChatMessage, _ extras: ChatExtras, _ p: ChatPalette) -> some View {
         let missed = m.meta?.callStatus == "missed"
-        let mine = m.meta?.by == "customer"
-        let title = !missed ? "Voice call" : mine ? "Call not answered" : "Missed call"
-        let tint = missed && !mine ? Color.red : p.accent
+        let alert = m.meta?.callAlert == true
+        let tint = alert ? Color.red : p.accent
         let detail = !missed && m.meta?.seconds != nil ? "\(MessengerWords.spoken(m.meta!.seconds!)), recorded" : MessengerWords.clock(m.date)
         return HStack(spacing: 12) {
             Image(systemName: missed ? "phone.down" : "phone").foregroundStyle(tint).frame(width: 40, height: 40).background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(p.ink)
+                Text(m.meta?.callTitle ?? "Voice call").font(.system(size: 15, weight: .semibold)).foregroundStyle(p.ink)
                 Text(detail).font(.system(size: 12.5)).foregroundStyle(p.muted)
             }
             if extras.canCall {

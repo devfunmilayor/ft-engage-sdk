@@ -5,6 +5,7 @@ import { h } from '../chat_widget/dom.ts';
 import { icons } from '../chat_widget/icons.ts';
 import { DEFAULT_EMOJI_BASE, ratingSheet } from '../chat_widget/rating.ts';
 import { renderMessage } from '../chat_widget/render.ts';
+import { callCardAlert, callCardTitle, spoken } from './format.ts';
 import type { MessengerSnapshot } from './data.ts';
 
 export interface ThreadHost {
@@ -49,14 +50,27 @@ export const threadView = (host: ThreadHost) => {
     onView: (url: string) => host.root.append(h('div', { class: 'viewer', onclick: (e: Event) => (e.currentTarget as HTMLElement).remove() }, h('img', { src: url, alt: '' }))),
   };
 
+  const callCard = (m: ChatMessage) => {
+    const alert = callCardAlert(m.meta);
+    const missed = m.meta?.callStatus === 'missed';
+    const detail = !missed && typeof m.meta?.seconds === 'number' ? `${spoken(m.meta.seconds)}, recorded` : new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return h(
+      'div',
+      { class: `callcard${alert ? ' alert' : ''}`, 'data-id': m.id },
+      h('span', { class: 'k', 'aria-hidden': 'true', html: icons.phone }),
+      h('span', { class: 'tx' }, h('b', {}, callCardTitle(m.meta)), h('small', {}, detail)),
+      host.canCall() ? h('button', { class: 'call-back', onclick: () => host.call() }, snap.conversation?.state === 'ended' ? 'Request a call back' : 'Call back') : null,
+    );
+  };
+
   const messages = () => {
     const rows = snap.messages.map((m, i) => {
       const prev = snap.messages[i - 1];
       const first = !prev || prev.author !== m.author || prev.kind === 'system';
-      const key = `${m.id}|${m.pending}|${m.failed}|${m.deleted}|${m.seq <= (snap.conversation?.agentReadSeq ?? 0)}|${first}`;
+      const key = `${m.id}|${m.pending}|${m.failed}|${m.deleted}|${m.seq <= (snap.conversation?.agentReadSeq ?? 0)}|${first}|${host.canCall()}|${snap.conversation?.state}`;
       const old = urls.get(m.id);
       if (old?.getAttribute('data-key') === key) return old;
-      const row = renderMessage(m, first, { ...ctx, conversation: snap.conversation, dataSaver: snap.options.dataSaver });
+      const row = m.meta?.event === 'call' ? callCard(m) : renderMessage(m, first, { ...ctx, conversation: snap.conversation, dataSaver: snap.options.dataSaver });
       row.setAttribute('data-key', key);
       urls.set(m.id, row);
       return row;
