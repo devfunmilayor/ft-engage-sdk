@@ -18,10 +18,12 @@ export interface MessengerOptions extends MessengerDataOptions {
   emojiBaseUrl?: string;
   help?: HelpSource;
   onOpenUpdate?: (message: InboxMessage, link: string | null) => void;
+  /** Start with the list and the open chat side by side. A screen under 720 px always shows one at a time. */
+  wide?: boolean;
   makeCall?: MakeCall;
 }
 
-type Detail = { kind: 'chat' } | { kind: 'update'; id: string } | { kind: 'article'; article: HelpArticle } | null;
+type Detail = { kind: 'chat'; id?: string } | { kind: 'update'; id: string } | { kind: 'article'; article: HelpArticle } | null;
 
 const TITLES: Record<Tab, string> = { chats: 'Chats', calls: 'Calls', updates: 'Updates', help: 'How can we help?' };
 
@@ -36,8 +38,9 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
   const banner = h('div', { class: 'banner', hidden: true }, 'No network. Showing what is saved on this device.');
   const ribbon = h('button', { class: 'ribbon', hidden: true, onclick: () => showCall() }, 'On a call, tap to return');
   const pane = h('div', { class: 'pane' });
+  const side = h('div', { class: 'pane side', hidden: true });
   const tabs = h('nav', { class: 'tabs', role: 'tablist' });
-  const main = h('div', { class: 'msgr' }, ribbon, banner, pane, tabs);
+  const main = h('div', { class: 'msgr' }, ribbon, banner, side, pane, tabs);
   const panel = h('section', { class: 'panel', hidden: true, role: 'dialog', 'aria-label': 'Support' }, main);
   root.append(style, panel, launcher);
 
@@ -51,6 +54,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
   let screen: ReturnType<typeof callScreen> | null = null;
   let endTour: (() => void) | null = null;
   let offered = false;
+  let expanded = !!options.wide;
   let loaded = false;
 
   const tabList = () => visibleTabs(data.snapshot.features, !!options.help);
@@ -85,7 +89,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
   };
   const openChat = (id: string) => {
     chosen = 'chats';
-    show({ kind: 'chat' });
+    show({ kind: 'chat', id });
     void chat.view(id).then(() => chat.show());
   };
   const newChat = () => {
@@ -146,7 +150,12 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
 
   const thread = threadView({ chat, root: main, emojiBaseUrl: options.emojiBaseUrl, back: () => showTab('chats'), call: () => void placeCall(chat.snapshot.conversation?.id ?? null), canCall: () => canCall(), pinned: (id) => data.snapshot.pins.includes(id), togglePin: (id) => void data.togglePin(id) });
 
-  const header = (title: string, ...actions: Array<HTMLElement | null>) => h('div', { class: 'ph' }, h('h2', {}, title), ...actions);
+  const isWide = () => expanded && (globalThis.innerWidth ?? 0) >= 720;
+  const grow = () => h('button', { class: 'grow', 'aria-label': expanded ? 'Shrink support' : 'Expand support', 'aria-pressed': String(expanded), onclick: () => {
+    expanded = !expanded;
+    draw();
+  } }, expanded ? '⇥' : '⇤');
+  const header = (title: string, ...actions: Array<HTMLElement | null>) => h('div', { class: 'ph' }, h('h2', {}, title), ...actions.slice(0, -1), grow(), ...actions.slice(-1));
   const closeButton = () => h('button', { 'aria-label': 'Close support', class: 'close', html: icons.close, onclick: () => setOpen(false) });
 
   const chatSearch = h('input', { class: 'search', type: 'search', 'data-tour': 'history', placeholder: 'Search messages and people' }) as HTMLInputElement;
@@ -169,7 +178,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
         filter = f;
         draw();
       }),
-      shown.length ? chatRows(shown, null, openChat, s.pins) : rows.length || query ? blank('Nothing found', 'Try another word or filter.') : blank('No chats yet', 'Ask us anything. Your messages stay here.', 'Start a chat', newChat),
+      shown.length ? chatRows(shown, detail?.kind === 'chat' ? (detail.id ?? c?.id ?? null) : null, openChat, s.pins) : rows.length || query ? blank('Nothing found', 'Try another word or filter.') : blank('No chats yet', 'Ask us anything. Your messages stay here.', 'Start a chat', newChat),
     ];
   };
 
@@ -207,6 +216,14 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
     style.textContent = css(s.theme ?? chat.snapshot.theme) + messengerCss;
     banner.hidden = s.status !== 'offline';
     const tab = current();
+    const wide = isWide();
+    panel.classList.toggle('wide', wide);
+    side.hidden = !wide;
+    if (wide) {
+      const typing = root.activeElement;
+      side.replaceChildren(...listPane(tab).filter((x): x is HTMLElement => !!x));
+      if (typing === chatSearch || typing === helpSearch) (typing as HTMLInputElement).focus();
+    }
     const update = detail?.kind === 'update' ? s.inbox?.find((m) => m.id === (detail as { id: string }).id) : undefined;
     if (detail?.kind === 'chat') {
       if (pane.firstElementChild !== thread.el) pane.replaceChildren(thread.el);
@@ -222,6 +239,8 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
         options.help?.helpful?.(article.id, false);
         newChat();
       } : null));
+    } else if (wide) {
+      pane.replaceChildren(blank('Nothing selected', 'Pick something from the list.'));
     } else {
       const typing = root.activeElement;
       pane.replaceChildren(...listPane(tab).filter((x): x is HTMLElement => !!x));
@@ -229,7 +248,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
     }
     const counts: Record<Tab, number | null> = { chats: s.badges.chats, calls: s.badges.missedCalls, updates: s.badges.inbox, help: null };
     const list = tabList();
-    tabs.hidden = !!detail || list.length < 2;
+    tabs.hidden = (!!detail && !wide) || list.length < 2;
     tabs.replaceChildren(...list.map((t) => h('button', { role: 'tab', 'aria-selected': String(t === tab), 'data-tour': `tab-${t}`, onclick: () => showTab(t) }, t === 'help' ? 'Help' : TITLES[t], counts[t] ? h('span', { class: 'badge' }, String(counts[t])) : null)));
     const total = (s.badges.chats ?? 0) + (s.badges.missedCalls ?? 0) + (s.badges.inbox ?? 0);
     dot.hidden = open || total === 0;
@@ -286,6 +305,13 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
     }
   };
   globalThis.document?.addEventListener?.('visibilitychange', onVisibility);
+  let narrow = !isWide();
+  const onResize = () => {
+    if (narrow === !isWide()) return;
+    narrow = !isWide();
+    draw();
+  };
+  globalThis.addEventListener?.('resize', onResize);
   launcher.addEventListener('click', () => setOpen(!open));
   const ready = data.start();
   if (options.open) setOpen(true);
@@ -304,6 +330,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
       chat.leaveView();
       chat.hide();
       globalThis.document?.removeEventListener?.('visibilitychange', onVisibility);
+      globalThis.removeEventListener?.('resize', onResize);
       host.remove();
     },
   };

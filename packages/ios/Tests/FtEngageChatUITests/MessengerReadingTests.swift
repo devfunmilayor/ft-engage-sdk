@@ -54,6 +54,19 @@ final class MessengerReadingTests: XCTestCase {
         XCTAssertEqual(readScreen(window: window).texts, [])
     }
 
+    func testNothingOnAWideMessengerIsReadEither() async throws {
+        let chat = await FtEngageChat.start(chatKey: "ck_test_x", endpoint: URL(string: "https://api.test")!, storage: Store(), http: Offline())
+        defer { chat.dispose() }
+        let host = UIHostingController(rootView: EngageMessengerView(chat: chat))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        try await settle()
+        let read = readScreen(window: window)
+        XCTAssertEqual(read.buttons, [])
+        XCTAssertEqual(read.texts, [])
+    }
+
     func testTheSameButtonElsewhereKeepsItsWords() async throws {
         let plain = UIViewController()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))

@@ -123,8 +123,32 @@ public struct EngageMessengerView: View {
                     Text("No network. Showing what is saved on this device.").font(.system(size: 12.5)).foregroundStyle(c.ink)
                         .frame(maxWidth: .infinity).padding(8).background(c.alt)
                 }
-                page(c).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                if detail == nil, tabs.count > 1 { tabBar(c) }
+                GeometryReader { geo in
+                    // A tablet, or a wide window with room for the list and the open chat together.
+                    if geo.size.width >= 720 {
+                        HStack(spacing: 0) {
+                            VStack(spacing: 0) {
+                                list(c).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                                if tabs.count > 1 { tabBar(c) }
+                            }
+                            .frame(width: 340)
+                            c.line.frame(width: 1)
+                            Group {
+                                if detail == nil {
+                                    Blank(colors: c, title: "Nothing selected", text: "Pick something from the list.")
+                                } else {
+                                    page(c)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        }
+                    } else {
+                        VStack(spacing: 0) {
+                            page(c).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                            if detail == nil, tabs.count > 1 { tabBar(c) }
+                        }
+                    }
+                }
             }
             .background(c.bg.ignoresSafeArea())
             .accessibilityHidden(touring != nil || (calls.call != nil && !calls.minimised))

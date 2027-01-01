@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, useState } from 'react';
-import { Alert, AppState, Linking, PermissionsAndroid, Platform, Pressable, View, useColorScheme } from 'react-native';
+import { Alert, AppState, Linking, PermissionsAndroid, Platform, Pressable, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { MessengerCall, MessengerData, visibleTabs } from '@ft-engage/sdk';
 import type { CallItem, ChatSnapshot, FtEngageChat, HelpArticle, HelpSource, HistoryItem, InboxMessage, MakeCall, MessengerSnapshot, Tab } from '@ft-engage/sdk';
 import { CallScreen, consentSheet } from './call.ts';
@@ -93,6 +93,8 @@ const Messenger = (props: EngageMessengerProps & { data: MessengerData }) => {
   const [, redraw] = useState(0);
   const c = colorsFor(s.theme?.accent ? s.theme : snap.theme, useColorScheme() === 'dark');
   const tabs = visibleTabs(s.features, !!props.help);
+  /** A tablet, or a phone on its side with room for the list and the open chat together. */
+  const wide = useWindowDimensions().width >= 720;
   const wanted = chosen ?? s.features.tabs.first;
   const current: Tab = wanted && tabs.includes(wanted) ? wanted : tabs[0]!;
   const voice = !!props.makeCall || typeof (globalThis as { RTCPeerConnection?: unknown }).RTCPeerConnection !== 'undefined';
@@ -225,22 +227,11 @@ const Messenger = (props: EngageMessengerProps & { data: MessengerData }) => {
     }
     if (detail?.kind === 'article') return h(ArticleView, { c, article: detail.article, back: () => show(null), help: props.help, chat: s.features.chats ? newChat : null });
     if (detail?.kind === 'call') return callDetail(c, detail.call, () => show(null), canCall ? () => placeCall(detail.call.conversationId) : null, () => openChat(detail.call.conversationId));
-    return list();
+    return wide ? null : list();
   };
 
   const counts: Record<Tab, number | null> = { chats: s.badges.chats, calls: s.badges.missedCalls, updates: s.badges.inbox, help: null };
-  return h(
-    View,
-    { style: { flex: 1, backgroundColor: c.bg, paddingTop: props.insets?.top ?? 0 } },
-    live?.minimised
-      ? tap(`On a call with ${live.call.name}, tap to return`, () => {
-          if (live) live.minimised = false;
-          changed();
-        }, { backgroundColor: c.green, padding: 12, alignItems: 'center' }, txt(`On a call with ${live.call.name}, tap to return`, { color: '#ffffff', fontWeight: '600' }))
-      : null,
-    s.status === 'offline' ? txt('No network. Showing what is saved on this device.', { color: c.ink, backgroundColor: c.alt, padding: 8, fontSize: 12.5, textAlign: 'center' }) : null,
-    box({ flex: 1 }, page()),
-    !detail && tabs.length > 1
+  const tabBar = (!detail || wide) && tabs.length > 1
       ? box(
           { flexDirection: 'row', borderTopWidth: 1, borderTopColor: c.line, paddingTop: 6, paddingBottom: props.insets?.bottom ?? 6 },
           ...tabs.map((t) =>
@@ -252,7 +243,25 @@ const Messenger = (props: EngageMessengerProps & { data: MessengerData }) => {
             ),
           ),
         )
+      : null;
+  return h(
+    View,
+    { style: { flex: 1, backgroundColor: c.bg, paddingTop: props.insets?.top ?? 0 } },
+    live?.minimised
+      ? tap(`On a call with ${live.call.name}, tap to return`, () => {
+          if (live) live.minimised = false;
+          changed();
+        }, { backgroundColor: c.green, padding: 12, alignItems: 'center' }, txt(`On a call with ${live.call.name}, tap to return`, { color: '#ffffff', fontWeight: '600' }))
       : null,
+    s.status === 'offline' ? txt('No network. Showing what is saved on this device.', { color: c.ink, backgroundColor: c.alt, padding: 8, fontSize: 12.5, textAlign: 'center' }) : null,
+    wide
+      ? box(
+          { flex: 1, flexDirection: 'row' },
+          box({ width: 340, borderRightWidth: 1, borderRightColor: c.line }, box({ flex: 1 }, list()), tabBar),
+          box({ flex: 1 }, page() ?? blank(c, 'Nothing selected', 'Pick something from the list.')),
+        )
+      : box({ flex: 1 }, page()),
+    wide ? null : tabBar,
     live && !live.minimised
       ? h(CallScreen, {
           c,
