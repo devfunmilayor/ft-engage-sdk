@@ -111,7 +111,20 @@ class FtEngageChat internal constructor(
         saveCache()
     }
 
+    /** What is kept on the device belongs to whoever was signed in when it was written. */
+    private fun forgetOthers() {
+        val owner = store.get("chat.owner")
+        val user = api.userId.orEmpty()
+        if (owner == user) return
+        if (!owner.isNullOrEmpty()) {
+            store.set("chat.cache", null)
+            store.set("chat.outbox", null)
+        }
+        store.set("chat.owner", user)
+    }
+
     private fun loadCache() {
+        forgetOthers()
         store.get("chat.outbox")?.let { raw -> runCatching { JSONArray(raw) }.getOrNull()?.let { a -> repeat(a.length()) { outbox += Outgoing.from(a.getJSONObject(it)) } } }
         val cache = store.get("chat.cache")?.let { runCatching { JSONObject(it) }.getOrNull() }
         state.value = if (cache != null) {

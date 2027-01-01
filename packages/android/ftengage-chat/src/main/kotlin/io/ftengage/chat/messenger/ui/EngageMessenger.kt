@@ -217,7 +217,7 @@ fun EngageMessengerScreen(
             if ((current == MessengerTab.CHATS && !s.features.chats) || (stopped && (current == MessengerTab.CHATS || current == MessengerTab.CALLS))) {
                 Column {
                     Header(c, current.label, onClose)
-                    if (s.status == "signin") Blank(c, "Sign in to chat", "Sign in again to reach $team.")
+                    if (s.status == "signin") Blank(c, "Chats could not be opened", "We could not confirm your account with $team. Your history is safe.", "Try again") { scope.launch { data.reload() } }
                     else Blank(c, if (stopped) "$team chat is paused" else "Chat is not available", "Your history is safe. Help articles and updates still work.")
                 }
             } else when (current) {
@@ -226,6 +226,7 @@ fun EngageMessengerScreen(
                     onSearch = { q -> scope.launch { data.loadHistory(q) } }, onMore = { scope.launch { data.loadHistory(more = true) } },
                     onNotifications = { chat.setNotifications(!chatSnap.notify) },
                     onTickets = if (s.features.tickets) ({ showTickets() }) else null,
+                    onRetry = { scope.launch { data.reload() } },
                 )
                 MessengerTab.CALLS -> CallsTab(
                     c, s, onClose, onFilter = { f: CallFilter -> scope.launch { data.loadCalls(f) } }, onMore = { scope.launch { data.loadCalls(more = true) } },

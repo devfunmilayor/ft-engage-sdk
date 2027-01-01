@@ -114,6 +114,7 @@ internal fun ChatsTab(
     onMore: () -> Unit,
     onNotifications: () -> Unit,
     onTickets: (() -> Unit)? = null,
+    onRetry: () -> Unit = {},
 ) {
     var filter by rememberSaveable { mutableStateOf(0) }
     var query by rememberSaveable { mutableStateOf(s.query) }
@@ -152,6 +153,7 @@ internal fun ChatsTab(
         Chips(c, FILTERS, filter) { filter = it }
         when {
             rows == null && (s.status == "loading" || s.status == "ready") -> SkeletonRows(c)
+            rows == null && s.status == "offline" -> Blank(c, "Chats could not be loaded", "Check your connection and try again.", "Try again", onRetry)
             shown.isEmpty() && (rows.orEmpty().isNotEmpty() || s.query.isNotEmpty()) -> Blank(c, "Nothing found", "Try another word or filter.")
             shown.isEmpty() -> Blank(c, "No chats yet", "Ask us anything. Your messages stay here.", "Start a chat", new)
             else -> LazyColumn(Modifier.fillMaxSize()) {
