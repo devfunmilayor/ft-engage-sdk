@@ -172,6 +172,12 @@ struct ReplayChunks {
 
     var pending: Int { events.count }
 
+    /// Flags the latest tap still waiting to be sent as the one that completed a rage burst.
+    mutating func markRage() {
+        guard let i = events.lastIndex(where: { $0["k"] as? String == "tap" }) else { return }
+        events[i]["rage"] = true
+    }
+
     mutating func take(installId: String, platform: String, end: Bool = false) -> [String: Any]? {
         guard let started, !events.isEmpty else { return nil }
         let batch = Array(events.prefix(100))

@@ -14,6 +14,19 @@ final class FrameTests: XCTestCase {
         CapturedFrame(bytes: Data(repeating: 7, count: bytes), mime: "image/jpeg", width: 360, height: 780, hash: hash)
     }
 
+    func testTheThirdQuickTapInOnePlaceIsMarkedAsRageInReplayOnce() async throws {
+        let t = FakeTransport()
+        let engage = try make(t, Flag())
+        await engage.screen("Pay")
+        for (x, y) in [(100, 100), (100, 200), (100, 300), (200, 600), (230, 600), (200, 630), (200, 600)] {
+            await engage.touched(x: x, y: y)
+            await engage.tap(x: Double(x) / 390, y: Double(y) / 844, width: 390, height: 844)
+        }
+        await engage.flush()
+        let events = t.sent.filter { $0.path == "/v1/replay" }.flatMap { $0.body["events"] as? [[String: Any]] ?? [] }
+        XCTAssertEqual(events.filter { $0["k"] as? String == "tap" }.map { $0["rage"] as? Bool ?? false }, [false, false, false, false, false, true, false])
+    }
+
     func testHashesAndIds() {
         XCTAssertEqual(averageHash(Array(repeating: 10, count: 32) + Array(repeating: 200, count: 32)), "00000000ffffffff")
         XCTAssertEqual(hashDistance("00000000ffffffff", "00000000fffffffe"), 1)

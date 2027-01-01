@@ -155,6 +155,15 @@ export class ReplayChunks {
     return true;
   }
 
+  /** Flags the latest tap still waiting to be sent as the one that completed a rage burst. */
+  markRage() {
+    for (let i = this.events.length - 1; i >= 0; i--) {
+      if (this.events[i]!.k !== 'tap') continue;
+      this.events[i]!.rage = true;
+      return;
+    }
+  }
+
   take(installId: string, platform: string): Record<string, unknown> | null {
     if (this.started === null || this.events.length === 0) return null;
     const batch = this.events.splice(0, 100);

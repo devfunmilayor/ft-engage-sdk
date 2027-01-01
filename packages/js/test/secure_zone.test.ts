@@ -38,3 +38,35 @@ test('a PIN pad sends the area when entry starts and ends, and no tap', async ()
   assert.deepEqual(events.map((e) => e.k), ['screen', 'zonetap', 'zonetap', 'screen']);
   assert.equal(JSON.stringify(sent).includes('ui.tap'), false);
 });
+
+test('the third quick tap in one place is marked as rage in replay, once, and taps apart are not', async () => {
+  const sent: any[] = [];
+  const engage = await FtEngage.init({
+    publicKey: 'pk_test_abc',
+    endpoint: 'https://api.example.com',
+    platform: 'web',
+    storage: new MemoryStorage(),
+    flushIntervalMs: null,
+    inApp: false,
+    timezone: 'Africa/Lagos',
+    frames: { minGapMs: 0 },
+    fetch: async (url, init) => (sent.push({ path: new URL(url).pathname, body: JSON.parse(init.body ?? '{}') }), { status: 200 }),
+  });
+  const press = (x: number, y: number) => {
+    engage.touched({ k: 'tap', x, y });
+    engage.tap({ x: x / 400, y: y / 800, vw: 400, vh: 800 });
+  };
+  engage.screen('/pay');
+  press(100, 100);
+  press(100, 200);
+  press(100, 300);
+  press(200, 600);
+  press(230, 600);
+  press(200, 630);
+  press(200, 600);
+  await engage.flush(true);
+  const taps = sent.filter((s) => s.path === '/v1/replay').flatMap((s) => s.body.events).filter((e) => e.k === 'tap');
+  assert.deepEqual(taps.map((e) => e.rage === true), [false, false, false, false, false, true, false]);
+  const rage = sent.flatMap((s) => s.body.events ?? []).filter((e) => e.name === 'ui.rage_tap');
+  assert.deepEqual(rage.map((e) => e.props.taps), [3]);
+});
