@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.44.0
+
+- The call card in a chat says how the call went (missed, declined, cancelled or not answered).
+- Messenger: pinned chats stay right in the two pane layout and are kept for each signed in person.
+- Messenger: search inside a chat now marks the words, counts matches and can look further back.
+- A picture, voice note or file that is being sent shows how much has gone. Not shown on Flutter web.
+
 ## 0.43.0
 
 - `EngageMessenger.open` opens the new messenger: chats, calls, updates and help, a new composer, voice calls, screen sharing with a red stop bar, and a short walkthrough. Phone and tablet, light and dark. `EngageChatScreen`, `EngageSupportChat` and `EngageInbox` work as before. The messenger needs a server with the messenger endpoints; the older chat screens work with the server you have.

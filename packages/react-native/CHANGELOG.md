@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.44.0
+
+- The call card in a chat says how the call went (missed, declined, cancelled or not answered).
+- Messenger: pinned chats sit at the top of the list. Pins are kept on the device, for each signed in person.
+- Messenger: search inside a chat, with the words marked, a match count and a button for earlier messages.
+- A picture, voice note or file that is being sent shows how much has gone.
+- Messenger: on tablets and other windows 720 wide or more, the list and the open chat sit side by side.
+- Messenger: long press a message to reply, copy (when you pass `copy`) or delete for everyone; day and sender lines; a virtualised thread; a refused message says Not sent; the keyboard no longer covers the composer; and the Android back button steps out one level.
+- Needs `@ft-engage/sdk` 0.44.0.
+
 ## 0.41.0
 
 - `EngageMessenger`: chats, voice calls, updates, help and a walkthrough in one screen. `EngageScreenShare`: consent, red stop bar, pointer and highlight. Existing exports are unchanged. File, camera and voice buttons use pickers you pass in; calls need `react-native-webrtc` or your own `makeCall`. The messenger needs a server with the messenger endpoints; the older chat screens work with the server you have.

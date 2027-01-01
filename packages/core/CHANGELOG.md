@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.44.0
+
+- `togglePin` and `pins` on `EngageMessengerData`, `searchMessages` and `matchRanges`, and `ChatSnapshot.upload` with the `ProgressChatHttp` interface for transports that can report it. No count is given on the web.
+- `ChatMeta.callReason` says why a call did not connect.
+- Error reports keep more of a long message: up to three parts (`message`, `message_2`, `message_3`) of 256 characters, masked and grouped as before.
+
 ## 0.43.0
 
 - Messenger data for `EngageMessenger`: features, badges, chat history, calls, updates and walkthrough progress, kept in step with the console, with voice call signalling and screen sharing tools.

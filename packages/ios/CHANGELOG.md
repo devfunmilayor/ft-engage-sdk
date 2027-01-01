@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.44.0
+
+- The call card in a chat says how the call went (missed, declined, cancelled or not answered).
+- Messenger: pinned chats sit at the top of the list. Pins are kept on the device, for each signed in person.
+- Messenger: search inside a chat, with the words marked, a match count and a button for earlier messages.
+- A picture, voice note or file that is being sent shows how much has gone. Needs iOS 15; a custom `ChatHttp` can implement `put(_:headers:body:onSent:)`.
+- Messenger: on tablets and other windows 720 wide or more, the list and the open chat sit side by side.
+- Error reports keep more of a long message: up to three parts (`message`, `message_2`, `message_3`) of 256 characters, masked and grouped as before.
+
 ## 0.43.0
 
 - Nothing on the messenger is read as screen text, and a tap there carries no words. Replay pictures are not changed by this.
