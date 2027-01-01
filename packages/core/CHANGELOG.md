@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.45.0
+
+- Help articles, topics, muting one chat and a chat copy by email: `ChatTopicChoice`, `topics`, `mute`, `mutedChats` and `emailCopy` on `MessengerFeatures`; `setChatMuted` and `emailChat` on `EngageMessengerData`; `help`, `helpArticle` and `helpFeedback` on `MessengerApi`.
+- `FtEngageChat.send` takes a `topicId`.
+- All four are off unless the project switches them on, and need a server with these endpoints.
+
 ## 0.44.0
 
 - `FtEngageChat.react`, `chatReactions` and `ChatMessage.reactions`; `loadTickets`, `ticket` and `TicketItem` on `EngageMessengerData`.

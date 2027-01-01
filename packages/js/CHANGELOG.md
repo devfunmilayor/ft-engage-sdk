@@ -1,8 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.45.0
 
+- Messenger: the help articles your team published fill the Help tab, with search and a way to say whether an article helped. A help source you pass is still used instead.
+- Messenger: customers pick one of the project's topics before a new chat, which places it in the right queue.
+- Messenger: one chat can be muted on its own.
+- Messenger: a signed in customer can have a chat emailed to them (Email me a copy).
+- All four are off unless the project switches them on, and need a server with these endpoints.
+- `FtEngageChat.send` takes a `topicId`.
 - Screen replay marks the tap that completes a rage burst, as Flutter does. A rage burst is now the same on every SDK: three taps within a second and 48 logical pixels, reported once until the taps pause.
+- This changes when `ui.rage_tap` is sent, so rage tap counts may differ from earlier releases.
 
 ## 0.44.0
 
