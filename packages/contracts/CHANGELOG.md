@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.45.0
 
 - Messenger: new `chat_help`, `chat_help_article` and `chat_mute_request` schemas. `chat_features` may carry `topics`, `mute`, `mutedChats` and `emailCopy`, and `chat_send` a `topicId` on the message that opens a chat. All are optional, and every feature is off unless the project switches it on. Deploy the server with these before an app uses them.
 

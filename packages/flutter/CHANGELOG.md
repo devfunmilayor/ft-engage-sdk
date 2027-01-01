@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.45.0
+
+- Messenger: the help articles your team published fill the Help tab, with search and a way to say whether an article helped. A help source you pass is still used instead.
+- Messenger: customers pick one of the project's topics before a new chat, which places it in the right queue. Topics you pass in the options are used instead.
+- Messenger: one chat can be muted on its own.
+- Messenger: a signed in customer can have a chat emailed to them (Email me a copy).
+- All four are off unless the project switches them on, and need a server with these endpoints.
+- `EngageHelpArticle` has a `body`.
+- Needs ft_engage_core 0.45.0.
+
 ## 0.44.0
 
 - Messenger: customers see the tickets the team raised on their chats, with status, expected time, history and a way back to the chat.

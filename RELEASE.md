@@ -1,4 +1,4 @@
-# Releasing v0.44.0
+# Releasing v0.45.0
 
 How versions and tags work is in [docs/versioning.md](docs/versioning.md). Run every command from a clean checkout of `main`.
 
@@ -6,18 +6,18 @@ How versions and tags work is in [docs/versioning.md](docs/versioning.md). Run e
 
 | Package | Last published | This release | Published by |
 |---|---|---|---|
-| `ft_engage_core`, `ft_engage_flutter`, `ft_engage_calls`, `ft_engage_firebase` | 0.43.0 | 0.44.0 | pub.dev |
-| `@ft-engage/sdk` | 0.41.0 | 0.44.0 | npm |
-| `@ft-engage/react-native` | 0.41.0 | 0.44.0 | npm |
-| iOS `FtEngage`, Android | 0.43.0 | 0.44.0 | tag `v0.44.0` |
+| `ft_engage_core`, `ft_engage_flutter`, `ft_engage_calls`, `ft_engage_firebase` | 0.44.0 | 0.45.0 | pub.dev |
+| `@ft-engage/sdk` | 0.41.0 | 0.45.0 | npm |
+| `@ft-engage/react-native` | 0.41.0 | 0.45.0 | npm |
+| iOS `FtEngage`, Android | 0.44.0 | 0.45.0 | tag `v0.45.0` |
 
-Not released, because they did not change: `@ft-engage/node`, Unity and the Python, Go and PHP server libraries. The web and React Native packages move from 0.41.0 straight to 0.44.0, so that their numbers match the other app SDKs.
+Not released, because they did not change: `@ft-engage/node`, Unity and the Python, Go and PHP server libraries. 0.44.0 was not published to npm, so the web and React Native packages move from 0.41.0 straight to 0.45.0, which also carries the 0.44.0 changes.
 
 ## Before you publish
 
 - [ ] `main` holds this release and the checks in [CONTRIBUTING.md](CONTRIBUTING.md) pass.
 - [ ] You are signed in: `dart pub token list`, `npm whoami`.
-- [ ] The server has the ticket and reaction endpoints and the `chat_*` schemas of this release. Tickets and reactions stay hidden until the project switches them on.
+- [ ] The server has the help, mute and chat copy endpoints and the `chat_*` schemas of this release. Help articles, topics, per chat mute and the emailed copy stay hidden until the project switches them on.
 
 ## Publish, in this order
 
@@ -36,16 +36,13 @@ Not released, because they did not change: `@ft-engage/node`, Unity and the Pyth
    ```
 3. Tag.
    ```bash
-   git tag v0.44.0
-   git push origin v0.44.0
+   git tag v0.45.0
+   git push origin v0.45.0
    ```
-4. Ask JitPack for the Android build and wait for it to pass: <https://jitpack.io/#devfunmilayor/ft-engage-sdk/v0.44.0>.
-5. Write the GitHub release for `v0.44.0` with the notes below.
+4. Ask JitPack for the Android build and wait for it to pass: <https://jitpack.io/#devfunmilayor/ft-engage-sdk/v0.45.0>.
+5. Write the GitHub release for `v0.45.0` with the notes below.
 
 ## Notes for iOS and Android
 
-- The messenger can show the tickets the team raised on a chat, and customers can react to messages. Both are off unless the project switches them on.
-- Chats can be pinned and searched, and on tablets and wide windows the list and the open chat sit side by side.
-- A picture, voice note or file that is being sent shows how much has gone.
-- The call card in a chat says how the call went.
-- Error reports keep more of a long message.
+- The messenger can show the help articles your team published, ask for a topic before a new chat, mute one chat and email a signed in customer a copy of a chat. All are off unless the project switches them on.
+- A rage tap is now 3 taps within a second and 48 logical pixels, as on Flutter. This changes when `ui.rage_tap` is sent, and screen replay marks the tap that completes the burst.

@@ -16,7 +16,7 @@ dependencyResolutionManagement {
 
 ```kotlin
 dependencies {
-    implementation("com.github.devfunmilayor:ft-engage-sdk:v0.44.0")
+    implementation("com.github.devfunmilayor:ft-engage-sdk:v0.45.0")
 }
 ```
 

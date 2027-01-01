@@ -49,7 +49,7 @@ The server keeps the first secret each install presents. After that the install'
 | `session.started`, `session.ended` | After 30 minutes without activity a new session starts | `sid` |
 | `screen.viewed` | A screen or route opens | `sid`, `from` (the previous screen) |
 | `screen.changed` | What is on screen meaningfully changes (where the platform can read it) | `sid`, `title`, `texts`, `buttons`, `fields`, `errors`, `dialog`, counts |
-| `ui.tap`, `ui.rage_tap` | Taps, and 3 or more taps in one place within a second | `sid`, `x`, `y` (0 to 1), `label`, `dead` |
+| `ui.tap`, `ui.rage_tap` | Taps, and 3 taps within a second and 48 logical pixels, once until the taps pause | `sid`, `x`, `y` (0 to 1), `label`, `dead` |
 | `ui.error_shown` | An error message appears on screen | `sid`, `where`, `message`, `field` |
 | `app.error` | An uncaught error or crash | `sid`, `type`, `message`, `frames`, `signature`, `fatal`, `trail`, `source` |
 | `link.opened` | The app opens from a link | `url_host`, `source`, `medium`, `campaign`, `click_id_type` |
