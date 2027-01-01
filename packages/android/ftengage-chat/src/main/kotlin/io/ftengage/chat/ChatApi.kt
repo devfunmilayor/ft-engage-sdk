@@ -154,6 +154,6 @@ internal class ChatApi(
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     private companion object {
-        val PAUSED_PATHS = listOf("/v1/chat/state", "/v1/chat/inbox", "/v1/chat/tour")
+        val PAUSED_PATHS = listOf("/v1/chat/state", "/v1/chat/inbox", "/v1/chat/tour", "/v1/chat/help")
     }
 }

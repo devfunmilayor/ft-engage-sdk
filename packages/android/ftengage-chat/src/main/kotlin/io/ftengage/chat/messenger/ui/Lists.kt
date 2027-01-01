@@ -220,7 +220,9 @@ internal fun HelpTab(c: MessengerColors, help: EngageHelpSource?, onClose: (() -
 }
 
 @Composable
-internal fun ArticleView(c: MessengerColors, a: HelpArticle, onBack: () -> Unit, help: EngageHelpSource?, onChat: (() -> Unit)?) {
+internal fun ArticleView(c: MessengerColors, entry: HelpArticle, onBack: () -> Unit, help: EngageHelpSource?, onChat: (() -> Unit)?) {
+    var a by remember(entry.id) { mutableStateOf(entry) }
+    LaunchedEffect(entry.id) { runCatching { help?.article(entry.id) }.getOrNull()?.let { a = it } }
     val scope = rememberCoroutineScope()
     var answered by remember(a.id) { mutableStateOf<Boolean?>(null) }
     fun answer(yes: Boolean) {
@@ -232,6 +234,7 @@ internal fun ArticleView(c: MessengerColors, a: HelpArticle, onBack: () -> Unit,
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(a.title, color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             if (a.summary.isNotEmpty()) Text(a.summary, color = c.ink, fontSize = 16.sp)
+            a.body.forEach { line -> Text(line, color = c.ink, fontSize = 16.sp) }
             a.steps.forEachIndexed { i, step -> Text("${i + 1}. $step", color = c.ink, fontSize = 16.sp) }
             Text(if (answered == true) "Thank you." else "Did this answer it?", color = c.muted)
             if (answered == null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

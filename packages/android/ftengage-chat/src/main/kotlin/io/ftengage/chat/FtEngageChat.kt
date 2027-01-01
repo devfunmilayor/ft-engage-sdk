@@ -35,13 +35,13 @@ class FtEngageChat internal constructor(
     /** Everything the chat screen draws; collect it. */
     val snapshot: StateFlow<ChatSnapshot> = state.asStateFlow()
 
-    private class Outgoing(val clientId: String, val kind: String, val body: String, val replyTo: String?, val at: String, val media: Media? = null) {
+    private class Outgoing(val clientId: String, val kind: String, val body: String, val replyTo: String?, val at: String, val media: Media? = null, val topicId: String? = null) {
         class Media(val bytes: ByteArray, val type: String, val extra: ChatAttachment)
 
-        fun toJson(): JSONObject = JSONObject().put("clientId", clientId).put("kind", kind).put("body", body).put("at", at).apply { replyTo?.let { put("replyTo", it) } }
+        fun toJson(): JSONObject = JSONObject().put("clientId", clientId).put("kind", kind).put("body", body).put("at", at).apply { replyTo?.let { put("replyTo", it) }; topicId?.let { put("topicId", it) } }
 
         companion object {
-            fun from(o: JSONObject) = Outgoing(o.optString("clientId"), o.optString("kind", "text"), o.optString("body"), o.optStringOrNull("replyTo"), o.optString("at"))
+            fun from(o: JSONObject) = Outgoing(o.optString("clientId"), o.optString("kind", "text"), o.optString("body"), o.optStringOrNull("replyTo"), o.optString("at"), topicId = o.optStringOrNull("topicId"))
         }
     }
 
@@ -284,10 +284,11 @@ class FtEngageChat internal constructor(
     }
 
     /** Sends text. Works offline: it shows at once with a clock and goes when the network is back. */
-    fun send(text: String, replyTo: String? = null) {
+    /** A [topicId] from the project's topics places the chat the message opens. */
+    fun send(text: String, replyTo: String? = null, topicId: String? = null) {
         val body = text.trim()
         if (body.isEmpty() || state.value.conversation?.ended == true) return
-        queue(Outgoing(newClientId(), "text", body, replyTo, nowIso()))
+        queue(Outgoing(newClientId(), "text", body, replyTo, nowIso(), topicId = topicId))
     }
 
     /** Sends a picture, voice note or PDF that the screen already compressed. */
@@ -402,6 +403,7 @@ class FtEngageChat internal constructor(
                     body.put("attachment", m.extra.copy(key = key, size = m.bytes.size).toJson())
                 }
                 conversationId?.let { body.put("conversationId", it) }
+                if (conversationId == null) o.topicId?.let { body.put("topicId", it) }
                 val page = try {
                     api.call("POST", "/v1/chat/messages", body)
                 } catch (e: ChatProblem) {

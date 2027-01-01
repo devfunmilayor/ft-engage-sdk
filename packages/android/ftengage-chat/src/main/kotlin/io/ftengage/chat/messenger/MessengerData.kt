@@ -258,6 +258,60 @@ class MessengerData(
         set { it.copy(pins = List(a.length()) { i -> a.optString(i) }.toSet()) }
     }
 
+    /** Silences one chat on this device. Shown at once and put back if refused. */
+    suspend fun setChatMuted(conversationId: String, muted: Boolean): Boolean {
+        fun show(on: Boolean) = set {
+            it.copy(features = it.features.copy(mutedChats = if (on) it.features.mutedChats + conversationId else it.features.mutedChats - conversationId))
+        }
+        show(muted)
+        return try {
+            chat.api.call("PUT", "/v1/chat/conversations/${enc(conversationId)}/mute", JSONObject().put("muted", muted))
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            show(!muted)
+            false
+        }
+    }
+
+    /** Asks for a copy by email. Returns the line to show the customer. */
+    suspend fun emailChat(conversationId: String): String = try {
+        chat.api.call("POST", "/v1/chat/conversations/${enc(conversationId)}/email", JSONObject())
+        "Sent. Check your email."
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: ChatProblem) {
+        when (e.message) {
+            "no_email" -> "There is no email address on your account."
+            "rate_limited" -> "A copy was sent a little while ago. Try again later."
+            else -> "The copy could not be sent."
+        }
+    } catch (e: Exception) {
+        "The copy could not be sent. Check your network."
+    }
+
+    /** The Help tab fed by the articles the team published, for an app with no source of its own. */
+    val servedHelp: EngageHelpSource = object : EngageHelpSource {
+        override suspend fun search(query: String): List<HelpArticle> {
+            val path = if (query.isEmpty()) "/v1/chat/help" else "/v1/chat/help?q=${enc(query)}"
+            val found = chat.api.call("GET", path).optJSONArray(if (query.isEmpty()) "mostRead" else "articles") ?: return emptyList()
+            return (0 until found.length()).mapNotNull { found.optJSONObject(it) }.map(::article)
+        }
+
+        override suspend fun article(articleId: String): HelpArticle = article(chat.api.call("GET", "/v1/chat/help/${enc(articleId)}"))
+
+        override suspend fun helpful(articleId: String, yes: Boolean) {
+            chat.api.call("POST", "/v1/chat/help/${enc(articleId)}/feedback", JSONObject().put("helpful", yes))
+        }
+    }
+
+    private fun lines(a: JSONArray?) = a?.let { (0 until it.length()).map(it::optString) }.orEmpty()
+
+    private fun article(o: JSONObject) = HelpArticle(
+        o.optString("id"), o.optString("title"), o.optString("topic"), o.optString("summary"), lines(o.optJSONArray("steps")), lines(o.optJSONArray("body")),
+    )
+
     /** Keeps a chat at the top of the list on this device. */
     fun togglePin(conversationId: String) {
         set { it.copy(pins = if (conversationId in it.pins) it.pins - conversationId else it.pins + conversationId) }

@@ -55,6 +55,11 @@ internal class ChatExtras(
     val pinned: Boolean = false,
     val onPin: () -> Unit = {},
     val reactions: Boolean = false,
+    /** Null when one chat cannot be muted on its own. */
+    val muted: Boolean? = null,
+    val onMute: () -> Unit = {},
+    /** Present when the signed in person can have this chat emailed to them. */
+    val onEmail: (() -> Unit)? = null,
 )
 
 internal val LocalChatExtras = compositionLocalOf<ChatExtras?> { null }

@@ -199,6 +199,9 @@ fun EngageChatScreen(
                     )
                     if (extras != null) DropdownMenuItem(text = { Text("Search in this chat") }, onClick = { menu = false; search = "" })
                     if (extras != null && c != null) DropdownMenuItem(text = { Text(if (extras.pinned) "Unpin chat" else "Pin chat") }, onClick = { menu = false; extras.onPin() })
+                    if (c != null && extras?.muted != null) DropdownMenuItem(text = { Text(if (extras.muted) "Unmute this chat" else "Mute this chat") }, onClick = { menu = false; extras.onMute() })
+                    val email = extras?.onEmail
+                    if (c != null && email != null) DropdownMenuItem(text = { Text("Email me a copy") }, onClick = { menu = false; email() })
                     if (c != null && !c.ended) DropdownMenuItem(text = { Text("End chat") }, onClick = { menu = false; scope.launch { chat.end() } })
                 }
             }
