@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.44.0
+
+- The call card in a chat says how the call went (missed, declined, cancelled or not answered). The web chats now show the card, with a call back button.
+- Messenger: pinned chats sit at the top of the list. Pins are kept on the device, for each signed in person.
+- Messenger: search inside a chat, with the words marked, a match count and a button for earlier messages. The thread header now has a More menu with search, pin and end chat; Talk to a person sits under the conversation.
+- A picture, voice note or file that is being sent shows how much has gone. Pass `put` to report it through your own uploader; with your own `fetch` and no `put`, none is shown.
+- Messenger: on tablets and other windows 720 wide or more, the list and the open chat sit side by side. The web panel has a button to expand it, and a `wide` option to start that way.
+- `searchMessages`, `markMatches`, `callCardTitle` and `callCardAlert` are exported.
+- Error reports keep more of a long message: up to three parts (`message`, `message_2`, `message_3`) of 256 characters, masked and grouped as before.
+
 ## 0.41.0
 
 - Web messenger: `startMessenger` from `@ft-engage/sdk/web` adds chats with history and search, voice calls (received, missed, dialled), updates, optional help articles and a walkthrough, and stays in step with the console. Switched off features are hidden. `startChatWidget` is unchanged. The messenger needs a server with the messenger endpoints; the older chat screens work with the server you have.
