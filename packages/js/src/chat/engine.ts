@@ -109,7 +109,20 @@ export class FtEngageChat {
     void this.saveCache();
   }
 
+  /** What is kept on the device belongs to whoever was signed in when it was written. */
+  private async forgetOthers() {
+    const owner = await this.store.get('chat.owner');
+    const user = this.opts.user?.id ?? '';
+    if (owner === user) return;
+    if (owner) {
+      await this.store.remove('chat.cache');
+      await this.store.remove('chat.outbox');
+    }
+    await this.store.set('chat.owner', user);
+  }
+
   private async loadCache() {
+    await this.forgetOthers();
     const raw = await this.store.get('chat.cache');
     const outbox = await this.store.get('chat.outbox');
     if (outbox) this.outbox = JSON.parse(outbox) as Outgoing[];

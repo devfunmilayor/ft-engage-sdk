@@ -61,6 +61,8 @@ export class MessengerData {
   private again: ReturnType<typeof setTimeout> | null = null;
   private drops = 0;
   private disposed = false;
+  /** The server refused the lists of this customer, whatever else it answers. */
+  private listRefused = false;
   link: ChatLink | null = null;
 
   constructor(chat: FtEngageChat, options: MessengerDataOptions = {}) {
@@ -80,6 +82,7 @@ export class MessengerData {
   private set(patch: Partial<MessengerSnapshot>) {
     if (this.disposed) return;
     this.snapshot = { ...this.snapshot, ...patch };
+    if (this.listRefused && this.snapshot.status === 'ready') this.snapshot = { ...this.snapshot, status: 'signin' };
     for (const fn of this.listeners) fn(this.snapshot);
   }
 
@@ -89,6 +92,13 @@ export class MessengerData {
     await this.loadState();
     await this.pushTour();
     this.listen();
+  }
+
+  /** Reads everything again, for the "Try again" button. */
+  async reload(): Promise<void> {
+    await this.chat.refresh();
+    await this.loadState();
+    if (this.snapshot.features.history) await this.loadHistory();
   }
 
   private listen() {
@@ -146,11 +156,13 @@ export class MessengerData {
   private async guard(work: () => Promise<void>): Promise<void> {
     try {
       await work();
-      if (this.snapshot.status === 'offline' || this.snapshot.status === 'loading') this.set({ status: 'ready' });
+      if (['offline', 'loading', 'signin'].includes(this.snapshot.status)) this.set({ status: 'ready' });
     } catch (e) {
       if (e instanceof ChatPaused) this.set({ status: 'paused' });
-      else if (signInNeeded(e)) this.set({ status: 'signin' });
-      else if (e instanceof ChatProblem && e.message.endsWith('_off')) await this.loadState();
+      else if (signInNeeded(e)) {
+        this.listRefused = true;
+        this.set({ status: 'signin' });
+      } else if (e instanceof ChatProblem && e.message.endsWith('_off')) await this.loadState();
       else if (e instanceof ChatProblem && (e.status === 404 || e.status === 501)) this.set({ status: 'ready' });
       else this.set({ status: 'offline' });
     }
@@ -195,6 +207,7 @@ export class MessengerData {
       const q = new URLSearchParams({ ...(query ? { q: query } : {}), ...(more && this.snapshot.historyCursor ? { cursor: this.snapshot.historyCursor } : {}) }).toString();
       const j = await this.call('GET', `/v1/chat/history${q ? `?${q}` : ''}`);
       const chats = (j.chats as HistoryItem[] | undefined) ?? [];
+      this.listRefused = false;
       this.set({ query, history: more ? [...(this.snapshot.history ?? []), ...chats] : chats, historyCursor: (j.nextCursor as string | null) ?? null });
       if (this.agentsStale) clearTimeout(this.agentsStale);
       this.agentsStale = setTimeout(() => this.set({ history: this.snapshot.history?.map((h) => ({ ...h, agentOnline: null })) ?? null }), this.options.presenceMs ?? 90_000);
@@ -247,6 +260,7 @@ export class MessengerData {
       const j = await this.call('GET', `/v1/chat/calls?${q}`);
       if (this.snapshot.filter !== filter) return;
       const calls = (j.calls as CallItem[] | undefined) ?? [];
+      this.listRefused = false;
       this.set({ calls: more ? [...(this.snapshot.calls ?? []), ...calls] : calls, callsCursor: (j.nextCursor as string | null) ?? null });
     });
   }

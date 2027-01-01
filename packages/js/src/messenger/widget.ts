@@ -212,7 +212,9 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
         filter = f;
         draw();
       }),
-      shown.length ? chatRows(shown, detail?.kind === 'chat' ? (detail.id ?? c?.id ?? null) : null, openChat, s.pins) : rows.length || query ? blank('Nothing found', 'Try another word or filter.') : blank('No chats yet', 'Ask us anything. Your messages stay here.', 'Start a chat', newChat),
+      !rows.length && s.features.history && s.history === null
+        ? s.status === 'offline' ? blank('Chats could not be loaded', 'Check your connection and try again.', 'Try again', () => void data.reload()) : blank('Loading', 'One moment.')
+        : shown.length ? chatRows(shown, detail?.kind === 'chat' ? (detail.id ?? c?.id ?? null) : null, openChat, s.pins) : rows.length || query ? blank('Nothing found', 'Try another word or filter.') : blank('No chats yet', 'Ask us anything. Your messages stay here.', 'Start a chat', newChat),
     ];
   };
 
@@ -221,7 +223,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
     const stopped = s.status === 'paused' || s.status === 'signin';
     if ((tab === 'chats' && !s.features.chats) || (stopped && (tab === 'chats' || tab === 'calls'))) {
       const team = s.theme?.teamName ?? 'Support';
-      return [header(TITLES[tab], closeButton()), s.status === 'signin' ? blank('Sign in to chat', `Sign in again to reach ${team}.`) : blank(stopped ? `${team} chat is paused` : 'Chat is not available', 'Your history is safe. Help articles and updates still work.')];
+      return [header(TITLES[tab], closeButton()), s.status === 'signin' ? blank('Chats could not be opened', `We could not confirm your account with ${team}. Your history is safe.`, 'Try again', () => void data.reload()) : blank(stopped ? `${team} chat is paused` : 'Chat is not available', 'Your history is safe. Help articles and updates still work.')];
     }
     if (tab === 'chats') return chatsPane();
     if (tab === 'calls') return [header('Calls', closeButton()), ...callsView(s, (f) => void data.loadCalls(f), canCall() ? (id) => void placeCall(id) : null, openChat)];
