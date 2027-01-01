@@ -105,7 +105,11 @@ export interface ChatConduct {
   text: string;
 }
 
+export type ChatPut = (url: string, headers: Record<string, string>, body: Uint8Array | Blob, onSent: (fraction: number) => void) => Promise<number>;
+
 export interface ChatSnapshot {
+  /** How far the picture, voice note or file being sent has got. */
+  upload?: { clientId: string; percent: number } | null;
   status: 'loading' | 'ready' | 'paused' | 'off' | 'offline' | 'error';
   theme: ChatTheme;
   options: { dataSaver: boolean; blockScreenshots: boolean };

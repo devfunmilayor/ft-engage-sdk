@@ -49,7 +49,7 @@ export 'src/timezone.dart';
 export 'src/trail.dart';
 export 'src/transport.dart';
 export 'src/chat/chat_api.dart'
-    show ChatHttp, DefaultChatHttp, ChatPaused, ChatProblem;
+    show ChatHttp, ProgressChatHttp, DefaultChatHttp, ChatPaused, ChatProblem;
 export 'src/chat/chat_engine.dart' show FtEngageChat, FtEngageChatMessenger;
 export 'src/chat/chat_models.dart';
 export 'src/chat/documents.dart';

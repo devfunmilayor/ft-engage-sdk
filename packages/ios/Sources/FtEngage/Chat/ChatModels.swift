@@ -209,6 +209,12 @@ public struct ChatConduct: Sendable, Equatable, Decodable {
     public var strict: Bool { level == "strict" }
 }
 
+/// How far the picture, voice note or file being sent has got.
+public struct ChatUpload: Sendable, Equatable {
+    public var clientId: String
+    public var percent: Int
+}
+
 public struct ChatSnapshot: Sendable, Equatable {
     public var status = "loading"
     public var theme = ChatTheme()
@@ -219,6 +225,7 @@ public struct ChatSnapshot: Sendable, Equatable {
     public var earlier: [ChatConversation] = []
     public var agentTyping: String?
     public var hasOlder = false
+    public var upload: ChatUpload?
     public var error: String?
     /// Screen sharing: `asked` (the team asked to see this app's screen) or `on` (sharing).
     public var screen: String?

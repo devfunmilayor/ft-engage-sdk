@@ -152,6 +152,7 @@ internal fun ChatBubble(
                     Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         if (m.masked) Icon(Icons.Rounded.Shield, "Sensitive details hidden", tint = p.faint, modifier = Modifier.size(12.dp))
                         Text(ChatWords.clock(m.time), fontSize = 11.sp, color = p.faint)
+                        snap.upload?.takeIf { m.pending && it.clientId == m.clientId }?.let { Text("Uploading ${it.percent}%", fontSize = 11.sp, color = p.faint) }
                         if (m.mine) Ticks(m, snap.conversation, p)
                     }
                 }

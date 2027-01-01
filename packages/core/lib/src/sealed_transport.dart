@@ -150,7 +150,7 @@ class _Key {
   final int skew;
 }
 
-class SealedChatHttp implements ChatHttp {
+class SealedChatHttp implements ProgressChatHttp {
   SealedChatHttp(this._plain, this._sealed);
 
   final ChatHttp _plain;
@@ -186,4 +186,17 @@ class SealedChatHttp implements ChatHttp {
   @override
   Future<int> put(Uri url, Map<String, String> headers, Uint8List bytes) =>
       _plain.put(url, headers, bytes);
+
+  @override
+  Future<int> putReporting(
+    Uri url,
+    Map<String, String> headers,
+    Uint8List bytes,
+    void Function(int sent) onSent,
+  ) {
+    final plain = _plain;
+    return plain is ProgressChatHttp
+        ? plain.putReporting(url, headers, bytes, onSent)
+        : plain.put(url, headers, bytes);
+  }
 }

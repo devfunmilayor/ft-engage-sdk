@@ -1,4 +1,5 @@
 import { isSealed, sealedFetch } from '../sealed_fetch.ts';
+import { xhrPut } from './put.ts';
 import { sealRequired } from '../seal_policy.ts';
 import type { SealPolicy } from '../seal_policy.ts';
 import type { KeyValueStorage } from '../storage.ts';
@@ -14,7 +15,7 @@ const permanent = (e: ChatProblem) => e.status >= 400 && e.status < 500 && ![401
 const sessionRefused = (e: unknown): e is ChatProblem => e instanceof ChatProblem && (e.message === 'identity_required' || e.message === 'device_proof_required');
 import { ChatLink } from './link.ts';
 import { mergeMessages, newClientId } from './merge.ts';
-import type { ChatAttachment, ChatConversation, ChatMessage, ChatSnapshot, ChatUser, Fetch } from './types.ts';
+import type { ChatAttachment, ChatConversation, ChatMessage, ChatPut, ChatSnapshot, ChatUser, Fetch } from './types.ts';
 
 export interface ChatOptions extends SealPolicy {
   chatKey: string;
@@ -27,6 +28,8 @@ export interface ChatOptions extends SealPolicy {
   deviceSecret?: string;
   user?: ChatUser;
   fetch?: Fetch;
+  /** Uploads media and says how much has gone. Used in place of `fetch` for uploads. */
+  put?: ChatPut;
   openSocket?: (url: string) => Socket;
 }
 
@@ -79,6 +82,7 @@ export class FtEngageChat {
     const globalFetch = ((url, init) => (globalThis as unknown as { fetch: Fetch }).fetch(url, init)) as Fetch;
     const doFetch: Fetch = opts.fetch && (!sealRequired(opts) || isSealed(opts.fetch)) ? opts.fetch : (sealedFetch(opts.endpoint, (opts.fetch ?? globalFetch) as never, undefined, opts) as unknown as Fetch);
     const api = new ChatApi(opts.endpoint, opts.chatKey, installId, opts.user, doFetch);
+    api.put = opts.put ?? (opts.fetch ? undefined : xhrPut());
     api.deviceSecret = opts.deviceSecret ?? (opts.installId ? await storedDeviceSecret(store) : await deviceSecret(store));
     api.notify = (await store.get('chat.notify')) !== '0';
     const chat = new FtEngageChat(api, store, opts);
@@ -295,6 +299,12 @@ export class FtEngageChat {
     this.queue({ clientId: newClientId(), kind, body: caption.trim(), replyTo, at: new Date().toISOString(), media: { bytes, type, extra } });
   }
 
+  /** Steps of five, so a large file does not redraw the chat for every packet. */
+  private uploaded(clientId: string, fraction: number) {
+    const percent = Math.min(100, Math.floor((fraction * 100) / 5) * 5);
+    if (this.snap.upload?.clientId !== clientId || this.snap.upload.percent !== percent) this.set({ upload: { clientId, percent } });
+  }
+
   private async flush(): Promise<void> {
     if (this.flushing || this.snap.status === 'paused' || this.snap.status === 'off') return;
     this.flushing = true;
@@ -307,7 +317,8 @@ export class FtEngageChat {
         let out: Awaited<ReturnType<ChatApi['send']>>;
         try {
           if (o.media) {
-            const up = await this.api.upload(conversationId, o.kind, o.media.type, o.media.bytes);
+            const up = await this.api.upload(conversationId, o.kind, o.media.type, o.media.bytes, (fraction) => this.uploaded(o.clientId, fraction));
+            this.set({ upload: null });
             conversationId = up.conversationId;
             attachment = { ...o.media.extra, key: up.key };
           }
@@ -339,6 +350,7 @@ export class FtEngageChat {
       }
     } finally {
       this.flushing = false;
+      if (this.snap.upload) this.set({ upload: null });
     }
   }
 

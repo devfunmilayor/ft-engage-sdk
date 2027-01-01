@@ -37,6 +37,7 @@ public final class FtEngageChat: ObservableObject {
     let store: EngageStorage
     let liveEndpoint: URL?
     private var outbox: [Outgoing] = []
+    private var sendingUpload: String?
     private var flushing = false
     private var failures = 0
     private var visible = false
@@ -280,6 +281,10 @@ public final class FtEngageChat: ObservableObject {
         }
     }
 
+    private func uploaded(_ next: ChatUpload) {
+        if sendingUpload == next.clientId, snapshot.upload != next { update { $0.upload = next } }
+    }
+
     private func queue(_ o: Outgoing) {
         outbox.append(o)
         saveOutbox()
@@ -398,7 +403,16 @@ public final class FtEngageChat: ObservableObject {
                 var body: [String: Any] = ["clientId": o.clientId, "kind": o.kind, "body": o.body]
                 if let r = storedId(o.replyTo) { body["replyTo"] = r }
                 if let m = o.media {
-                    let up = try await api.upload(conversationId, kind: o.kind, type: m.type, bytes: m.bytes)
+                    let up: (conversationId: String, key: String)
+                    do {
+                        defer { sendingUpload = nil; if snapshot.upload != nil { update { $0.upload = nil } } }
+                        sendingUpload = o.clientId
+                        up = try await api.upload(conversationId, kind: o.kind, type: m.type, bytes: m.bytes) { [weak self] sent in
+                            // Steps of five, so a large file does not redraw the chat for every packet.
+                            let next = ChatUpload(clientId: o.clientId, percent: sent * 100 / max(1, m.bytes.count) / 5 * 5)
+                            Task { @MainActor in self?.uploaded(next) }
+                        }
+                    }
                     conversationId = up.conversationId
                     var a = m.extra
                     a.key = up.key

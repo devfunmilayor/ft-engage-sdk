@@ -126,7 +126,7 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
             )
           : null,
       ),
-      txt(`${clock(m.at)}${mine ? ` · ${m.pending ? (m.failed ? 'Waiting for the network' : 'Sending') : read ? 'Read' : 'Delivered'}` : ''}`, { color: c.muted, fontSize: 11.5, textAlign: mine ? 'right' : 'left', marginTop: 2 }),
+      txt(`${clock(m.at)}${mine ? ` · ${m.pending ? (m.failed ? 'Waiting for the network' : snap.upload?.clientId === m.clientId ? `Uploading ${snap.upload?.percent}%` : 'Sending') : read ? 'Read' : 'Delivered'}` : ''}`, { color: c.muted, fontSize: 11.5, textAlign: mine ? 'right' : 'left', marginTop: 2 }),
     );
   };
   return box(

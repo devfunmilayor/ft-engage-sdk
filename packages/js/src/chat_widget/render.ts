@@ -62,6 +62,7 @@ export interface RenderCtx {
   dataSaver: boolean;
   /** Words being searched for, marked in the bubbles. */
   query?: string;
+  upload?: { clientId: string; percent: number } | null;
 }
 
 const quote = (m: ChatMessage, onTap?: () => void) => h('div', { class: 'quote', onclick: onTap }, h('b', {}, who(m)), preview(m));
@@ -139,7 +140,7 @@ export const renderMessage = (m: ChatMessage, first: boolean, ctx: RenderCtx): H
     !m.deleted && m.kind === 'voice' && m.attachment ? voice(m, ctx) : null,
     !m.deleted && m.kind === 'file' && m.attachment ? file(m, ctx) : null,
     ...(!m.deleted && m.body ? markMatches(m.body, ctx.query ?? '').map((p) => (p.match ? h('mark', {}, p.text) : p.text)) : []),
-    h('span', { class: 'meta' }, m.masked ? '🛡 ' : '', clock(m.at), mine ? tick(m, ctx.conversation) : null),
+    h('span', { class: 'meta' }, m.masked ? '🛡 ' : '', clock(m.at), m.pending && ctx.upload && ctx.upload.clientId === m.clientId ? ` Uploading ${ctx.upload.percent}% ` : '', mine ? tick(m, ctx.conversation) : null),
   );
   const reply = h('button', { class: 'reply-btn', 'aria-label': 'Reply', html: icons.reply, onclick: () => ctx.onReply(m) });
   const row = h('div', { class: `row${mine ? ' mine' : ''}${first ? ' first' : ''}`, 'data-id': m.id }, mine ? reply : rep(m, first), bubble, mine ? null : reply);

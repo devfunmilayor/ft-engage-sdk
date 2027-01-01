@@ -1,5 +1,5 @@
 import { DEVICE_SECRET_HEADER } from '../device_secret.ts';
-import type { ChatConduct, ChatConversation, ChatMessage, ChatTheme, ChatUser, Fetch } from './types.ts';
+import type { ChatConduct, ChatConversation, ChatMessage, ChatPut, ChatTheme, ChatUser, Fetch } from './types.ts';
 
 export class ChatPaused extends Error {
   readonly state: string;
@@ -41,6 +41,7 @@ export class ChatApi {
   private readonly now: () => number;
   /** The customer's chat notification switch, sent with each session. */
   notify = true;
+  put: ChatPut | undefined;
   messenger = false;
   private askedAsMessenger = false;
   private askingAsMessenger = false;
@@ -133,11 +134,12 @@ export class ChatApi {
   }
 
   /** Uploads straight to storage with a short-lived link; our servers never see the bytes. */
-  async upload(conversationId: string | null, kind: string, type: string, bytes: Uint8Array | Blob): Promise<{ conversationId: string; key: string }> {
+  async upload(conversationId: string | null, kind: string, type: string, bytes: Uint8Array | Blob, onSent?: (fraction: number) => void): Promise<{ conversationId: string; key: string }> {
     const size = bytes instanceof Uint8Array ? bytes.byteLength : (bytes as Blob).size;
     const link = (await this.call('POST', '/v1/chat/uploads', { ...(conversationId ? { conversationId } : {}), kind, type, size })) as { conversationId: string; key: string; url: string };
-    const put = await this.doFetch(link.url, { method: 'PUT', headers: { 'content-type': type }, body: bytes });
-    if (put.status >= 300) throw new ChatProblem(put.status, 'upload_failed');
+    const headers = { 'content-type': type };
+    const status = onSent && this.put ? await this.put(link.url, headers, bytes, onSent) : (await this.doFetch(link.url, { method: 'PUT', headers, body: bytes })).status;
+    if (status >= 300) throw new ChatProblem(status, 'upload_failed');
     return { conversationId: link.conversationId, key: link.key };
   }
 

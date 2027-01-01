@@ -35,7 +35,39 @@ abstract interface class ChatHttp {
   Future<int> put(Uri url, Map<String, String> headers, Uint8List bytes);
 }
 
-class DefaultChatHttp implements ChatHttp {
+/// A [ChatHttp] that can also say how much of an upload has gone.
+abstract interface class ProgressChatHttp implements ChatHttp {
+  Future<int> putReporting(
+    Uri url,
+    Map<String, String> headers,
+    Uint8List bytes,
+    void Function(int sent) onSent,
+  );
+}
+
+class _CountedPut extends http.BaseRequest {
+  _CountedPut(Uri url, this.bytes, this.onSent) : super('PUT', url) {
+    contentLength = bytes.length;
+  }
+  final Uint8List bytes;
+  final void Function(int sent) onSent;
+
+  @override
+  http.ByteStream finalize() {
+    super.finalize();
+    return http.ByteStream(_chunks());
+  }
+
+  Stream<List<int>> _chunks() async* {
+    for (var at = 0; at < bytes.length; at += 16384) {
+      final end = at + 16384 < bytes.length ? at + 16384 : bytes.length;
+      yield Uint8List.sublistView(bytes, at, end);
+      onSent(end);
+    }
+  }
+}
+
+class DefaultChatHttp implements ProgressChatHttp {
   DefaultChatHttp([http.Client? client]) : _c = client ?? http.Client();
   final http.Client _c;
 
@@ -64,6 +96,21 @@ class DefaultChatHttp implements ChatHttp {
               .put(url, headers: headers, body: bytes)
               .timeout(const Duration(seconds: 120)))
           .statusCode;
+
+  @override
+  Future<int> putReporting(
+    Uri url,
+    Map<String, String> headers,
+    Uint8List bytes,
+    void Function(int sent) onSent,
+  ) async {
+    // A browser takes the whole body before sending, so a count there would be wrong.
+    if (identical(0, 0.0)) return put(url, headers, bytes);
+    final request = _CountedPut(url, bytes, onSent)..headers.addAll(headers);
+    final res = await _c.send(request).timeout(const Duration(seconds: 120));
+    await res.stream.drain<void>();
+    return res.statusCode;
+  }
 }
 
 class ChatSession {
@@ -268,17 +315,21 @@ class ChatApi {
     String? conversationId,
     String kind,
     String type,
-    Uint8List bytes,
-  ) async {
+    Uint8List bytes, {
+    void Function(int sent)? onSent,
+  }) async {
     final link = await call('POST', '/v1/chat/uploads', {
       'conversationId': ?conversationId,
       'kind': kind,
       'type': type,
       'size': bytes.length,
     });
-    final status = await http.put(Uri.parse(link['url'] as String), {
-      'content-type': type,
-    }, bytes);
+    final url = Uri.parse(link['url'] as String);
+    final headers = {'content-type': type};
+    final transport = http;
+    final status = onSent != null && transport is ProgressChatHttp
+        ? await transport.putReporting(url, headers, bytes, onSent)
+        : await transport.put(url, headers, bytes);
     if (status >= 300) throw ChatProblem(status, 'upload_failed');
     return (link['conversationId'] as String, link['key'] as String);
   }

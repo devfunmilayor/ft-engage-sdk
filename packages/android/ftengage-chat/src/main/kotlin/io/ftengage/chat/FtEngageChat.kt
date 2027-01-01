@@ -356,7 +356,17 @@ class FtEngageChat internal constructor(
                     storedId(o.replyTo)?.let { put("replyTo", it) }
                 }
                 o.media?.let { m ->
-                    val (conv, key) = api.upload(conversationId, o.kind, m.type, m.bytes)
+                    var sending = true
+                    val (conv, key) = try {
+                        api.upload(conversationId, o.kind, m.type, m.bytes) { sent ->
+                            // Steps of five, so a large file does not redraw the chat for every packet.
+                            val next = ChatUpload(o.clientId, (sent * 100L / m.bytes.size).toInt() / 5 * 5)
+                            scope.launch { if (sending && state.value.upload != next) update { it.copy(upload = next) } }
+                        }
+                    } finally {
+                        sending = false
+                        if (state.value.upload != null) update { it.copy(upload = null) }
+                    }
                     conversationId = conv
                     body.put("attachment", m.extra.copy(key = key, size = m.bytes.size).toJson())
                 }

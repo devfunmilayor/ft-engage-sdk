@@ -4,6 +4,23 @@ import Foundation
 public protocol ChatHttp: Sendable {
     func send(_ method: String, _ url: URL, headers: [String: String], body: Data?) async throws -> (Int, Data)
     func put(_ url: URL, headers: [String: String], body: Data) async throws -> Int
+    /// Like `put`, telling how many bytes have gone. Called from any thread.
+    func put(_ url: URL, headers: [String: String], body: Data, onSent: @escaping @Sendable (Int) -> Void) async throws -> Int
+}
+
+public extension ChatHttp {
+    func put(_ url: URL, headers: [String: String], body: Data, onSent: @escaping @Sendable (Int) -> Void) async throws -> Int {
+        try await put(url, headers: headers, body: body)
+    }
+}
+
+private final class SentCounter: NSObject, URLSessionTaskDelegate, Sendable {
+    let onSent: @Sendable (Int) -> Void
+    init(_ onSent: @escaping @Sendable (Int) -> Void) { self.onSent = onSent }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        onSent(Int(totalBytesSent))
+    }
 }
 
 public struct URLSessionChatHttp: ChatHttp {
@@ -19,11 +36,21 @@ public struct URLSessionChatHttp: ChatHttp {
     }
 
     public func put(_ url: URL, headers: [String: String], body: Data) async throws -> Int {
+        let (_, response) = try await URLSession.shared.upload(for: Self.upload(url, headers), from: body)
+        return (response as? HTTPURLResponse)?.statusCode ?? 0
+    }
+
+    public func put(_ url: URL, headers: [String: String], body: Data, onSent: @escaping @Sendable (Int) -> Void) async throws -> Int {
+        guard #available(iOS 15.0, *) else { return try await put(url, headers: headers, body: body) }
+        let (_, response) = try await URLSession.shared.upload(for: Self.upload(url, headers), from: body, delegate: SentCounter(onSent))
+        return (response as? HTTPURLResponse)?.statusCode ?? 0
+    }
+
+    private static func upload(_ url: URL, _ headers: [String: String]) -> URLRequest {
         var r = URLRequest(url: url, timeoutInterval: 120)
         r.httpMethod = "PUT"
         headers.forEach { r.setValue($1, forHTTPHeaderField: $0) }
-        let (_, response) = try await URLSession.shared.upload(for: r, from: body)
-        return (response as? HTTPURLResponse)?.statusCode ?? 0
+        return r
     }
 }
 
@@ -155,12 +182,12 @@ final class ChatApi {
     }
 
     /// Uploads straight to storage with a short-lived link; our servers never see the bytes.
-    func upload(_ conversationId: String?, kind: String, type: String, bytes: Data) async throws -> (conversationId: String, key: String) {
+    func upload(_ conversationId: String?, kind: String, type: String, bytes: Data, onSent: @escaping @Sendable (Int) -> Void = { _ in }) async throws -> (conversationId: String, key: String) {
         var body: [String: Any] = ["kind": kind, "type": type, "size": bytes.count]
         if let c = conversationId { body["conversationId"] = c }
         let link = (try JSONSerialization.jsonObject(with: try await post("/v1/chat/uploads", body))) as? [String: Any] ?? [:]
         guard let url = (link["url"] as? String).flatMap(URL.init(string:)), let key = link["key"] as? String, let conv = link["conversationId"] as? String else { throw ChatError.problem(500, "upload_failed") }
-        let status = try await http.put(url, headers: ["content-type": type], body: bytes)
+        let status = try await http.put(url, headers: ["content-type": type], body: bytes, onSent: onSent)
         if status >= 300 { throw ChatError.problem(status, "upload_failed") }
         return (conv, key)
     }
