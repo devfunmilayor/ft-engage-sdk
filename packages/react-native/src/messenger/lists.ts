@@ -236,6 +236,18 @@ export const HelpTab = ({ c, help, onClose, open, chat }: { c: Colors; help: Hel
   );
 };
 
+export const topicsView = (c: Colors, topics: ReadonlyArray<{ id: string; title: string; hint?: string }>, back: () => void, start: (topic?: { id: string; title: string }) => void) =>
+  box(
+    { flex: 1 },
+    backHeader(c, 'What is it about?', back),
+    scroll(
+      [
+        ...topics.map((t) => h(View, { key: t.id }, tap(t.title, () => start(t), { paddingHorizontal: 16, paddingVertical: 12 }, txt(t.title, { color: c.ink, fontWeight: '600' }), t.hint ? txt(t.hint, { color: c.muted, fontSize: 13 }) : null))),
+        h(View, { key: 'other' }, tap('Something else', () => start(), { paddingHorizontal: 16, paddingVertical: 12 }, txt('Something else', { color: c.ink, fontWeight: '600' }))),
+      ],
+    ),
+  );
+
 export const ArticleView = ({ c, article, back, help, chat }: { c: Colors; article: HelpArticle; back: () => void; help: HelpSource | undefined; chat: (() => void) | null }) => {
   const [answered, setAnswered] = useState<boolean | null>(null);
   const answer = (yes: boolean) => {
@@ -250,6 +262,7 @@ export const ArticleView = ({ c, article, back, help, chat }: { c: Colors; artic
         { padding: 16, gap: 12 },
         txt(article.title, { color: c.ink, fontSize: 22, fontWeight: '700' }),
         article.summary ? txt(article.summary, { color: c.ink, fontSize: 16 }) : null,
+        ...(article.body ?? []).map((line, i) => h(View, { key: `body-${i}` }, txt(line, { color: c.ink, fontSize: 16 }))),
         ...article.steps.map((step, i) => h(View, { key: i }, txt(`${i + 1}. ${step}`, { color: c.ink, fontSize: 16 }))),
         txt(answered === true ? 'Thank you.' : 'Did this answer it?', { color: c.muted }),
         answered === null ? box({ flexDirection: 'row', gap: 10 }, button(c, 'Yes', () => answer(true), false, { flex: 1 }), button(c, 'No', () => answer(false), true, { flex: 1 })) : null,

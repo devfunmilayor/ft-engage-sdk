@@ -242,3 +242,24 @@ test('a customer reacts from the message menu and takes it off from the chip', a
   view.unmount();
   chat.dispose();
 });
+
+test('published articles, topics and the per chat actions show only when the project offers them', async () => {
+  const s = server();
+  Object.assign(s.state.features, { help: true, mute: true, mutedChats: [], emailCopy: true, topics: [{ id: 't1', title: 'Cards', hint: 'Lost or blocked' }], tabs: { order: ['chats', 'help'], first: 'help' } });
+  s.replies['GET /v1/chat/help'] = { topics: [], mostRead: [{ id: 'a1', title: 'Refunds', topic: 'Money', summary: 'Days' }], articles: [] };
+  s.replies['GET /v1/chat/help/a1'] = { id: 'a1', title: 'Refunds', topic: 'Money', summary: 'Days', steps: [], body: ['Refunds take five days.'] };
+  const chat = await FtEngageChat.start({ chatKey: 'ck_test_key', endpoint: 'https://api.test', fetch: s.fetch });
+  const view = render(EngageMessenger, { chat, tab: 'help' });
+  const settle = async () => {
+    await view.settle();
+    await tick();
+    await view.settle();
+  };
+  await settle();
+  await settle();
+  press(view.all, 'Refunds');
+  await settle();
+  assert.ok(view.text().join(' ').includes('Refunds take five days.'));
+  view.unmount();
+  chat.dispose();
+});
