@@ -87,11 +87,13 @@ namespace FtEngage
         /// Sends a text. With no connection it is kept and sent again by the next call or RefreshAsync. A refusal
         /// from the server throws EngageChatException and the message is dropped.
         /// </summary>
-        public Task SendAsync(string text, string replyTo = null)
+        public Task SendAsync(string text, string replyTo = null, string topicId = null)
         {
             if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("A message needs some text.");
             var message = new Dictionary<string, object> { { "clientId", Guid.NewGuid().ToString("N") }, { "kind", "text" }, { "body", text } };
             if (replyTo != null) message["replyTo"] = replyTo;
+            // Only a new chat takes a topic.
+            if (topicId != null && (Conversation == null || Conversation.Ended)) message["topicId"] = topicId;
             outbox.Add(message);
             return Flush();
         }

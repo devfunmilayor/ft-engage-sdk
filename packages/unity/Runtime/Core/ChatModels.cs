@@ -1,9 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace FtEngage
 {
+    public sealed class EngageReaction
+    {
+        public string Emoji;
+        /// <summary>The player's own, not the team's.</summary>
+        public bool Mine;
+    }
+
     public sealed class EngageChatMessage
     {
         public string Id;
@@ -18,6 +26,8 @@ namespace FtEngage
         public string ClientId;
         public bool Deleted;
         public DateTimeOffset At;
+        /// <summary>One per side. Empty while the project has reactions off.</summary>
+        public List<EngageReaction> Reactions = new List<EngageReaction>();
 
         public bool Mine => Author == "customer";
 
@@ -31,6 +41,7 @@ namespace FtEngage
             Body = ChatJson.Text(json, "body") ?? "",
             ReplyTo = ChatJson.Text(json, "replyTo"),
             ClientId = ChatJson.Text(json, "clientId"),
+            Reactions = ChatJson.Maps(json, "reactions").Select(r => new EngageReaction { Emoji = ChatJson.Text(r, "emoji"), Mine = ChatJson.Text(r, "by") == "customer" }).ToList(),
             Deleted = json.GetValueOrDefault("deleted") is bool deleted && deleted,
             At = DateTimeOffset.TryParse(ChatJson.Text(json, "at"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : default,
         };

@@ -75,7 +75,7 @@ _ = chat.ListenAsync();             // live replies, once there is a conversatio
 await chat.MarkReadAsync();
 ```
 
-`TalkToPersonAsync`, `EndAsync`, `RateAsync` and `StartNewChat` do what they say. A message written offline is kept in memory until the game closes and goes with the next call. `ListenAsync` returns when the connection closes, so call it again while the screen is open, and `StopListening` when it closes. Set `LiveEndpoint` in the config when your live address differs from the API address. WebGL has no .NET socket, so pass your own `IEngageSocketFactory` there. None of this has been run inside Unity or against a real server.
+`TalkToPersonAsync`, `EndAsync`, `RateAsync` and `StartNewChat` do what they say. `FeaturesAsync` says what the project has switched on, and `ReactAsync`, `SetMutedAsync`, `EmailCopyAsync`, `TicketsAsync`, `HelpAsync` and the `topicId` of `SendAsync` use those parts. A message written offline is kept in memory until the game closes and goes with the next call. `ListenAsync` returns when the connection closes, so call it again while the screen is open, and `StopListening` when it closes. Set `LiveEndpoint` in the config when your live address differs from the API address. WebGL has no .NET socket, so pass your own `IEngageSocketFactory` there. None of this has been run inside Unity or against a real server.
 
 ## Attribution and links
 
