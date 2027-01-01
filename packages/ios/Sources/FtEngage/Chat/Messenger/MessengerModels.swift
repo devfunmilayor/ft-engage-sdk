@@ -179,6 +179,8 @@ public struct MessengerSnapshot: Sendable, Equatable {
     public var filter = CallFilter.all
     public var inbox: [InboxMessage]?
     public var inboxSignIn = false
+    /// Chats pinned on this device.
+    public var pins: Set<String> = []
 }
 
 public func visibleTabs(_ f: MessengerFeatures, help: Bool) -> [MessengerTab] {

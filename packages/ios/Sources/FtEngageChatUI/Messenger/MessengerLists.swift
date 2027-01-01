@@ -66,7 +66,12 @@ struct ChatsTab: View {
                     Blank(colors: colors, title: "No chats yet", text: "Ask us anything. Your messages stay here.", action: "Start a chat", run: start)
                 } else {
                     LazyVStack(spacing: 0) {
-                        ForEach(shown) { row($0) }
+                        let pinned = shown.filter { s.pins.contains($0.id) }
+                        let rest = shown.filter { !s.pins.contains($0.id) }
+                        if !pinned.isEmpty { group("Pinned") }
+                        ForEach(pinned) { row($0) }
+                        if !pinned.isEmpty, !rest.isEmpty { group("Recent") }
+                        ForEach(rest) { row($0) }
                         if s.features.history, s.historyCursor != nil { GhostButton(colors: colors, title: "Show older chats", action: more).padding(16) }
                     }
                 }
@@ -78,6 +83,12 @@ struct ChatsTab: View {
         } message: {
             if let reply = s.features.replyTime { Text(reply) }
         }
+    }
+
+    private func group(_ title: String) -> some View {
+        Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(colors.muted)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func highlighted(_ text: String) -> AttributedString {

@@ -216,7 +216,7 @@ const Messenger = (props: EngageMessengerProps & { data: MessengerData }) => {
   };
 
   const page = () => {
-    if (detail?.kind === 'thread') return h(Thread, { c, chat, snap, team: s.theme?.teamName, back: () => showTab('chats'), call: canCall ? () => placeCall(snap.conversation?.id ?? null) : null, attachments: s.features.attachments, voiceNotes: s.features.voiceNotes, pickers: props.pickers ?? {}, mark });
+    if (detail?.kind === 'thread') return h(Thread, { c, chat, snap, team: s.theme?.teamName, back: () => showTab('chats'), call: canCall ? () => placeCall(snap.conversation?.id ?? null) : null, attachments: s.features.attachments, voiceNotes: s.features.voiceNotes, pickers: props.pickers ?? {}, pinned: !!snap.conversation && s.pins.includes(snap.conversation.id), togglePin: () => snap.conversation && void data.togglePin(snap.conversation.id), mark });
     if (detail?.kind === 'update') {
       return updateDetail(c, s.inbox?.find((m) => m.id === detail.id), () => show(null), (m, link) => {
         if (props.onOpenUpdate) props.onOpenUpdate(m, link);

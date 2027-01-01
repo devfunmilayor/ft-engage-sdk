@@ -186,7 +186,8 @@ public struct EngageMessengerView: View {
         switch detail {
         case .thread:
             EngageChatView(chat: chat)
-                .environment(\.chatExtras, ChatExtras(canCall: canCall, onCall: { callTeam(chat.snapshot.conversation?.id) }, onBack: { showTab(.chats) }, attachments: s.features.attachments, voiceNotes: s.features.voiceNotes))
+                .environment(\.chatExtras, ChatExtras(canCall: canCall, onCall: { callTeam(chat.snapshot.conversation?.id) }, onBack: { showTab(.chats) }, attachments: s.features.attachments, voiceNotes: s.features.voiceNotes,
+                                                       pinned: s.pins.contains(chat.snapshot.conversation?.id ?? ""), onPin: { if let id = chat.snapshot.conversation?.id { data.togglePin(id) } }))
         case .update(let id):
             UpdateDetailView(colors: c, message: s.inbox?.first { $0.id == id }, back: { show(nil) }) { message, link in
                 if let custom = options.onOpenUpdate { custom(message, link) }

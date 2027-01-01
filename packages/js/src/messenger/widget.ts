@@ -144,7 +144,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
     } else if (!rings && call?.phase === 'ringing') void call.end(true);
   };
 
-  const thread = threadView({ chat, root: main, emojiBaseUrl: options.emojiBaseUrl, back: () => showTab('chats'), call: () => void placeCall(chat.snapshot.conversation?.id ?? null), canCall: () => canCall() });
+  const thread = threadView({ chat, root: main, emojiBaseUrl: options.emojiBaseUrl, back: () => showTab('chats'), call: () => void placeCall(chat.snapshot.conversation?.id ?? null), canCall: () => canCall(), pinned: (id) => data.snapshot.pins.includes(id), togglePin: (id) => void data.togglePin(id) });
 
   const header = (title: string, ...actions: Array<HTMLElement | null>) => h('div', { class: 'ph' }, h('h2', {}, title), ...actions);
   const closeButton = () => h('button', { 'aria-label': 'Close support', class: 'close', html: icons.close, onclick: () => setOpen(false) });
@@ -169,7 +169,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
         filter = f;
         draw();
       }),
-      shown.length ? chatRows(shown, null, openChat) : rows.length || query ? blank('Nothing found', 'Try another word or filter.') : blank('No chats yet', 'Ask us anything. Your messages stay here.', 'Start a chat', newChat),
+      shown.length ? chatRows(shown, null, openChat, s.pins) : rows.length || query ? blank('Nothing found', 'Try another word or filter.') : blank('No chats yet', 'Ask us anything. Your messages stay here.', 'Start a chat', newChat),
     ];
   };
 

@@ -15,6 +15,8 @@ export interface ThreadHost {
   back: () => void;
   call: () => void;
   canCall: () => boolean;
+  pinned: (conversationId: string) => boolean;
+  togglePin: (conversationId: string) => void;
 }
 
 export const threadView = (host: ThreadHost) => {
@@ -24,7 +26,8 @@ export const threadView = (host: ThreadHost) => {
   const callButton = h('button', { 'aria-label': 'Call', 'data-tour': 'callButton', hidden: true, onclick: () => host.call() }, 'Call');
   const person = h('button', { 'aria-label': 'Talk to a person', hidden: true, onclick: () => void chat.talkToPerson() }, 'Person');
   const end = h('button', { 'aria-label': 'End chat', hidden: true, onclick: () => void chat.end() }, 'End');
-  const header = h('div', { class: 'dh' }, h('button', { class: 'back', 'aria-label': 'Back', onclick: () => host.back() }, '‹'), h('div', { class: 'who' }, title, sub), person, callButton, end);
+  const pin = h('button', { 'aria-label': 'Pin chat', hidden: true, onclick: () => snap.conversation && host.togglePin(snap.conversation.id) }, 'Pin');
+  const header = h('div', { class: 'dh' }, h('button', { class: 'back', 'aria-label': 'Back', onclick: () => host.back() }, '‹'), h('div', { class: 'who' }, title, sub), pin, person, callButton, end);
   const list = h('div', { class: 'list', role: 'log', 'aria-live': 'polite' });
   const notice = h('div', { class: 'banner', hidden: true });
   const write = composer(chat, (text) => {
@@ -90,6 +93,10 @@ export const threadView = (host: ThreadHost) => {
     sub.textContent = s.agentTyping ? `${s.agentTyping} is typing…` : c?.state === 'agent' && here?.agentOnline ? 'Online' : c?.state === 'queued' ? 'Connecting you to a person' : c?.state === 'bot' ? 'AI assistant' : (m.features.replyTime ?? 'Send us a message');
     const open = !!c && c.state !== 'ended';
     end.hidden = !open;
+    pin.hidden = !c;
+    const kept = !!c && host.pinned(c.id);
+    pin.textContent = kept ? 'Unpin' : 'Pin';
+    pin.setAttribute('aria-label', kept ? 'Unpin chat' : 'Pin chat');
     person.hidden = !(open && c.state === 'bot');
     callButton.hidden = !host.canCall() || c?.state === 'ended';
     write.allow(m.features);

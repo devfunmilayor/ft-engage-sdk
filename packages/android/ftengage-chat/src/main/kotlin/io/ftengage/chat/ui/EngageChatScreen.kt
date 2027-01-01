@@ -186,6 +186,7 @@ fun EngageChatScreen(
                         trailingIcon = { Switch(checked = snap.notify, onCheckedChange = null) },
                         onClick = { menu = false; chat.setNotifications(!snap.notify) },
                     )
+                    if (extras != null && c != null) DropdownMenuItem(text = { Text(if (extras.pinned) "Unpin chat" else "Pin chat") }, onClick = { menu = false; extras.onPin() })
                     if (c != null && !c.ended) DropdownMenuItem(text = { Text("End chat") }, onClick = { menu = false; scope.launch { chat.end() } })
                 }
             }

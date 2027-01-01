@@ -12,6 +12,7 @@ export const messengerCss = `
 .chips button { min-height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; font-size: 13.5px; }
 .chips button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .rows { flex: 1; overflow-y: auto; }
+.group { padding: 10px 14px 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; text-align: left; }
 .item:hover, .item[aria-current="true"] { background: color-mix(in srgb, var(--accent) 11%, var(--bg)); }
 .item .av { width: 40px; height: 40px; border-radius: 20px; flex: none; display: grid; place-items: center; font-weight: 700; background: color-mix(in srgb, var(--accent) 14%, var(--bg)); color: var(--link); position: relative; }

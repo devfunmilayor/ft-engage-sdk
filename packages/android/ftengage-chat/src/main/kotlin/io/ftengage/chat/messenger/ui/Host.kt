@@ -50,6 +50,8 @@ internal class ChatExtras(
     val attachments: Boolean,
     val voiceNotes: Boolean,
     val anchors: Anchors,
+    val pinned: Boolean = false,
+    val onPin: () -> Unit = {},
 )
 
 internal val LocalChatExtras = compositionLocalOf<ChatExtras?> { null }

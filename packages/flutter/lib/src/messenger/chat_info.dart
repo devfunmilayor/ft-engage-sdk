@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
@@ -19,15 +18,11 @@ Future<void> showChatInfo(
   final c = host.colors;
   final s = host.chatSnapshot;
   final conv = s.conversation;
-  final store = host.chat.messengerStore;
-  final raw = await store.read('messenger.pins');
-  final pins = {if (raw != null) ...(jsonDecode(raw) as List).cast<String>()};
-  final pinned = conv != null && pins.contains(conv.id);
+  final pinned = conv != null && host.data.snapshot.pins.contains(conv.id);
   final shared = [
     for (final m in s.messages)
       if (!m.deleted && m.attachment != null && m.kind != 'voice') m,
   ];
-  if (!context.mounted) return;
   await messengerSheet<void>(
     context,
     c,
@@ -84,12 +79,7 @@ Future<void> showChatInfo(
             colors: c,
             icon: Icons.push_pin_outlined,
             label: pinned ? 'Unpin chat' : 'Pin chat',
-            onTap: () => pick(() {
-              pinned ? pins.remove(conv.id) : pins.add(conv.id);
-              unawaited(
-                store.write('messenger.pins', jsonEncode(pins.toList())),
-              );
-            }),
+            onTap: () => pick(() => unawaited(host.data.togglePin(conv.id))),
           ),
         SheetOption(
           colors: c,

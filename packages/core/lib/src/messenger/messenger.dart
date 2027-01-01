@@ -15,6 +15,7 @@ import 'socket.dart';
 import 'tour_store.dart';
 
 part 'messenger_lists.dart';
+part 'messenger_pins.dart';
 part 'messenger_sync.dart';
 part 'messenger_tour.dart';
 

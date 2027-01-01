@@ -5,6 +5,7 @@ extension MessengerSync on EngageMessengerData {
 
   Future<void> start() async {
     await _restore();
+    await _loadPins();
     await chat.refresh();
     await loadState();
     await _pushTour();
