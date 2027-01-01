@@ -9,6 +9,7 @@
 - Messenger: pinned chats stay right in the two pane layout and are kept for each signed in person.
 - Messenger: search inside a chat now marks the words, counts matches and can look further back.
 - A picture, voice note or file that is being sent shows how much has gone. Not shown on Flutter web.
+- Needs ft_engage_core 0.44.0.
 
 ## 0.43.0
 
