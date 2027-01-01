@@ -42,6 +42,15 @@ internal sealed class ChatServer : ITransport
             Sent.Add(call.Body);
             return new EngageResponse(200, "{\"conversation\":" + Conversation("bot") + ",\"messages\":[" + Message(1, "customer", "hi") + "," + Message(2, "bot", "hello") + "]}");
         }
+        if (call.Path == "/v1/chat/state")
+            return new EngageResponse(200, "{\"features\":{\"reactions\":true,\"tickets\":true,\"mute\":true,\"topics\":[{\"id\":\"t1\",\"title\":\"Payments\"}],\"mutedChats\":[\"c1\"]}}");
+        if (call.Path.EndsWith("/reaction"))
+            return new EngageResponse(200, "{\"message\":" + Message(2, "bot", "hello").TrimEnd('}') + ",\"reactions\":" + (call.Method == "PUT" ? "[{\"emoji\":\"ok\",\"by\":\"customer\"}]" : "[]") + "}}");
+        if (call.Path == "/v1/chat/tickets")
+            return new EngageResponse(200, "{\"tickets\":[{\"id\":\"k1\",\"number\":12,\"subject\":\"Coins\",\"status\":\"open\",\"conversationId\":\"c1\",\"dueAt\":\"2027-02-01T00:00:00Z\"}]}");
+        if (call.Path == "/v1/chat/help")
+            return new EngageResponse(200, "{\"mostRead\":[{\"id\":\"h1\",\"title\":\"Refunds\"}],\"articles\":[]}");
+        if (call.Path == "/v1/chat/help/h1") return new EngageResponse(200, "{\"id\":\"h1\",\"title\":\"Refunds\",\"body\":\"Text\"}");
         if (call.Path == "/v1/chat/handoff") return new EngageResponse(200, "{\"conversation\":" + Conversation("queued") + "}");
         if (call.Path == "/v1/chat/end") return new EngageResponse(200, "{\"conversation\":" + Conversation("ended") + "}");
         return new EngageResponse(200, "{}");
@@ -183,6 +192,30 @@ internal static partial class Program
             await chat.RefreshAsync();
             Check(server.Sessions == 3 && chat.Messages.Count == 0 && chat.Conversation == null, "clean");
             Check(Refused(() => client.Chat("pk_test_abc")), "wrong key");
+        });
+
+        await Test("topics, reactions, mute, email copy, tickets and help use their own routes", async () =>
+        {
+            var server = new ChatServer();
+            var chat = Client(new MemoryStore(), server).Chat("ck_test_abc");
+            var features = await chat.FeaturesAsync();
+            Check(features.Reactions && features.Mute && !features.EmailCopy && features.Topics.Single().Title == "Payments" && features.MutedChats.Single() == "c1", "features");
+            await chat.SendAsync("hi", topicId: "t1");
+            await chat.SendAsync("more", topicId: "t1");
+            Check((string)server.Sent[0]["topicId"] == "t1" && !server.Sent[1].ContainsKey("topicId"), "topic on a new chat only");
+            await chat.ReactAsync("m2", "ok");
+            Check(chat.Messages[1].Reactions.Single().Mine, "reacted");
+            await chat.ReactAsync("m2", null);
+            Check(chat.Messages[1].Reactions.Count == 0 && server.Api.To("/v1/chat/messages/m2/reaction").Last().Method == "DELETE", "removed");
+            await chat.SetMutedAsync(true);
+            await chat.EmailCopyAsync();
+            Check(server.Api.To("/v1/chat/conversations/c1/mute").Single().Method == "PUT" && server.Api.To("/v1/chat/conversations/c1/email").Count == 1, "mute and email");
+            var ticket = (await chat.TicketsAsync()).Single();
+            Check(ticket.Number == "12" && ticket.DueAt.Value.Month == 2, "tickets");
+            Check((await chat.HelpAsync()).Single().Id == "h1" && (await chat.HelpAsync("refund")).Count == 0, "help lists");
+            Check((await chat.HelpArticleAsync("h1")).Body == "Text", "article");
+            await chat.HelpFeedbackAsync("h1", true);
+            Check((bool)server.Api.To("/v1/chat/help/h1/feedback").Single().Body["helpful"], "feedback");
         });
 
         await Test("live replies and typing arrive", async () =>
