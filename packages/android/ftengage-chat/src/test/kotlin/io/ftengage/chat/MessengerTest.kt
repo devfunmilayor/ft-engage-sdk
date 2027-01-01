@@ -161,6 +161,15 @@ class MessengerTest {
         again.dispose()
     }
 
+    @Test fun searchKeepsTheMessagesThatHoldTheWords() {
+        fun msg(body: String, deleted: Boolean = false, author: String = "agent") =
+            ChatMessage.from(JSONObject().put("id", body).put("seq", 1).put("author", author).put("kind", if (author == "system") "system" else "text").put("body", body).put("deleted", deleted).put("at", "2026-12-30T10:00:00.000Z"))
+        val all = listOf(msg("Your Transfer is on its way"), msg("transfer failed", deleted = true), msg("transfer", author = "system"), msg("Thanks"))
+        assertEquals(listOf("Your Transfer is on its way"), searchMessages(all, " transfer ").map { it.id })
+        assertEquals(all, searchMessages(all, " "))
+        assertEquals(listOf(2..4, 8..10), matchRanges("a (b) A (B)", "(b)"))
+    }
+
     private fun settle(ms: Long = 1500) {
         repeat((ms / 100).toInt()) {
             compose.mainClock.advanceTimeBy(100)

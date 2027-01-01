@@ -13,6 +13,8 @@ public struct EngageChatView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var replyTo: ChatMessage?
     @State private var flash: String?
+    @State private var search: String?
+    private var searching: Bool { !(search ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
     @State private var rating = false
     @State private var asked: Set<String> = []
     @State private var backOnline = false
@@ -50,6 +52,7 @@ public struct EngageChatView: View {
         }
         .onAppear(perform: appear)
         .onDisappear(perform: disappear)
+        .onChange(of: snap.conversation?.id) { _ in search = nil }
         .onChange(of: snap.status) { [old = snap.status] new in
             if old == "offline", new == "ready" {
                 withAnimation { backOnline = true }
@@ -69,6 +72,7 @@ public struct EngageChatView: View {
     private func screen(_ p: ChatPalette) -> some View {
         VStack(spacing: 0) {
             header(p)
+            searchBar(p)
             banner
             thread(p)
             conductNotice
@@ -127,6 +131,9 @@ public struct EngageChatView: View {
                 Toggle(isOn: Binding(get: { snap.notify }, set: { on in Task { await chat.setNotifications(on) } })) {
                     Label("Chat notifications", systemImage: "bell")
                 }
+                if extras != nil {
+                    Button { search = "" } label: { Label("Search in this chat", systemImage: "magnifyingglass") }
+                }
                 if let extras, snap.conversation != nil {
                     Button(action: extras.onPin) { Label(extras.pinned ? "Unpin chat" : "Pin chat", systemImage: extras.pinned ? "pin.slash" : "pin") }
                 }
@@ -140,6 +147,19 @@ public struct EngageChatView: View {
         .foregroundStyle(onHead)
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(head.ignoresSafeArea(edges: .top))
+    }
+
+    @ViewBuilder private func searchBar(_ p: ChatPalette) -> some View {
+        if search != nil {
+            let n = searchMessages(snap.messages, search ?? "").count
+            HStack(spacing: 8) {
+                TextField("Search in this chat", text: Binding(get: { search ?? "" }, set: { search = $0 }))
+                    .textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                if searching { Text(n == 1 ? "1 match" : "\(n) matches").font(.system(size: 12.5)).foregroundStyle(p.muted) }
+                Button { search = nil } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }.accessibilityLabel("Close search").tint(p.ink)
+            }
+            .padding(.leading, 14).padding(.trailing, 4).background(p.card)
+        }
     }
 
     @ViewBuilder private var banner: some View {
@@ -182,20 +202,25 @@ public struct EngageChatView: View {
     }
 
     private func thread(_ p: ChatPalette) -> some View {
-        ScrollViewReader { proxy in
+        let shown = searchMessages(snap.messages, search ?? "")
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    if snap.hasOlder {
+                    if snap.hasOlder, searching {
+                        Button("Search earlier messages") { Task { await chat.loadOlder() } }.tint(p.accent).frame(minHeight: 44)
+                    } else if snap.hasOlder {
                         ProgressView().padding().onAppear { Task { await chat.loadOlder() } }
                     }
-                    if snap.messages.isEmpty {
+                    if searching, shown.isEmpty {
+                        Text("No message has that word.").foregroundStyle(p.muted).padding(24)
+                    } else if snap.messages.isEmpty {
                         Text(snap.theme.greeting).font(.system(size: 17, weight: .semibold)).foregroundStyle(p.ink)
                             .multilineTextAlignment(.center).padding(40)
                     }
-                    ForEach(Array(snap.messages.enumerated()), id: \.element.id) { i, m in
-                        row(m, prev: i > 0 ? snap.messages[i - 1] : nil, p).id(m.pending == true ? "c:\(m.clientId ?? m.id)" : m.id)
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { i, m in
+                        row(m, prev: i > 0 ? shown[i - 1] : nil, p).id(m.pending == true ? "c:\(m.clientId ?? m.id)" : m.id)
                     }
-                    if snap.agentTyping != nil {
+                    if snap.agentTyping != nil, !searching {
                         HStack {
                             TypingDots(color: p.faint).padding(.horizontal, 14).padding(.vertical, 13)
                                 .background(p.card, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(p.line))
@@ -226,7 +251,7 @@ public struct EngageChatView: View {
                      photo: m.meta?.event == "joined" ? m.meta?.avatarUrl : nil)
         } else {
             let first = prev == nil || prev!.author != m.author || prev!.isSystem || m.date.timeIntervalSince(prev!.date) > 180
-            ChatBubbleView(message: m, first: first, snapshot: snap, chat: chat, palette: p, highlight: flash == m.id, onReply: { r in
+            ChatBubbleView(message: m, first: first, snapshot: snap, chat: chat, palette: p, highlight: flash == m.id, query: search ?? "", onReply: { r in
                 withAnimation(.easeOut(duration: 0.2)) { replyTo = r }
             }, onJump: { id in
                 flash = id

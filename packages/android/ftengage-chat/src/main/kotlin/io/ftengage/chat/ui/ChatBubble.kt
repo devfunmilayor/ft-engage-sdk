@@ -62,6 +62,9 @@ import androidx.compose.ui.unit.sp
 import io.ftengage.chat.ChatMessage
 import io.ftengage.chat.ChatSnapshot
 import io.ftengage.chat.FtEngageChat
+import io.ftengage.chat.matchRanges
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -77,6 +80,7 @@ internal fun ChatBubble(
     onReply: (ChatMessage) -> Unit,
     onJump: (String) -> Unit,
     onOpenImage: (Bitmap) -> Unit,
+    query: String = "",
 ) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -143,7 +147,7 @@ internal fun ChatBubble(
                             Icon(if (m.attachment.name?.lowercase()?.endsWith(".pdf") == false) Icons.Rounded.Description else Icons.Rounded.PictureAsPdf, null, tint = Color(0xFFE5484D))
                             Text(m.attachment.name ?: "Document", color = p.ink, modifier = Modifier.padding(start = 6.dp))
                         }
-                        if (m.body.isNotEmpty()) Text(m.body, fontSize = 15.5.sp, lineHeight = 21.sp, color = if (m.mine) p.onMine else p.ink)
+                        if (m.body.isNotEmpty()) Text(marked(m.body, query, p.accent.copy(alpha = 0.3f)), fontSize = 15.5.sp, lineHeight = 21.sp, color = if (m.mine) p.onMine else p.ink)
                     }
                     Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         if (m.masked) Icon(Icons.Rounded.Shield, "Sensitive details hidden", tint = p.faint, modifier = Modifier.size(12.dp))
@@ -160,4 +164,9 @@ internal fun ChatBubble(
             if (!m.mine) Spacer(Modifier.size(1.dp))
         }
     }
+}
+
+private fun marked(text: String, query: String, fill: Color) = buildAnnotatedString {
+    append(text)
+    matchRanges(text, query).forEach { addStyle(SpanStyle(background = fill, fontWeight = FontWeight.Bold), it.first, it.last + 1) }
 }

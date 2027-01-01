@@ -6,6 +6,7 @@ import { FtEngageChat } from '../src/index.ts';
 import { MessengerData } from '../src/messenger/data.ts';
 import { mountMessenger } from '../src/messenger/widget.ts';
 import { callCardAlert, callCardTitle } from '../src/messenger/format.ts';
+import { markMatches, searchMessages } from '../src/chat/search.ts';
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../../contracts/fixtures/valid/${name}.json`, import.meta.url), 'utf8'));
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
@@ -225,6 +226,35 @@ test('the chat list puts pinned chats under their own heading', async () => {
   await ui.data.togglePin(last.id);
   assert.equal(ui.root.querySelector('.rows .group')!.textContent, 'Pinned');
   assert.ok(ui.root.querySelector('.rows .item')!.textContent!.includes(last.title ?? last.agentName));
+  ui.destroy();
+  chat.dispose();
+});
+
+test('search in a chat keeps the matching messages and marks the words', async () => {
+  const msg = (body: string, extra: object = {}) => ({ id: body, seq: 1, author: 'agent', kind: 'text', body, deleted: false, at: '2026-12-30T10:00:00.000Z', ...extra }) as never;
+  const all = [msg('Your Transfer is on its way'), msg('transfer failed', { deleted: true }), msg('transfer', { kind: 'system' }), msg('Thanks')];
+  assert.deepEqual(searchMessages(all, ' transfer ').map((m) => m.id), ['Your Transfer is on its way']);
+  assert.equal(searchMessages(all, '').length, 4);
+  assert.deepEqual(markMatches('a (b) A', '(b)'), [{ text: 'a ', match: false }, { text: '(b)', match: true }, { text: ' A', match: false }]);
+});
+
+test('the thread has a search box that filters the chat', async () => {
+  const s = server();
+  dom();
+  const chat = await start(s);
+  const ui = mountMessenger(chat, { open: true, jitter: () => 0 });
+  await ui.ready;
+  await tick(60);
+  click(ui.root.querySelector('.rows .item'));
+  await tick(60);
+  click(ui.root.querySelector('[aria-label="More"]'));
+  click(Array.from(ui.root.querySelectorAll('.menu button') as unknown as ArrayLike<Element>).find((b) => b.textContent === 'Search in this chat'));
+  const find = ui.root.querySelector('.find') as unknown as HTMLInputElement;
+  assert.equal(ui.root.querySelector('.finder')!.hasAttribute('hidden'), false);
+  find.value = 'nothing like this';
+  find.dispatchEvent(new (find.ownerDocument.defaultView as any).Event('input'));
+  assert.equal(ui.root.querySelector('.list .empty')!.textContent, 'No message has that word.');
+  assert.equal(ui.root.querySelectorAll('.bubble').length, 0);
   ui.destroy();
   chat.dispose();
 });

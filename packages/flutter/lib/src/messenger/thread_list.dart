@@ -48,12 +48,7 @@ class ThreadList extends StatelessWidget {
 
   List<Widget> _items(BuildContext context) {
     final s = host.chatSnapshot;
-    final needle = query.toLowerCase();
-    final list = needle.isEmpty
-        ? s.messages
-        : s.messages
-              .where((m) => m.body.toLowerCase().contains(needle))
-              .toList();
+    final list = searchMessages(s.messages, query);
     final out = <Widget>[];
     for (var i = 0; i < list.length; i++) {
       final m = list[i];
@@ -80,6 +75,7 @@ class ThreadList extends StatelessWidget {
             message: m,
             first: first,
             onReply: onReply,
+            query: query,
           ),
         );
       }
@@ -103,9 +99,21 @@ class ThreadList extends StatelessWidget {
     final c = host.colors;
     final s = host.chatSnapshot;
     final conv = s.conversation;
+    final searching = query.trim().isNotEmpty;
     final items = [
+      if (searching && s.hasOlder)
+        Center(
+          child: TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: c.accentText,
+              minimumSize: const Size(48, 44),
+            ),
+            onPressed: host.chat.loadOlder,
+            child: const Text('Search earlier messages'),
+          ),
+        ),
       ..._items(context),
-      if (s.agentTyping != null)
+      if (!searching && s.agentTyping != null)
         Align(
           alignment: Alignment.centerLeft,
           child: Container(
@@ -119,7 +127,7 @@ class ThreadList extends StatelessWidget {
             child: TypingDots(color: c.muted),
           ),
         ),
-      if (conv?.state == 'bot')
+      if (!searching && conv?.state == 'bot')
         Padding(
           padding: const EdgeInsets.fromLTRB(38, 8, 0, 2),
           child: Align(
@@ -133,7 +141,7 @@ class ThreadList extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Text(
-            query.isEmpty ? s.theme.greeting : 'No message has that word.',
+            searching ? 'No message has that word.' : s.theme.greeting,
             textAlign: TextAlign.center,
             style: TextStyle(color: c.ink, fontWeight: FontWeight.w500),
           ),
@@ -142,7 +150,7 @@ class ThreadList extends StatelessWidget {
     }
     return NotificationListener<ScrollEndNotification>(
       onNotification: (n) {
-        if (n.metrics.extentAfter < 200) host.chat.loadOlder();
+        if (!searching && n.metrics.extentAfter < 200) host.chat.loadOlder();
         if (n.metrics.pixels < 60) host.chat.seen();
         return false;
       },

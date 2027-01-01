@@ -53,6 +53,7 @@ export 'src/chat/chat_api.dart'
 export 'src/chat/chat_engine.dart' show FtEngageChat, FtEngageChatMessenger;
 export 'src/chat/chat_models.dart';
 export 'src/chat/documents.dart';
+export 'src/chat/search.dart';
 export 'src/messenger/api.dart';
 export 'src/messenger/calls.dart';
 export 'src/messenger/features.dart';

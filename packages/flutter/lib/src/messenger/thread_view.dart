@@ -52,6 +52,11 @@ class _ThreadViewState extends State<ThreadView> {
     }
   }
 
+  String _found() {
+    final n = searchMessages(host.chatSnapshot.messages, _search!).length;
+    return n == 1 ? '1 match' : '$n matches';
+  }
+
   void _rate() {
     if (!mounted) return;
     showModalBottomSheet<void>(
@@ -110,6 +115,8 @@ class _ThreadViewState extends State<ThreadView> {
                       decoration: const InputDecoration(
                         isDense: true,
                         hintText: 'Search in this chat',
+                        labelText: 'Search in this chat',
+                        floatingLabelBehavior: FloatingLabelBehavior.never,
                       ),
                       onChanged: (v) => setState(() => _search = v),
                     ),
@@ -120,6 +127,21 @@ class _ThreadViewState extends State<ThreadView> {
                     icon: Icon(Icons.close_rounded, color: host.colors.ink),
                   ),
                 ],
+              ),
+            ),
+          ),
+        if (_search != null && _search!.trim().isNotEmpty)
+          Semantics(
+            liveRegion: true,
+            container: true,
+            child: ColoredBox(
+              color: host.colors.bg,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                child: Text(
+                  _found(),
+                  style: TextStyle(fontSize: 12.5, color: host.colors.muted),
+                ),
               ),
             ),
           ),
