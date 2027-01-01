@@ -17,7 +17,7 @@ export class ChatProblem extends Error {
   }
 }
 
-const WORKS_PAUSED = ['/v1/chat/state', '/v1/chat/inbox', '/v1/chat/tour'];
+const WORKS_PAUSED = ['/v1/chat/state', '/v1/chat/inbox', '/v1/chat/tour', '/v1/chat/help'];
 
 export interface SessionInfo {
   token: string;

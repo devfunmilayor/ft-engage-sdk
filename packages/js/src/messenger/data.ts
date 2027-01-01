@@ -3,7 +3,7 @@ import type { FtEngageChat } from '../chat/engine.ts';
 import { ChatLink } from '../chat/link.ts';
 import type { ChatTheme } from '../chat/types.ts';
 import { parseInbox, type InboxMessage } from '../inbox.ts';
-import { NO_FEATURES, type ActiveCall, type Badges, type CallFilter, type CallItem, type Features, type HistoryItem, type Tab, type TicketItem } from './types.ts';
+import { NO_FEATURES, type ActiveCall, type Badges, type CallFilter, type CallItem, type Features, type HistoryItem, type Tab, type HelpArticle, type HelpSource, type TicketItem } from './types.ts';
 
 export interface MessengerSnapshot {
   status: 'loading' | 'ready' | 'offline' | 'paused' | 'signin';
@@ -39,6 +39,8 @@ const empty = (): MessengerSnapshot => ({ status: 'loading', theme: null, featur
 const OVERVIEW = 'subscription { chatOverview }';
 const signInNeeded = (e: unknown) => e instanceof ChatProblem && (e.message === 'identity_required' || e.message === 'device_proof_required');
 const count = (v: unknown) => (typeof v === 'number' ? v : null);
+
+const article = (a: Partial<HelpArticle>): HelpArticle => ({ id: a.id ?? '', title: a.title ?? '', topic: a.topic ?? '', summary: a.summary ?? '', steps: a.steps ?? [], body: a.body ?? [] });
 
 export const visibleTabs = (f: Features, help: boolean): Tab[] => {
   const shown: Record<Tab, boolean> = { chats: f.chats, calls: f.calls && f.history, updates: f.inbox, help: f.help && help };
@@ -198,6 +200,45 @@ export class MessengerData {
       this.agentsStale = setTimeout(() => this.set({ history: this.snapshot.history?.map((h) => ({ ...h, agentOnline: null })) ?? null }), this.options.presenceMs ?? 90_000);
     });
   }
+
+  /** Silences one chat on this device. Shown at once and put back if refused. */
+  async setMuted(conversationId: string, muted: boolean): Promise<boolean> {
+    const show = (on: boolean) => {
+      const rest = (this.snapshot.features.mutedChats ?? []).filter((id) => id !== conversationId);
+      this.set({ features: { ...this.snapshot.features, mutedChats: on ? [...rest, conversationId] : rest } });
+    };
+    show(muted);
+    try {
+      await this.call('PUT', `/v1/chat/conversations/${encodeURIComponent(conversationId)}/mute`, { muted });
+      return true;
+    } catch {
+      show(!muted);
+      return false;
+    }
+  }
+
+  /** Asks for a copy by email. Returns the line to show the customer. */
+  async emailChat(conversationId: string): Promise<string> {
+    try {
+      await this.call('POST', `/v1/chat/conversations/${encodeURIComponent(conversationId)}/email`, {});
+      return 'Sent. Check your email.';
+    } catch (e) {
+      const code = e instanceof ChatProblem ? e.message : '';
+      if (code === 'no_email') return 'There is no email address on your account.';
+      if (code === 'rate_limited') return 'A copy was sent a little while ago. Try again later.';
+      return 'The copy could not be sent.';
+    }
+  }
+
+  /** The Help tab fed by the articles the team published, for an app with no source of its own. */
+  readonly servedHelp: HelpSource = {
+    search: async (query) => {
+      const j = await this.call('GET', `/v1/chat/help${query ? `?${new URLSearchParams({ q: query })}` : ''}`);
+      return ((query ? j.articles : j.mostRead) as Array<Partial<HelpArticle>> | undefined ?? []).map(article);
+    },
+    article: async (id) => article((await this.call('GET', `/v1/chat/help/${encodeURIComponent(id)}`)) as Partial<HelpArticle>),
+    helpful: (id, helpful) => void this.call('POST', `/v1/chat/help/${encodeURIComponent(id)}/feedback`, { helpful }).catch(() => undefined),
+  };
 
   loadCalls(filter = this.snapshot.filter, more = false): Promise<void> {
     return this.guard(async () => {
