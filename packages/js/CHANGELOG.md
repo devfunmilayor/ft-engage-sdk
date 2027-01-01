@@ -2,6 +2,9 @@
 
 ## 0.44.0
 
+- Messenger: customers see the tickets the team raised on their chats, with status, expected time, history and a way back to the chat.
+- Customers can react to a message and see the team's reaction. The older chat widget shows them; `FtEngageChat.react` and `CHAT_REACTIONS` for your own screens.
+- Needs a server with these endpoints, and the project switches Tickets and Reactions, which are off by default.
 - The call card in a chat says how the call went (missed, declined, cancelled or not answered). The web chats now show the card, with a call back button.
 - Messenger: pinned chats sit at the top of the list. Pins are kept on the device, for each signed in person.
 - Messenger: search inside a chat, with the words marked, a match count and a button for earlier messages. The thread header now has a More menu with search, pin and end chat; Talk to a person sits under the conversation.

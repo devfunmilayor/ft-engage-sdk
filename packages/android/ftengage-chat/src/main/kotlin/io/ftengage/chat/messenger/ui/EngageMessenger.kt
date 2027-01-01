@@ -152,6 +152,10 @@ fun EngageMessengerScreen(
         show(null)
         load(tab)
     }
+    fun showTickets() {
+        show(Detail.Tickets)
+        scope.launch { data.loadTickets() }
+    }
     fun openChat(id: String) {
         chosen = MessengerTab.CHATS
         detail = Detail.Thread
@@ -185,7 +189,7 @@ fun EngageMessengerScreen(
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, data) {
         val watch = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && data.snapshot.value.status != "loading") data.overview(listOf("chats", "calls", "inbox", "settings", "presence"))
+            if (event == Lifecycle.Event.ON_RESUME && data.snapshot.value.status != "loading") data.overview(listOf("chats", "calls", "inbox", "tickets", "settings", "presence"))
             if (event == Lifecycle.Event.ON_STOP) chat.hide()
         }
         owner.lifecycle.addObserver(watch)
@@ -195,7 +199,9 @@ fun EngageMessengerScreen(
             chat.hide()
         }
     }
-    BackHandler(detail != null || touring != null) { if (touring != null) touring = null else show(null) }
+    BackHandler(detail != null || touring != null) {
+        if (touring != null) touring = null else if (detail is Detail.Ticket) showTickets() else show(null)
+    }
 
     val list: @Composable () -> Unit = {
             val stopped = s.status == "paused" || s.status == "signin"
@@ -211,6 +217,7 @@ fun EngageMessengerScreen(
                     c, s, chatSnap, options, anchors, onClose, onOpen = ::openChat, onNew = ::newChat, onReplay = ::replay,
                     onSearch = { q -> scope.launch { data.loadHistory(q) } }, onMore = { scope.launch { data.loadHistory(more = true) } },
                     onNotifications = { chat.setNotifications(!chatSnap.notify) },
+                    onTickets = if (s.features.tickets) ({ showTickets() }) else null,
                 )
                 MessengerTab.CALLS -> CallsTab(
                     c, s, onClose, onFilter = { f: CallFilter -> scope.launch { data.loadCalls(f) } }, onMore = { scope.launch { data.loadCalls(more = true) } },
@@ -227,8 +234,10 @@ fun EngageMessengerScreen(
             when (d) {
             Detail.Thread -> CompositionLocalProvider(
                 LocalChatExtras provides ChatExtras(canCall, { callTeam(chat.snapshot.value.conversation?.id) }, s.features.attachments, s.features.voiceNotes, anchors,
-                    pinned = chatSnap.conversation?.id in s.pins, onPin = { chatSnap.conversation?.let { data.togglePin(it.id) } }),
+                    pinned = chatSnap.conversation?.id in s.pins, onPin = { chatSnap.conversation?.let { data.togglePin(it.id) } }, reactions = s.features.reactions),
             ) { EngageChatScreen(chat, onBack = { showTab(MessengerTab.CHATS) }, dark = dark) }
+            Detail.Tickets -> TicketsScreen(c, s, onBack = { show(null) }, onOpen = { show(Detail.Ticket(it)) }, onRetry = { scope.launch { data.loadTickets() } }, onMore = { scope.launch { data.loadTickets(more = true) } })
+            is Detail.Ticket -> TicketScreen(c, data, d.id, s.ticketsChanged, onBack = { showTickets() }, onOpenChat = { openChat(it) })
             is Detail.Update -> UpdateDetail(c, s.inbox?.firstOrNull { it.id == d.id }, onBack = { show(null) }) { message, link ->
                 val custom = options.onOpenUpdate
                 if (custom != null) custom(message, link)

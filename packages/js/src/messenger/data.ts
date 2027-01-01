@@ -3,7 +3,7 @@ import type { FtEngageChat } from '../chat/engine.ts';
 import { ChatLink } from '../chat/link.ts';
 import type { ChatTheme } from '../chat/types.ts';
 import { parseInbox, type InboxMessage } from '../inbox.ts';
-import { NO_FEATURES, type ActiveCall, type Badges, type CallFilter, type CallItem, type Features, type HistoryItem, type Tab } from './types.ts';
+import { NO_FEATURES, type ActiveCall, type Badges, type CallFilter, type CallItem, type Features, type HistoryItem, type Tab, type TicketItem } from './types.ts';
 
 export interface MessengerSnapshot {
   status: 'loading' | 'ready' | 'offline' | 'paused' | 'signin';
@@ -22,6 +22,12 @@ export interface MessengerSnapshot {
   inboxSignIn: boolean;
   /** Chats pinned on this device. */
   pins: string[];
+  /** Null until asked for: not known is not the same as none. */
+  tickets: TicketItem[] | null;
+  ticketsCursor: string | null;
+  ticketsFailed: boolean;
+  /** Goes up each time the server says tickets changed, so an open ticket is read again. */
+  ticketsChanged: number;
 }
 
 export interface MessengerDataOptions {
@@ -29,7 +35,7 @@ export interface MessengerDataOptions {
   presenceMs?: number;
 }
 
-const empty = (): MessengerSnapshot => ({ status: 'loading', theme: null, features: NO_FEATURES, badges: { chats: null, missedCalls: null, inbox: null }, teamOnline: null, call: null, history: null, historyCursor: null, query: '', calls: null, callsCursor: null, filter: 'all', inbox: null, inboxSignIn: false, pins: [] });
+const empty = (): MessengerSnapshot => ({ status: 'loading', theme: null, features: NO_FEATURES, badges: { chats: null, missedCalls: null, inbox: null }, teamOnline: null, call: null, history: null, historyCursor: null, query: '', calls: null, callsCursor: null, filter: 'all', inbox: null, inboxSignIn: false, pins: [], tickets: null, ticketsCursor: null, ticketsFailed: false, ticketsChanged: 0 });
 const OVERVIEW = 'subscription { chatOverview }';
 const signInNeeded = (e: unknown) => e instanceof ChatProblem && (e.message === 'identity_required' || e.message === 'device_proof_required');
 const count = (v: unknown) => (typeof v === 'number' ? v : null);
@@ -128,6 +134,10 @@ export class MessengerData {
     }
     if (areas.has('calls') && f.calls && f.history) await this.loadCalls();
     if (areas.has('inbox') && f.inbox) await this.loadInbox();
+    if (areas.has('tickets') && f.tickets) {
+      this.set({ ticketsChanged: this.snapshot.ticketsChanged + 1 });
+      if (this.snapshot.tickets) await this.loadTickets();
+    }
     if (areas.has('tour')) await this.pushTour();
   }
 
@@ -206,6 +216,28 @@ export class MessengerData {
       await this.call('POST', '/v1/chat/calls/seen', {});
       this.set({ badges: { ...this.snapshot.badges, missedCalls: 0 } });
     });
+  }
+
+  async loadTickets(more = false): Promise<void> {
+    if (this.snapshot.ticketsFailed) this.set({ ticketsFailed: false });
+    try {
+      const q = more && this.snapshot.ticketsCursor ? `?${new URLSearchParams({ cursor: this.snapshot.ticketsCursor })}` : '';
+      const j = await this.call('GET', `/v1/chat/tickets${q}`);
+      const tickets = (j.tickets as TicketItem[] | undefined) ?? [];
+      this.set({ tickets: more ? [...(this.snapshot.tickets ?? []), ...tickets] : tickets, ticketsCursor: (j.nextCursor as string | null) ?? null });
+    } catch (e) {
+      if (e instanceof ChatProblem && e.message === 'tickets_off') await this.loadState();
+      else this.set({ ticketsFailed: true });
+    }
+  }
+
+  /** One ticket with its timeline, or null when it cannot be read now. */
+  async ticket(id: string): Promise<TicketItem | null> {
+    try {
+      return (await this.call('GET', `/v1/chat/tickets/${encodeURIComponent(id)}`)) as unknown as TicketItem;
+    } catch {
+      return null;
+    }
   }
 
   loadInbox(): Promise<void> {

@@ -26,6 +26,15 @@ export interface ChatMeta {
   callReason?: string | null;
 }
 
+/** The reactions a message can take. The server refuses any other. */
+export const CHAT_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const;
+
+/** One side's reaction to a message. */
+export interface ChatReaction {
+  emoji: string;
+  by: 'customer' | 'agent';
+}
+
 export interface ChatMessage {
   id: string;
   seq: number;
@@ -47,6 +56,8 @@ export interface ChatMessage {
   pending?: boolean;
   /** The last try failed; it is retried automatically. */
   failed?: boolean;
+  /** Absent while the company has reactions off. */
+  reactions?: ChatReaction[];
 }
 
 export interface ChatConversation {

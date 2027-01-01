@@ -172,10 +172,11 @@ public final class FtEngageChat: ObservableObject {
                 } catch ChatError.problem(_, "history_off") {
                     page = ChatPage()
                 }
+                let reread = since > 0 ? await reactionsReread(current.id, held: since) : []
                 let got = page.messages ?? []
                 update {
                     $0.conversation = page.conversation ?? current
-                    $0.messages = mergeChatMessages(since > 0 ? $0.messages : [], got + pendingMessages())
+                    $0.messages = mergeChatMessages(since > 0 ? $0.messages : [], reread + got + pendingMessages())
                     if since == 0 { $0.hasOlder = (got.first?.seq ?? 1) > 1 }
                 }
             }
@@ -228,6 +229,35 @@ public final class FtEngageChat: ObservableObject {
         var message: ChatMessage?
     }
 
+    /// A reaction changes a message already held, which asking for newer ones never brings back.
+    private func reactionsReread(_ conversationId: String, held: Int) async -> [ChatMessage] {
+        guard snapshot.messages.contains(where: { $0.reactions != nil }) else { return [] }
+        return (try? await api.messages(conversationId, before: held + 1))?.messages ?? []
+    }
+
+    private func replace(_ next: ChatMessage) {
+        update { s in s.messages = s.messages.map { $0.id == next.id ? next : $0 } }
+    }
+
+    /// Puts the customer's reaction on a message, or takes it off with nil. Shown at once and put back if refused.
+    @discardableResult
+    public func react(_ messageId: String, _ emoji: String?) async -> Bool {
+        guard let before = snapshot.messages.first(where: { $0.id == messageId }), before.pending != true, before.failed != true else { return false }
+        var shown = before
+        shown.reactions = (emoji.map { [ChatReaction(emoji: $0, by: "customer")] } ?? []) + (before.reactions ?? []).filter { $0.by != "customer" }
+        replace(shown)
+        let path = "/v1/chat/messages/" + (messageId.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? messageId) + "/reaction"
+        do {
+            let body = try emoji.map { try JSONSerialization.data(withJSONObject: ["emoji": $0]) }
+            let data = try await api.call(emoji == nil ? "DELETE" : "PUT", path, body)
+            if let next = (try? JSONDecoder().decode(Event.self, from: data))?.message { replace(next) }
+            return true
+        } catch {
+            replace(before)
+            return false
+        }
+    }
+
     func onEvent(_ e: [String: Any], _ raw: Data) {
         let decoded = try? JSONDecoder().decode(Event.self, from: raw)
         switch e["type"] as? String {
@@ -238,6 +268,8 @@ public final class FtEngageChat: ObservableObject {
             }
         case "message":
             guard let m = decoded?.message else { return }
+            // A change to a message older than the loaded window would show out of place.
+            if snapshot.hasOlder, let oldest = snapshot.messages.first?.seq, oldest > 0, m.seq < oldest { return }
             update {
                 $0.messages = mergeChatMessages($0.messages, [m])
                 if m.author == "agent" || m.author == "bot" { $0.agentTyping = nil }

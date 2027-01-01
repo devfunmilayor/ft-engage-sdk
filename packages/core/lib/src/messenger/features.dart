@@ -42,6 +42,7 @@ class MessengerFeatures {
     this.voiceNotes = true,
     this.screenShare = true,
     this.assistant = false,
+    this.reactions = false,
     this.walkthrough = const WalkthroughInfo(),
     this.order = const [MessengerTab.chats],
     this.first,
@@ -64,6 +65,7 @@ class MessengerFeatures {
       voiceNotes: j['voiceNotes'] == true,
       screenShare: j['screenShare'] == true,
       assistant: j['assistant'] == true,
+      reactions: j['reactions'] == true,
       walkthrough: WalkthroughInfo.fromJson(
         asMap(j['walkthrough']) ?? const {},
       ),
@@ -84,6 +86,7 @@ class MessengerFeatures {
   final bool voiceNotes;
   final bool screenShare;
   final bool assistant;
+  final bool reactions;
   final WalkthroughInfo walkthrough;
   final List<MessengerTab> order;
   final MessengerTab? first;

@@ -111,6 +111,7 @@ internal fun ChatsTab(
     onSearch: (String) -> Unit,
     onMore: () -> Unit,
     onNotifications: () -> Unit,
+    onTickets: (() -> Unit)? = null,
 ) {
     var filter by rememberSaveable { mutableStateOf(0) }
     var query by rememberSaveable { mutableStateOf(s.query) }
@@ -145,6 +146,7 @@ internal fun ChatsTab(
             ) { Icon(Icons.Rounded.Edit, "New chat", tint = c.onAccent) }
         }
         if (s.features.history) SearchField(c, query, "Search messages and people", anchors.mark("history"), { query = it; if (it.isEmpty()) onSearch("") }, onSearch)
+        if (onTickets != null) TicketsEntry(c, onTickets)
         Chips(c, FILTERS, filter) { filter = it }
         when {
             rows == null && (s.status == "loading" || s.status == "ready") -> SkeletonRows(c)

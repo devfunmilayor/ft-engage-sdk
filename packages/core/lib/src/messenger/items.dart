@@ -175,3 +175,67 @@ class ActiveCall {
 
   bool get incoming => status == 'ringing' && startedBy == 'agent';
 }
+
+enum TicketStatus { open, pending, resolved, closed }
+
+TicketStatus? _ticketStatus(Object? name) =>
+    TicketStatus.values.where((s) => s.name == name).firstOrNull;
+
+/// One step in how a ticket's status moved.
+class TicketStep {
+  const TicketStep({required this.at, required this.status, this.note});
+
+  final DateTime at;
+  final TicketStatus status;
+  final String? note;
+}
+
+/// A ticket the team raised on one of this person's chats.
+class TicketItem {
+  const TicketItem({
+    required this.id,
+    required this.number,
+    required this.subject,
+    required this.status,
+    required this.createdAt,
+    required this.updatedAt,
+    this.conversationId,
+    this.dueAt,
+    this.timeline = const [],
+  });
+
+  /// Null when a newer server sends a status this version cannot name.
+  static TicketItem? fromJson(Map<String, dynamic> j) {
+    final status = _ticketStatus(j['status']);
+    final created = asTime(j['createdAt']);
+    if (status == null || created == null || j['id'] is! String) return null;
+    return TicketItem(
+      id: j['id'] as String,
+      number: asInt(j['number']) ?? 0,
+      subject: asText(j['subject']) ?? 'Support request',
+      status: status,
+      createdAt: created,
+      updatedAt: asTime(j['updatedAt']) ?? created,
+      conversationId: asText(j['conversationId']),
+      dueAt: asTime(j['dueAt']),
+      timeline: [
+        for (final e in asMaps(j['timeline']))
+          if ((_ticketStatus(e['status']), asTime(e['at'])) case (
+            final status?,
+            final at?,
+          ))
+            TicketStep(at: at, status: status, note: asText(e['note'])),
+      ],
+    );
+  }
+
+  final String id;
+  final int number;
+  final String subject;
+  final TicketStatus status;
+  final String? conversationId;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final DateTime? dueAt;
+  final List<TicketStep> timeline;
+}

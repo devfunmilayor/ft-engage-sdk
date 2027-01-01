@@ -1,4 +1,4 @@
-import type { ChatConversation, ChatMessage } from '../chat/types.ts';
+import { CHAT_REACTIONS, type ChatConversation, type ChatMessage } from '../chat/types.ts';
 import { markMatches } from '../chat/search.ts';
 import { h } from './dom.ts';
 import { icons } from './icons.ts';
@@ -63,7 +63,35 @@ export interface RenderCtx {
   /** Words being searched for, marked in the bubbles. */
   query?: string;
   upload?: { clientId: string; percent: number } | null;
+  /** Given only while the company has reactions on and the chat can still be written in. */
+  react?: (messageId: string, emoji: string | null) => void;
 }
+
+const picker = (m: ChatMessage, ctx: RenderCtx, mine: string | undefined) => {
+  const box = h('div', { class: 'picker', role: 'group', 'aria-label': 'React', hidden: true });
+  box.append(
+    ...CHAT_REACTIONS.map((emoji) =>
+      h('button', { 'aria-pressed': String(emoji === mine), 'aria-label': emoji === mine ? 'Remove your reaction' : `React ${emoji}`, onclick: () => ctx.react!(m.id, emoji === mine ? null : emoji) }, emoji),
+    ),
+  );
+  box.addEventListener('keydown', (e) => {
+    if ((e as KeyboardEvent).key === 'Escape') box.hidden = true;
+  });
+  return box;
+};
+
+const reactionChips = (m: ChatMessage, ctx: RenderCtx) =>
+  m.deleted || !m.reactions?.length
+    ? null
+    : h(
+        'div',
+        { class: 'reactions' },
+        ...m.reactions.map((r) =>
+          r.by === 'customer' && ctx.react
+            ? h('button', { class: 'reaction own', 'aria-label': `Your reaction ${r.emoji}, remove`, onclick: () => ctx.react!(m.id, null) }, r.emoji)
+            : h('span', { class: `reaction${r.by === 'customer' ? ' own' : ''}`, 'aria-label': r.by === 'customer' ? 'Your reaction' : 'Reaction from the team' }, r.emoji),
+        ),
+      );
 
 const quote = (m: ChatMessage, onTap?: () => void) => h('div', { class: 'quote', onclick: onTap }, h('b', {}, who(m)), preview(m));
 
@@ -141,9 +169,16 @@ export const renderMessage = (m: ChatMessage, first: boolean, ctx: RenderCtx): H
     !m.deleted && m.kind === 'file' && m.attachment ? file(m, ctx) : null,
     ...(!m.deleted && m.body ? markMatches(m.body, ctx.query ?? '').map((p) => (p.match ? h('mark', {}, p.text) : p.text)) : []),
     h('span', { class: 'meta' }, m.masked ? '🛡 ' : '', clock(m.at), m.pending && ctx.upload && ctx.upload.clientId === m.clientId ? ` Uploading ${ctx.upload.percent}% ` : '', mine ? tick(m, ctx.conversation) : null),
+    reactionChips(m, ctx),
   );
   const reply = h('button', { class: 'reply-btn', 'aria-label': 'Reply', html: icons.reply, onclick: () => ctx.onReply(m) });
-  const row = h('div', { class: `row${mine ? ' mine' : ''}${first ? ' first' : ''}`, 'data-id': m.id }, mine ? reply : rep(m, first), bubble, mine ? null : reply);
+  const choices = ctx.react && !m.deleted && !m.pending && !m.failed ? picker(m, ctx, m.reactions?.find((r) => r.by === 'customer')?.emoji) : null;
+  const open = choices
+    ? h('button', { class: 'reply-btn', 'aria-label': 'React', onclick: () => {
+        choices.hidden = !choices.hidden;
+      } }, '☺')
+    : null;
+  const row = h('div', { class: `row${mine ? ' mine' : ''}${first ? ' first' : ''}`, 'data-id': m.id }, mine ? choices : rep(m, first), mine ? open : null, mine ? reply : null, bubble, mine ? null : reply, mine ? null : open, mine ? null : choices);
   let startX = 0;
   row.addEventListener('touchstart', (e) => (startX = (e as TouchEvent).touches[0]!.clientX), { passive: true });
   row.addEventListener('touchmove', (e) => {

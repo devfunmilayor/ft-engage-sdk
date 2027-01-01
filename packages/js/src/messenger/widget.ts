@@ -9,9 +9,10 @@ import { callScreen, consent } from './call_view.ts';
 import { MessengerData, visibleTabs, type MessengerDataOptions } from './data.ts';
 import { articleView, blank, callsView, chatMatches, chatRows, chips, updateDetail, updatesView, type ChatFilter } from './lists.ts';
 import { messengerCss } from './styles.ts';
+import { ticketBody, ticketsList } from './tickets.ts';
 import { threadView } from './thread.ts';
 import { tourOverlay, tourSteps, type TourStep } from './tour.ts';
-import type { HelpArticle, HelpSource, Tab } from './types.ts';
+import type { HelpArticle, HelpSource, Tab, TicketItem } from './types.ts';
 
 export interface MessengerOptions extends MessengerDataOptions {
   open?: boolean;
@@ -23,7 +24,7 @@ export interface MessengerOptions extends MessengerDataOptions {
   makeCall?: MakeCall;
 }
 
-type Detail = { kind: 'chat'; id?: string } | { kind: 'update'; id: string } | { kind: 'article'; article: HelpArticle } | null;
+type Detail = { kind: 'chat'; id?: string } | { kind: 'tickets' } | { kind: 'ticket'; id: string } | { kind: 'update'; id: string } | { kind: 'article'; article: HelpArticle } | null;
 
 const TITLES: Record<Tab, string> = { chats: 'Chats', calls: 'Calls', updates: 'Updates', help: 'How can we help?' };
 
@@ -56,6 +57,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
   let offered = false;
   let expanded = !!options.wide;
   let loaded = false;
+  let ticket: { id: string; item: TicketItem | null | undefined; seen: number } | null = null;
 
   const tabList = () => visibleTabs(data.snapshot.features, !!options.help);
   const current = (): Tab => {
@@ -72,6 +74,22 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
     if (tab === 'calls' && f.calls && f.history) void data.loadCalls().then(() => data.seeCalls());
     if (tab === 'updates' && f.inbox) void data.loadInbox();
     if (tab === 'help') void searchHelp('');
+  };
+  const loadTicket = async (id: string) => {
+    const seen = data.snapshot.ticketsChanged;
+    ticket = { id, item: ticket?.id === id ? ticket.item : undefined, seen };
+    const found = await data.ticket(id);
+    if (ticket?.id !== id) return;
+    ticket = { id, item: found ?? ticket.item ?? null, seen };
+    draw();
+  };
+  const showTickets = () => {
+    show({ kind: 'tickets' });
+    void data.loadTickets();
+  };
+  const showTicket = (id: string) => {
+    show({ kind: 'ticket', id });
+    void loadTicket(id);
   };
   const searchHelp = async (q: string) => {
     articles = (await options.help?.search(q).catch(() => [])) ?? [];
@@ -174,6 +192,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
     return [
       header('Chats', h('button', { 'aria-label': 'Replay the tour', class: 'replay', onclick: replay }, '?'), h('button', { class: 'new', 'aria-label': 'New chat', 'data-tour': 'newChat', onclick: newChat }, '+'), closeButton()),
       s.features.history ? chatSearch : null,
+      s.features.tickets ? h('button', { class: 'tentry', onclick: showTickets }, 'Your tickets', h('span', { 'aria-hidden': 'true' }, '›')) : null,
       chips<ChatFilter>([['all', 'All'], ['unread', 'Unread'], ['open', 'Open'], ['resolved', 'Resolved']], filter, (f) => {
         filter = f;
         draw();
@@ -209,7 +228,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
     ];
   };
 
-  const backHeader = (title: string) => h('div', { class: 'dh' }, h('button', { class: 'back', 'aria-label': 'Back', onclick: () => show(null) }, '‹'), h('div', { class: 'who' }, h('b', {}, title)));
+  const backHeader = (title: string, back = () => show(null)) => h('div', { class: 'dh' }, h('button', { class: 'back', 'aria-label': 'Back', onclick: back }, '‹'), h('div', { class: 'who' }, h('b', {}, title)));
 
   const draw = () => {
     const s = data.snapshot;
@@ -228,6 +247,17 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
     if (detail?.kind === 'chat') {
       if (pane.firstElementChild !== thread.el) pane.replaceChildren(thread.el);
       thread.render(chat.snapshot, s);
+    } else if (detail?.kind === 'tickets') {
+      pane.replaceChildren(backHeader('Your tickets'), ticketsList(s, showTicket, () => void data.loadTickets(), () => void data.loadTickets(true)));
+    } else if (detail?.kind === 'ticket') {
+      const id = detail.id;
+      if (ticket && ticket.seen !== s.ticketsChanged) void loadTicket(id);
+      const item = ticket?.id === id ? ticket.item : undefined;
+      const title = item ? `Ticket #${item.number}` : 'Ticket';
+      const back = () => showTickets();
+      const head = backHeader(title, back);
+      head.classList.add('always');
+      pane.replaceChildren(head, ticketBody(item, () => void loadTicket(id), openChat));
     } else if (update) {
       pane.replaceChildren(backHeader('Updates'), updateDetail(update, (link) => {
         if (options.onOpenUpdate) options.onOpenUpdate(update, link);
@@ -282,6 +312,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
     if (v) {
       load(current());
       if (detail?.kind === 'chat') chat.show();
+      if (detail?.kind === 'tickets') void data.loadTickets();
       void offerTour();
     } else chat.hide();
     draw();

@@ -31,6 +31,8 @@ data class EngageMessengerOptions(
 
 internal sealed interface Detail {
     data object Thread : Detail
+    data object Tickets : Detail
+    data class Ticket(val id: String) : Detail
     data class Update(val id: String) : Detail
     data class Article(val article: HelpArticle) : Detail
     data class Call(val call: CallItem) : Detail
@@ -52,6 +54,7 @@ internal class ChatExtras(
     val anchors: Anchors,
     val pinned: Boolean = false,
     val onPin: () -> Unit = {},
+    val reactions: Boolean = false,
 )
 
 internal val LocalChatExtras = compositionLocalOf<ChatExtras?> { null }

@@ -21,6 +21,10 @@ class MessengerSnapshot {
     this.agentShowing = false,
     this.inboxSignIn = false,
     this.pins = const {},
+    this.tickets,
+    this.ticketsCursor,
+    this.ticketsFailed = false,
+    this.ticketsChanged = 0,
   });
 
   final String status;
@@ -40,6 +44,14 @@ class MessengerSnapshot {
   final bool inboxSignIn;
   final Set<String> pins;
 
+  /// Null until asked for: not known is not the same as none.
+  final List<TicketItem>? tickets;
+  final String? ticketsCursor;
+  final bool ticketsFailed;
+
+  /// Goes up each time the server says tickets changed, so an open ticket is read again.
+  final int ticketsChanged;
+
   MessengerSnapshot copyWith({
     String? status,
     ChatTheme? theme,
@@ -57,6 +69,10 @@ class MessengerSnapshot {
     bool? agentShowing,
     bool? inboxSignIn,
     Set<String>? pins,
+    List<TicketItem>? tickets,
+    String? Function()? ticketsCursor,
+    bool? ticketsFailed,
+    int? ticketsChanged,
   }) => MessengerSnapshot(
     status: status ?? this.status,
     theme: theme ?? this.theme,
@@ -74,5 +90,9 @@ class MessengerSnapshot {
     agentShowing: agentShowing ?? this.agentShowing,
     inboxSignIn: inboxSignIn ?? this.inboxSignIn,
     pins: pins ?? this.pins,
+    tickets: tickets ?? this.tickets,
+    ticketsCursor: ticketsCursor == null ? this.ticketsCursor : ticketsCursor(),
+    ticketsFailed: ticketsFailed ?? this.ticketsFailed,
+    ticketsChanged: ticketsChanged ?? this.ticketsChanged,
   );
 }

@@ -29,6 +29,8 @@ data class MessengerFeatures(
     val order: List<MessengerTab> = listOf(MessengerTab.CHATS),
     val first: MessengerTab? = null,
     val replyTime: String? = null,
+    val tickets: Boolean = false,
+    val reactions: Boolean = false,
 ) {
     internal companion object {
         fun from(o: JSONObject): MessengerFeatures {
@@ -46,6 +48,7 @@ data class MessengerFeatures(
                     w?.optJSONObject("text")?.let { t -> t.keys().asSequence().mapNotNull { k -> t.optStringOrNull(k)?.let { k to it } }.toMap() } ?: emptyMap(),
                 ),
                 order ?: d.order, tab(tabs?.optStringOrNull("first")), o.optStringOrNull("replyTime"),
+                o.optBoolean("tickets"), o.optBoolean("reactions"),
             )
         }
     }
@@ -101,6 +104,32 @@ data class CallItem(
     }
 }
 
+data class TicketStep(val at: String, val status: String, val note: String?)
+
+/** A ticket the team raised on one of this person's chats. The timeline comes only with a single ticket. */
+data class TicketItem(
+    val id: String,
+    val number: Int,
+    val subject: String,
+    /** `open`, `pending`, `resolved` or `closed`. */
+    val status: String,
+    val conversationId: String?,
+    val createdAt: String,
+    val updatedAt: String,
+    val dueAt: String?,
+    val timeline: List<TicketStep> = emptyList(),
+) {
+    val done get() = status == "resolved" || status == "closed"
+
+    internal companion object {
+        fun from(o: JSONObject) = TicketItem(
+            o.optString("id"), o.optInt("number"), o.optString("subject"), o.optString("status", "open"), o.optStringOrNull("conversationId"),
+            o.optString("createdAt"), o.optString("updatedAt"), o.optStringOrNull("dueAt"),
+            o.optJSONArray("timeline").objects().map { TicketStep(it.optString("at"), it.optString("status"), it.optStringOrNull("note")) },
+        )
+    }
+}
+
 data class ActiveCall(val id: String, val conversationId: String, val status: String, val startedBy: String, val agentName: String?) {
     val ringingUs get() = status == "ringing" && startedBy == "agent"
 
@@ -138,6 +167,12 @@ data class MessengerSnapshot(
     val inboxSignIn: Boolean = false,
     /** Chats pinned on this device. */
     val pins: Set<String> = emptySet(),
+    /** Null until asked for: not known is not the same as none. */
+    val tickets: List<TicketItem>? = null,
+    val ticketsCursor: String? = null,
+    val ticketsFailed: Boolean = false,
+    /** Goes up each time the server says tickets changed, so an open ticket is read again. */
+    val ticketsChanged: Int = 0,
 )
 
 fun visibleTabs(f: MessengerFeatures, help: Boolean): List<MessengerTab> {

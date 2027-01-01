@@ -256,7 +256,7 @@ public struct EngageChatView: View {
             }, onJump: { id in
                 flash = id
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { if flash == id { flash = nil } }
-            })
+            }, reactions: extras?.reactions ?? false)
             .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
         }
     }

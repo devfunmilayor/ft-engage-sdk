@@ -113,6 +113,10 @@ class MessengerData(
         }
         if ("calls" in areas && f.calls && f.history) loadCalls()
         if ("inbox" in areas && f.inbox) loadInbox()
+        if ("tickets" in areas && f.tickets) {
+            set { it.copy(ticketsChanged = it.ticketsChanged + 1) }
+            if (state.value.tickets != null) loadTickets()
+        }
         if ("tour" in areas) pushTour()
     }
 
@@ -188,6 +192,29 @@ class MessengerData(
             delay(presenceMs)
             set { s -> s.copy(history = s.history?.map { it.copy(agentOnline = null) }) }
         }
+    }
+
+    suspend fun loadTickets(more: Boolean = false) {
+        set { it.copy(ticketsFailed = false) }
+        try {
+            val cursor = state.value.ticketsCursor?.takeIf { more }?.let { "?cursor=${enc(it)}" }.orEmpty()
+            val j = chat.api.call("GET", "/v1/chat/tickets$cursor")
+            val tickets = j.optJSONArray("tickets").objects().map(TicketItem::from)
+            set { it.copy(tickets = if (more) it.tickets.orEmpty() + tickets else tickets, ticketsCursor = j.optStringOrNull("nextCursor")) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is ChatProblem && e.message == "tickets_off") loadState() else set { it.copy(ticketsFailed = true) }
+        }
+    }
+
+    /** One ticket with its timeline, or null when it cannot be read now. */
+    suspend fun ticket(id: String): TicketItem? = try {
+        TicketItem.from(chat.api.call("GET", "/v1/chat/tickets/${enc(id)}"))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     suspend fun loadCalls(filter: CallFilter = state.value.filter, more: Boolean = false) = guard {

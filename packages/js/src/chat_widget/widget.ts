@@ -99,7 +99,7 @@ export const mountChatWidget = (chat: FtEngageChat, options: WidgetOptions = {})
       const prev = snap.messages[i - 1];
       const first = !prev || prev.author !== m.author || prev.kind === 'system' || Date.parse(m.at) - Date.parse(prev.at) > 180_000;
       const key = m.pending ? `c:${m.clientId}` : m.id;
-      const s = sig(m, snap.conversation?.agentReadSeq ?? 0) + (first ? '1' : '0') + (snap.upload?.clientId === m.clientId ? `|${snap.upload?.percent}` : '');
+      const s = sig(m, snap.conversation?.agentReadSeq ?? 0) + (m.reactions ?? []).map((r) => r.by + r.emoji).join('') + (first ? '1' : '0') + (snap.upload?.clientId === m.clientId ? `|${snap.upload?.percent}` : '');
       let entry = nodes.get(key) ?? (m.clientId ? nodes.get(`c:${m.clientId}`) : undefined);
       if (!entry || entry.sig !== s) {
         const el = renderMessage(m, first, { ...ctx, conversation: snap.conversation, dataSaver: snap.options.dataSaver, upload: snap.upload });

@@ -25,6 +25,8 @@ public struct MessengerFeatures: Sendable, Equatable {
     public var history = false
     public var inbox = false
     public var help = false
+    public var tickets = false
+    public var reactions = false
     public var attachments = true
     public var voiceNotes = true
     public var screenShare = false
@@ -44,6 +46,8 @@ public struct MessengerFeatures: Sendable, Equatable {
         history = flag("history")
         inbox = flag("inbox")
         help = flag("help")
+        tickets = flag("tickets")
+        reactions = flag("reactions")
         attachments = flag("attachments", true)
         voiceNotes = flag("voiceNotes", true)
         screenShare = flag("screenShare")
@@ -122,6 +126,39 @@ public struct CallItem: Sendable, Equatable, Identifiable {
     }
 }
 
+public struct TicketStep: Sendable, Equatable {
+    public var at: String
+    public var status: String
+    public var note: String?
+}
+
+/// A ticket the team raised on one of this person's chats. The timeline comes only with a single ticket.
+public struct TicketItem: Sendable, Equatable, Identifiable {
+    public var id: String
+    public var number: Int
+    public var subject: String
+    /// `open`, `pending`, `resolved` or `closed`.
+    public var status: String
+    public var conversationId: String?
+    public var createdAt: String
+    public var updatedAt: String
+    public var dueAt: String?
+    public var timeline: [TicketStep]
+    public var done: Bool { status == "resolved" || status == "closed" }
+
+    init(_ o: [String: Any]) {
+        id = o["id"] as? String ?? ""
+        number = o["number"] as? Int ?? 0
+        subject = o["subject"] as? String ?? ""
+        status = o["status"] as? String ?? "open"
+        conversationId = o["conversationId"] as? String
+        createdAt = o["createdAt"] as? String ?? ""
+        updatedAt = o["updatedAt"] as? String ?? ""
+        dueAt = o["dueAt"] as? String
+        timeline = (o["timeline"] as? [[String: Any]] ?? []).map { TicketStep(at: $0["at"] as? String ?? "", status: $0["status"] as? String ?? "", note: $0["note"] as? String) }
+    }
+}
+
 public struct ActiveCall: Sendable, Equatable {
     public var id: String
     public var conversationId: String
@@ -181,6 +218,12 @@ public struct MessengerSnapshot: Sendable, Equatable {
     public var inboxSignIn = false
     /// Chats pinned on this device.
     public var pins: Set<String> = []
+    /// Nil until asked for: not known is not the same as none.
+    public var tickets: [TicketItem]?
+    public var ticketsCursor: String?
+    public var ticketsFailed = false
+    /// Goes up each time the server says tickets changed, so an open ticket is read again.
+    public var ticketsChanged = 0
 }
 
 public func visibleTabs(_ f: MessengerFeatures, help: Bool) -> [MessengerTab] {

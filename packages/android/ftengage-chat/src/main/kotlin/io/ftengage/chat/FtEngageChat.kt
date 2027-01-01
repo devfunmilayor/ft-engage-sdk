@@ -162,13 +162,41 @@ class FtEngageChat internal constructor(
                     if (e.message != "history_off") throw e
                     JSONObject()
                 }
+                val reread = if (since > 0) reactionsReread(current.id, since) else emptyList()
                 val got = page.optJSONArray("messages")?.let { a -> List(a.length()) { ChatMessage.from(a.getJSONObject(it)) } } ?: emptyList()
-                update { it.copy(conversation = ChatConversation.from(page.optJSONObject("conversation")) ?: current, messages = mergeChatMessages(if (since > 0) it.messages else emptyList(), got + pendingMessages()), hasOlder = if (since == 0) (got.firstOrNull()?.seq ?: 1) > 1 else it.hasOlder) }
+                update { it.copy(conversation = ChatConversation.from(page.optJSONObject("conversation")) ?: current, messages = mergeChatMessages(if (since > 0) it.messages else emptyList(), reread + got + pendingMessages()), hasOlder = if (since == 0) (got.firstOrNull()?.seq ?: 1) > 1 else it.hasOlder) }
             }
             if (visible) goLive()
             flush()
         } catch (e: Exception) {
             fail(e)
+        }
+    }
+
+    /** A reaction changes a message already held, which asking for newer ones never brings back. */
+    private suspend fun reactionsReread(conversationId: String, held: Int): List<ChatMessage> {
+        if (state.value.messages.none { it.reactions != null }) return emptyList()
+        val page = runCatching { api.messages(conversationId, before = held + 1) }.getOrNull() ?: return emptyList()
+        return page.optJSONArray("messages")?.let { a -> List(a.length()) { ChatMessage.from(a.getJSONObject(it)) } } ?: emptyList()
+    }
+
+    private fun replace(next: ChatMessage) = update { s -> s.copy(messages = s.messages.map { if (it.id == next.id) next else it }) }
+
+    /** Puts the customer's reaction on a message, or takes it off with null. Shown at once and put back if refused. */
+    suspend fun react(messageId: String, emoji: String?): Boolean {
+        val before = state.value.messages.firstOrNull { it.id == messageId } ?: return false
+        if (before.pending || before.failed) return false
+        replace(before.copy(reactions = listOfNotNull(emoji?.let { ChatReaction(it, "customer") }) + before.reactions.orEmpty().filter { it.by != "customer" }))
+        return try {
+            val path = "/v1/chat/messages/${java.net.URLEncoder.encode(messageId, "UTF-8")}/reaction"
+            val out = api.call(if (emoji == null) "DELETE" else "PUT", path, emoji?.let { JSONObject().put("emoji", it) })
+            out.optJSONObject("message")?.let { replace(ChatMessage.from(it)) }
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            replace(before)
+            false
         }
     }
 
@@ -211,6 +239,9 @@ class FtEngageChat internal constructor(
             }
             "message" -> {
                 val m = ChatMessage.from(e.optJSONObject("message") ?: return)
+                // A change to a message older than the loaded window would show out of place.
+                val oldest = state.value.messages.firstOrNull()?.seq ?: 0
+                if (state.value.hasOlder && oldest > 0 && m.seq < oldest) return
                 update { s ->
                     val c = s.conversation
                     s.copy(messages = mergeChatMessages(s.messages, listOf(m)), agentTyping = if (m.author == "agent" || m.author == "bot") null else s.agentTyping, conversation = if (c != null && m.seq > c.lastSeq) c.copy(lastSeq = m.seq) else c)

@@ -8,6 +8,8 @@ export interface Features {
   history: boolean;
   inbox: boolean;
   help: boolean;
+  tickets?: boolean;
+  reactions?: boolean;
   attachments: boolean;
   voiceNotes: boolean;
   screenShare: boolean;
@@ -56,6 +58,21 @@ export interface ActiveCall {
   agentName: string | null;
 }
 
+export type TicketStatus = 'open' | 'pending' | 'resolved' | 'closed';
+
+/** A ticket the team raised on one of this person's chats. The timeline comes only with a single ticket. */
+export interface TicketItem {
+  id: string;
+  number: number;
+  subject: string;
+  status: TicketStatus;
+  conversationId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  dueAt?: string;
+  timeline?: Array<{ at: string; status: TicketStatus; note?: string }>;
+}
+
 export interface HelpArticle {
   id: string;
   title: string;
@@ -69,4 +86,4 @@ export interface HelpSource {
   helpful?(id: string, yes: boolean): void;
 }
 
-export const NO_FEATURES: Features = { chats: true, calls: false, customerCalls: false, history: false, inbox: false, help: false, attachments: true, voiceNotes: true, screenShare: false, assistant: false, walkthrough: { on: false, version: 1, done: false, step: 0, text: {} }, tabs: { order: ['chats'], first: null }, replyTime: null };
+export const NO_FEATURES: Features = { chats: true, calls: false, customerCalls: false, history: false, inbox: false, help: false, tickets: false, reactions: false, attachments: true, voiceNotes: true, screenShare: false, assistant: false, walkthrough: { on: false, version: 1, done: false, step: 0, text: {} }, tabs: { order: ['chats'], first: null }, replyTime: null };

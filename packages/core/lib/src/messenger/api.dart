@@ -47,6 +47,12 @@ class MessengerApi {
         : '/v1/chat/calls/${Uri.encodeComponent(callId)}',
   );
 
+  Future<Map<String, dynamic>> tickets({String? cursor}) =>
+      _api.call('GET', _query('/v1/chat/tickets', {'cursor': cursor}));
+
+  Future<Map<String, dynamic>> ticket(String id) =>
+      _api.call('GET', '/v1/chat/tickets/${Uri.encodeComponent(id)}');
+
   Future<Map<String, dynamic>> inbox() => _api.call('GET', '/v1/chat/inbox');
 
   Future<void> inboxAction(String action, List<String> ids) =>
@@ -57,6 +63,10 @@ class MessengerApi {
     '/v1/chat/tour',
     {'version': version, 'status': status, 'step': step},
   );
+
+  static List<TicketItem> ticketItems(Map<String, dynamic> j) => [
+    for (final t in asMaps(j['tickets'])) ?TicketItem.fromJson(t),
+  ];
 
   static List<CallItem> callItems(Map<String, dynamic> j) => [
     for (final c in asMaps(j['calls'])) CallItem.fromJson(c),

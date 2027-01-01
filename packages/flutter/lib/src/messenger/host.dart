@@ -22,6 +22,15 @@ class UpdateDetail extends MessengerDetail {
   final String id;
 }
 
+class TicketsDetail extends MessengerDetail {
+  const TicketsDetail();
+}
+
+class TicketDetail extends MessengerDetail {
+  const TicketDetail(this.id);
+  final String id;
+}
+
 class ArticleDetail extends MessengerDetail {
   const ArticleDetail(this.article);
   final Object article;

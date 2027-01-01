@@ -11,12 +11,19 @@ import 'chat_search.dart';
 import 'common.dart';
 import 'host.dart';
 import 'more_menu.dart';
+import 'tickets_view.dart';
 
 class ChatsView extends StatefulWidget {
-  const ChatsView({super.key, required this.host, required this.selectedId});
+  const ChatsView({
+    super.key,
+    required this.host,
+    required this.selectedId,
+    this.ticketsOpen = false,
+  });
 
   final MessengerHost host;
   final String? selectedId;
+  final bool ticketsOpen;
 
   @override
   State<ChatsView> createState() => _ChatsViewState();
@@ -102,6 +109,8 @@ class _ChatsViewState extends State<ChatsView> {
           ],
         ),
         if (history) ChatSearchField(key: host.anchor('history'), host: host),
+        if (s.features.tickets)
+          TicketsEntry(host: host, selected: widget.ticketsOpen),
         Chips<ChatFilter>(
           colors: c,
           values: ChatFilter.values,

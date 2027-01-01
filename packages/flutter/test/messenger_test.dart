@@ -107,6 +107,63 @@ String? _tapped(WidgetTester tester, Finder finder) {
 }
 
 void main() {
+  testWidgets('tickets open from the chat list with their timeline', (
+    tester,
+  ) async {
+    final server = _Server();
+    server.replies['GET /v1/chat/state']!['features']['tickets'] = true;
+    server.replies['GET /v1/chat/tickets'] = _fixture('chattickets-page');
+    server.replies['GET /v1/chat/tickets/tkt_1'] = _fixture(
+      'chatticketitem-timeline',
+    );
+    await _open(tester, server);
+    await tester.tap(find.text('Your tickets'));
+    await _pump(tester);
+    expect(_words(), isEmpty);
+    await tester.tap(find.textContaining('Transfer not received').last);
+    await _pump(tester);
+    expect(find.text('Ticket #12'), findsOneWidget);
+    expect(find.text('Open the chat'), findsOneWidget);
+    expect(_words(), isEmpty);
+  });
+
+  testWidgets('a customer reacts from the message menu and takes it off', (
+    tester,
+  ) async {
+    final server = _Server();
+    server.replies['GET /v1/chat/state']!['features']['reactions'] = true;
+    Map<String, Object> line([List<Object> reactions = const []]) => {
+      'id': 'm1',
+      'seq': 1,
+      'kind': 'text',
+      'author': 'agent',
+      'body': 'Your transfer is back.',
+      'at': DateTime.now().toIso8601String(),
+      'reactions': reactions,
+    };
+    server.replies['GET /v1/chat/messages']!['messages'] = [line()];
+    server.replies['PUT /v1/chat/messages/m1/reaction'] = {
+      'message': line([
+        {'emoji': '👍', 'by': 'customer'},
+      ]),
+    };
+    server.replies['DELETE /v1/chat/messages/m1/reaction'] = {
+      'message': line(),
+    };
+    await _open(tester, server);
+    await tester.tap(find.text('Transfer not received'));
+    await _pump(tester);
+    await tester.longPress(find.textContaining('Your transfer is back.'));
+    await _pump(tester);
+    await tester.tap(find.byTooltip('React 👍'));
+    await _pump(tester);
+    expect(server.requests, contains('PUT /v1/chat/messages/m1/reaction'));
+    expect(_words(), isEmpty);
+    await tester.tap(find.text('👍'));
+    await _pump(tester);
+    expect(server.requests, contains('DELETE /v1/chat/messages/m1/reaction'));
+  });
+
   testWidgets('a tap anywhere on the messenger carries no words', (
     tester,
   ) async {

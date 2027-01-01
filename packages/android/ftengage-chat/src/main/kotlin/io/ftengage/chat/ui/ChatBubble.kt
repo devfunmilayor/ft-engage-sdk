@@ -63,6 +63,12 @@ import io.ftengage.chat.ChatMessage
 import io.ftengage.chat.ChatSnapshot
 import io.ftengage.chat.FtEngageChat
 import io.ftengage.chat.matchRanges
+import io.ftengage.chat.chatReactions
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import kotlinx.coroutines.launch
@@ -81,6 +87,7 @@ internal fun ChatBubble(
     onJump: (String) -> Unit,
     onOpenImage: (Bitmap) -> Unit,
     query: String = "",
+    reactions: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -90,6 +97,8 @@ internal fun ChatBubble(
     var menu by remember { mutableStateOf(false) }
     val ended = snap.conversation?.ended == true
     val canReply = !ended && !m.deleted
+    val canReact = reactions && !ended && !m.deleted && !m.pending && !m.failed
+    val react: (String?) -> Unit = { emoji -> scope.launch { chat.react(m.id, emoji) } }
     val canDelete = m.mine && !m.pending && !m.deleted && !ended && System.currentTimeMillis() - m.time.time < 3_600_000
     val shape = RoundedCornerShape(topStart = if (!m.mine && first) 4.dp else 18.dp, topEnd = if (m.mine && first) 4.dp else 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
     val bg by animateColorAsState(if (highlight) Color(0x66FDE68A) else if (m.mine) p.mine else p.card, label = "bubble")
@@ -126,6 +135,7 @@ internal fun ChatBubble(
                 if (first) Photo(m.authorAvatarUrl, 24.dp, p, initial = (m.authorName ?: "T").take(1).uppercase(), ai = m.author == "bot", modifier = Modifier.padding(end = 6.dp))
                 else Spacer(Modifier.width(30.dp))
             }
+            Column(horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {
             Box {
                 Column(
                     Modifier.widthIn(max = maxWidth)
@@ -157,10 +167,35 @@ internal fun ChatBubble(
                     }
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (canReact) Row(Modifier.padding(horizontal = 6.dp)) {
+                        chatReactions.forEach { emoji ->
+                            val on = m.myReaction == emoji
+                            Box(
+                                Modifier.size(44.dp).background(if (on) p.line else Color.Transparent, CircleShape)
+                                    .clickable(role = Role.Button) { menu = false; react(if (on) null else emoji) }
+                                    .semantics { contentDescription = if (on) "Remove your reaction" else "React $emoji" },
+                                contentAlignment = Alignment.Center,
+                            ) { Text(emoji, fontSize = 22.sp) }
+                        }
+                    }
                     if (canReply) DropdownMenuItem(text = { Text("Reply") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Reply, null) }, onClick = { menu = false; onReply(m) })
                     if (m.body.isNotEmpty()) DropdownMenuItem(text = { Text("Copy") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, onClick = { menu = false; clipboard.setText(AnnotatedString(m.body)) })
                     if (canDelete) DropdownMenuItem(text = { Text("Delete for everyone") }, leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) }, onClick = { menu = false; scope.launch { chat.remove(m.id) } })
                 }
+            }
+            if (!m.deleted && !m.reactions.isNullOrEmpty()) Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                m.reactions.forEach { r ->
+                    val own = r.by == "customer"
+                    val label = if (!own) "Reaction from the team ${r.emoji}" else if (canReact) "Your reaction ${r.emoji}, remove" else "Your reaction ${r.emoji}"
+                    Box(
+                        Modifier.heightIn(min = 28.dp).widthIn(min = 34.dp).background(p.card, CircleShape).border(1.dp, if (own) p.accent else p.line, CircleShape)
+                            .then(if (own && canReact) Modifier.clickable(role = Role.Button) { react(null) } else Modifier)
+                            .semantics(mergeDescendants = true) { contentDescription = label }
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(r.emoji, fontSize = 14.sp) }
+                }
+            }
             }
             if (!m.mine) Spacer(Modifier.size(1.dp))
         }
