@@ -1,6 +1,6 @@
 import { render } from './support/render.ts';
 import type { Node } from './support/render.ts';
-import { device } from './support/react_native_stub.ts';
+import { BackHandler, device } from './support/react_native_stub.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -33,7 +33,7 @@ const server = () => {
     if (init.body) bodies[key] = JSON.parse(init.body);
     return { status: 200, json: async () => replies[key] ?? {} };
   };
-  return { state, requests, bodies, fetch: fetch as any };
+  return { state, replies, requests, bodies, fetch: fetch as any };
 };
 
 const press = (all: (m: (n: Node) => boolean) => Node[], label: string) => {
@@ -138,6 +138,45 @@ test('a tablet shows the list and the open chat side by side', async () => {
   assert.ok(view.all((n) => n.props.accessibilityLabel === 'More').length > 0);
   assert.ok(view.all((n) => n.props.accessibilityRole === 'tab').length > 0);
   device.width = 360;
+  view.unmount();
+  chat.dispose();
+});
+
+test('a message has its own menu, a refused one says so, and back steps out one level', async () => {
+  const s = server();
+  const at = new Date().toISOString();
+  const mine = { id: 'm1', seq: 1, kind: 'text', author: 'customer', authorName: null, body: 'My transfer failed', replyTo: null, attachment: null, masked: false, deleted: false, meta: null, clientId: 'k1', at };
+  s.replies['GET /v1/chat/messages'] = { ...s.replies['GET /v1/chat/messages'], messages: [mine] };
+  const chat = await FtEngageChat.start({ chatKey: 'ck_test_key', endpoint: 'https://api.test', fetch: s.fetch });
+  const copied: string[] = [];
+  const view = render(EngageMessenger, { chat, copy: (t: string) => void copied.push(t) });
+  const settle = async () => {
+    await view.settle();
+    await tick();
+    await view.settle();
+  };
+  await settle();
+  await settle();
+  press(view.all, 'Transfer not received');
+  await settle();
+  const bubble = view.all((n) => !!n.props.onLongPress)[0]!;
+  assert.deepEqual(bubble.props.accessibilityActions.map((a: any) => a.name), ['Reply', 'Copy', 'Delete for everyone']);
+  assert.equal(bubble.props.accessibilityLabel, undefined, 'what was said is never a tap label');
+  bubble.props.onLongPress();
+  await settle();
+  press(view.all, 'Copy');
+  await settle();
+  assert.deepEqual(copied, ['My transfer failed']);
+  view.all((n) => !!n.props.onLongPress)[0]!.props.onLongPress();
+  await settle();
+  const back = BackHandler as unknown as { press(): boolean };
+  assert.equal(back.press(), true);
+  await settle();
+  assert.equal(view.all((n) => n.props.accessibilityLabel === 'Delete for everyone').length, 0);
+  assert.equal(back.press(), true);
+  await settle();
+  assert.ok(view.text().includes('Chats'));
+  assert.equal(back.press(), false, 'the app decides what back does on the list');
   view.unmount();
   chat.dispose();
 });

@@ -1,5 +1,5 @@
-import { createElement as h, useEffect, useState } from 'react';
-import { Alert, AppState, Linking, PermissionsAndroid, Platform, Pressable, View, useColorScheme, useWindowDimensions } from 'react-native';
+import { createElement as h, useEffect, useRef, useState } from 'react';
+import { Alert, AppState, BackHandler, Linking, PermissionsAndroid, Platform, Pressable, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { MessengerCall, MessengerData, visibleTabs } from '@ft-engage/sdk';
 import type { CallItem, ChatSnapshot, FtEngageChat, HelpArticle, HelpSource, HistoryItem, InboxMessage, MakeCall, MessengerSnapshot, Tab } from '@ft-engage/sdk';
 import { CallScreen, consentSheet } from './call.ts';
@@ -20,6 +20,8 @@ export interface EngageMessengerProps {
   tab?: Tab;
   /** Your own file picker, camera and recorder. A button shows only when you give one. */
   pickers?: Pickers;
+  /** Your clipboard, such as `setStringAsync` from `expo-clipboard`. Copy shows on a message only when you give it. */
+  copy?: (text: string) => void;
   /**
    * Voice calls. With `react-native-webrtc` installed and `registerGlobals()` called, they work as they are; give
    * `makeCall` to use another voice library. Without either there are no call buttons.
@@ -99,6 +101,29 @@ const Messenger = (props: EngageMessengerProps & { data: MessengerData }) => {
   const current: Tab = wanted && tabs.includes(wanted) ? wanted : tabs[0]!;
   const voice = !!props.makeCall || typeof (globalThis as { RTCPeerConnection?: unknown }).RTCPeerConnection !== 'undefined';
   const canCall = voice && !!data.link && s.features.calls && s.features.customerCalls && s.status === 'ready';
+  const intercept = useRef<(() => boolean) | null>(null);
+  const goBack = useRef<() => boolean>(() => false);
+  /** Android's back button steps out of what is open before it leaves the messenger. */
+  goBack.current = () => {
+    if (consent) setConsent(null);
+    else if (live && !live.minimised) {
+      // A ringing or refused call has its own buttons, so back does nothing there.
+      if (live.call.phase !== 'ringing' && live.call.phase !== 'refused') {
+        live.minimised = true;
+        changed();
+      }
+    } else if (touring) {
+      setTouring(null);
+      show(null);
+    } else if (detail?.kind === 'thread' && intercept.current?.()) return true;
+    else if (detail) show(null);
+    else return false;
+    return true;
+  };
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => goBack.current());
+    return () => back.remove();
+  }, []);
   const mark = (name: string) => (node: unknown) => {
     if (node) anchors[name] = node;
   };
@@ -218,7 +243,7 @@ const Messenger = (props: EngageMessengerProps & { data: MessengerData }) => {
   };
 
   const page = () => {
-    if (detail?.kind === 'thread') return h(Thread, { c, chat, snap, team: s.theme?.teamName, back: () => showTab('chats'), call: canCall ? () => placeCall(snap.conversation?.id ?? null) : null, attachments: s.features.attachments, voiceNotes: s.features.voiceNotes, pickers: props.pickers ?? {}, pinned: !!snap.conversation && s.pins.includes(snap.conversation.id), togglePin: () => snap.conversation && void data.togglePin(snap.conversation.id), mark });
+    if (detail?.kind === 'thread') return h(Thread, { c, chat, snap, team: s.theme?.teamName, back: () => showTab('chats'), call: canCall ? () => placeCall(snap.conversation?.id ?? null) : null, attachments: s.features.attachments, voiceNotes: s.features.voiceNotes, pickers: props.pickers ?? {}, pinned: !!snap.conversation && s.pins.includes(snap.conversation.id), togglePin: () => snap.conversation && void data.togglePin(snap.conversation.id), mark, copy: props.copy, intercept, offset: props.insets?.top ?? 0 });
     if (detail?.kind === 'update') {
       return updateDetail(c, s.inbox?.find((m) => m.id === detail.id), () => show(null), (m, link) => {
         if (props.onOpenUpdate) props.onOpenUpdate(m, link);
