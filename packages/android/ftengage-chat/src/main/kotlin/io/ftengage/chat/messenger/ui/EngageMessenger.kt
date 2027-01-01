@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -66,6 +67,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.ftengage.chat.FtEngageChat
 import io.ftengage.engageConversation
+import io.ftengage.chat.messenger.ChatTopicChoice
 import io.ftengage.chat.messenger.CallFilter
 import io.ftengage.chat.messenger.MessengerData
 import io.ftengage.chat.messenger.MessengerTab
@@ -121,7 +123,8 @@ fun EngageMessengerScreen(
     var touring by remember { mutableStateOf<List<TourStep>?>(null) }
     var offered by remember { mutableStateOf(false) }
     val anchors = remember { Anchors() }
-    val tabs = visibleTabs(s.features, options.help != null)
+    val help = options.help ?: if (s.features.help) data.servedHelp else null
+    val tabs = visibleTabs(s.features, help != null)
     val current = (chosen ?: s.features.first)?.takeIf { it in tabs } ?: tabs.first()
     val canCall = options.calls != null && data.link != null && s.features.calls && s.features.customerCalls && s.status == "ready"
     val calls = rememberCalls(data, options.calls, context)
@@ -171,10 +174,15 @@ fun EngageMessengerScreen(
         }
         if (topic != null) chat.send(topic)
     }
+    /** The project's own topics, which place the chat they open in the right queue. */
+    fun newServedChat(topic: ChatTopicChoice) {
+        newChat()
+        chat.send(topic.title, topicId = topic.id)
+    }
     val callTeam: (String?) -> Unit = { id -> calls.place(id) { openChat(it) ; detail = Detail.Thread } }
     fun replay() {
         show(null)
-        touring = tourSteps(data.snapshot.value, options.help != null, canCall, options.topics.isNotEmpty())
+        touring = tourSteps(data.snapshot.value, help != null, canCall, options.topics.isNotEmpty() || data.snapshot.value.features.topics.isNotEmpty())
     }
 
     LaunchedEffect(data) { data.start() }
@@ -214,7 +222,7 @@ fun EngageMessengerScreen(
                 }
             } else when (current) {
                 MessengerTab.CHATS -> ChatsTab(
-                    c, s, chatSnap, options, anchors, onClose, onOpen = ::openChat, onNew = ::newChat, onReplay = ::replay,
+                    c, s, chatSnap, options, anchors, onClose, onOpen = ::openChat, onNew = ::newChat, onReplay = ::replay, onServed = ::newServedChat,
                     onSearch = { q -> scope.launch { data.loadHistory(q) } }, onMore = { scope.launch { data.loadHistory(more = true) } },
                     onNotifications = { chat.setNotifications(!chatSnap.notify) },
                     onTickets = if (s.features.tickets) ({ showTickets() }) else null,
@@ -227,14 +235,19 @@ fun EngageMessengerScreen(
                     if (!m.read) scope.launch { data.readInbox(listOf(m.id)) }
                     detail = Detail.Update(m.id)
                 }
-                MessengerTab.HELP -> HelpTab(c, options.help, onClose, onArticle = { detail = Detail.Article(it) }, onChat = if (s.features.chats) ({ newChat() }) else null)
+                MessengerTab.HELP -> HelpTab(c, help, onClose, onArticle = { detail = Detail.Article(it) }, onChat = if (s.features.chats) ({ newChat() }) else null)
             }
     }
     val page: @Composable (Detail) -> Unit = { d ->
             when (d) {
             Detail.Thread -> CompositionLocalProvider(
                 LocalChatExtras provides ChatExtras(canCall, { callTeam(chat.snapshot.value.conversation?.id) }, s.features.attachments, s.features.voiceNotes, anchors,
-                    pinned = chatSnap.conversation?.id in s.pins, onPin = { chatSnap.conversation?.let { data.togglePin(it.id) } }, reactions = s.features.reactions),
+                    pinned = chatSnap.conversation?.id in s.pins, onPin = { chatSnap.conversation?.let { data.togglePin(it.id) } }, reactions = s.features.reactions,
+                    muted = chatSnap.conversation?.id?.takeIf { s.features.mute }?.let { it in s.features.mutedChats },
+                    onMute = { chatSnap.conversation?.id?.let { id -> scope.launch { data.setChatMuted(id, id !in s.features.mutedChats) } } },
+                    onEmail = chatSnap.conversation?.id?.takeIf { s.features.emailCopy }?.let { id ->
+                        { scope.launch { Toast.makeText(context, data.emailChat(id), Toast.LENGTH_LONG).show() } }
+                    }),
             ) { EngageChatScreen(chat, onBack = { showTab(MessengerTab.CHATS) }, dark = dark) }
             Detail.Tickets -> TicketsScreen(c, s, onBack = { show(null) }, onOpen = { show(Detail.Ticket(it)) }, onRetry = { scope.launch { data.loadTickets() } }, onMore = { scope.launch { data.loadTickets(more = true) } })
             is Detail.Ticket -> TicketScreen(c, data, d.id, s.ticketsChanged, onBack = { showTickets() }, onOpenChat = { openChat(it) })
@@ -243,7 +256,7 @@ fun EngageMessengerScreen(
                 if (custom != null) custom(message, link)
                 else if (link != null && link.startsWith("https://")) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
-            is Detail.Article -> ArticleView(c, d.article, onBack = { show(null) }, help = options.help, onChat = if (s.features.chats) ({ newChat() }) else null)
+            is Detail.Article -> ArticleView(c, d.article, onBack = { show(null) }, help = help, onChat = if (s.features.chats) ({ newChat() }) else null)
             is Detail.Call -> CallDetail(c, d.call, onBack = { show(null) }, onCall = if (canCall) ({ callTeam(d.call.conversationId) }) else null, onOpenChat = { openChat(d.call.conversationId) })
             }
     }

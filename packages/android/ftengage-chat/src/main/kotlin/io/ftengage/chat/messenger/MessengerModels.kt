@@ -13,6 +13,9 @@ enum class CallFilter(val key: String, val label: String) { ALL("all", "All"), M
 
 data class Walkthrough(val on: Boolean = false, val version: Int = 1, val done: Boolean = false, val text: Map<String, String> = emptyMap())
 
+/** A topic the project offers before a new chat. */
+data class ChatTopicChoice(val id: String, val title: String, val hint: String = "")
+
 /** What the company has switched on. A part that is off is absent, never greyed out. */
 data class MessengerFeatures(
     val chats: Boolean = true,
@@ -31,6 +34,12 @@ data class MessengerFeatures(
     val replyTime: String? = null,
     val tickets: Boolean = false,
     val reactions: Boolean = false,
+    val topics: List<ChatTopicChoice> = emptyList(),
+    /** One chat can be silenced on this phone. */
+    val mute: Boolean = false,
+    val mutedChats: Set<String> = emptySet(),
+    /** The signed in customer can have a chat emailed to them. */
+    val emailCopy: Boolean = false,
 ) {
     internal companion object {
         fun from(o: JSONObject): MessengerFeatures {
@@ -49,6 +58,16 @@ data class MessengerFeatures(
                 ),
                 order ?: d.order, tab(tabs?.optStringOrNull("first")), o.optStringOrNull("replyTime"),
                 o.optBoolean("tickets"), o.optBoolean("reactions"),
+                o.optJSONArray("topics")?.let { a ->
+                    (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { t ->
+                        val id = t.optStringOrNull("id")
+                        val title = t.optStringOrNull("title")
+                        if (id == null || title == null) null else ChatTopicChoice(id, title, t.optStringOrNull("hint").orEmpty())
+                    }
+                }.orEmpty(),
+                o.optBoolean("mute"),
+                o.optJSONArray("mutedChats")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }.orEmpty(),
+                o.optBoolean("emailCopy"),
             )
         }
     }
@@ -138,12 +157,15 @@ data class ActiveCall(val id: String, val conversationId: String, val status: St
     }
 }
 
-data class HelpArticle(val id: String, val title: String, val topic: String = "", val summary: String = "", val steps: List<String> = emptyList())
+data class HelpArticle(val id: String, val title: String, val topic: String = "", val summary: String = "", val steps: List<String> = emptyList(), val body: List<String> = emptyList())
 
 /** Your help content. The messenger shows a Help tab only when one is given and the company has Help on. */
 interface EngageHelpSource {
     suspend fun search(query: String): List<HelpArticle>
     suspend fun helpful(articleId: String, yes: Boolean) {}
+
+    /** The whole article, when a search only lists titles and summaries. */
+    suspend fun article(articleId: String): HelpArticle? = null
 }
 
 /** A subject offered when starting a new chat. */

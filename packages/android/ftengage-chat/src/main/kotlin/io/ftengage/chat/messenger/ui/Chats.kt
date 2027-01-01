@@ -54,6 +54,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.ftengage.chat.ChatSnapshot
+import io.ftengage.chat.messenger.ChatTopicChoice
 import io.ftengage.chat.messenger.HistoryItem
 import io.ftengage.chat.messenger.MessengerSnapshot
 import io.ftengage.chat.ui.ChatWords
@@ -108,6 +109,7 @@ internal fun ChatsTab(
     onOpen: (String) -> Unit,
     onNew: (String?) -> Unit,
     onReplay: () -> Unit,
+    onServed: (ChatTopicChoice) -> Unit,
     onSearch: (String) -> Unit,
     onMore: () -> Unit,
     onNotifications: () -> Unit,
@@ -117,7 +119,7 @@ internal fun ChatsTab(
     var query by rememberSaveable { mutableStateOf(s.query) }
     var menu by remember { mutableStateOf(false) }
     var topics by remember { mutableStateOf(false) }
-    val new = { if (options.topics.isEmpty()) onNew(null) else topics = true }
+    val new = { if (options.topics.isEmpty() && s.features.topics.isEmpty()) onNew(null) else topics = true }
     // Without history the company keeps only the open chat and the ones this device already holds.
     val rows = if (s.features.history) s.history else (listOfNotNull(chat.conversation) + chat.earlier).map {
         HistoryItem(it.id, null, it.state, it.agentName, it.agentAvatarUrl, null, chat.messages.lastOrNull { m -> it.id == chat.conversation?.id }?.let(ChatWords::preview), 0, "")
@@ -173,6 +175,15 @@ internal fun ChatsTab(
                     Text(topic.title, color = c.ink, fontWeight = FontWeight.SemiBold)
                     topic.subtitle?.let { Text(it, color = c.muted, fontSize = 13.sp) }
                 }
+            }
+            if (options.topics.isEmpty()) {
+                s.features.topics.forEach { topic ->
+                    Column(Modifier.fillMaxWidth().clickable { topics = false; onServed(topic) }.padding(16.dp, 12.dp)) {
+                        Text(topic.title, color = c.ink, fontWeight = FontWeight.SemiBold)
+                        if (topic.hint.isNotEmpty()) Text(topic.hint, color = c.muted, fontSize = 13.sp)
+                    }
+                }
+                Text("Something else", Modifier.fillMaxWidth().clickable { topics = false; onNew(null) }.padding(16.dp, 12.dp), color = c.ink, fontWeight = FontWeight.SemiBold)
             }
         }
     }
