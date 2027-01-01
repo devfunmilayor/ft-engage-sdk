@@ -15,6 +15,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -194,6 +197,48 @@ fun EngageMessengerScreen(
     }
     BackHandler(detail != null || touring != null) { if (touring != null) touring = null else show(null) }
 
+    val list: @Composable () -> Unit = {
+            val stopped = s.status == "paused" || s.status == "signin"
+            val team = theme.teamName ?: "Support"
+            if ((current == MessengerTab.CHATS && !s.features.chats) || (stopped && (current == MessengerTab.CHATS || current == MessengerTab.CALLS))) {
+                Column {
+                    Header(c, current.label, onClose)
+                    if (s.status == "signin") Blank(c, "Sign in to chat", "Sign in again to reach $team.")
+                    else Blank(c, if (stopped) "$team chat is paused" else "Chat is not available", "Your history is safe. Help articles and updates still work.")
+                }
+            } else when (current) {
+                MessengerTab.CHATS -> ChatsTab(
+                    c, s, chatSnap, options, anchors, onClose, onOpen = ::openChat, onNew = ::newChat, onReplay = ::replay,
+                    onSearch = { q -> scope.launch { data.loadHistory(q) } }, onMore = { scope.launch { data.loadHistory(more = true) } },
+                    onNotifications = { chat.setNotifications(!chatSnap.notify) },
+                )
+                MessengerTab.CALLS -> CallsTab(
+                    c, s, onClose, onFilter = { f: CallFilter -> scope.launch { data.loadCalls(f) } }, onMore = { scope.launch { data.loadCalls(more = true) } },
+                    onCall = if (canCall) ({ callTeam(it) }) else null, onOpen = { detail = Detail.Call(it) },
+                )
+                MessengerTab.UPDATES -> UpdatesTab(c, s, onClose, onReadAll = { ids -> scope.launch { data.readInbox(ids) } }) { m ->
+                    if (!m.read) scope.launch { data.readInbox(listOf(m.id)) }
+                    detail = Detail.Update(m.id)
+                }
+                MessengerTab.HELP -> HelpTab(c, options.help, onClose, onArticle = { detail = Detail.Article(it) }, onChat = if (s.features.chats) ({ newChat() }) else null)
+            }
+    }
+    val page: @Composable (Detail) -> Unit = { d ->
+            when (d) {
+            Detail.Thread -> CompositionLocalProvider(
+                LocalChatExtras provides ChatExtras(canCall, { callTeam(chat.snapshot.value.conversation?.id) }, s.features.attachments, s.features.voiceNotes, anchors,
+                    pinned = chatSnap.conversation?.id in s.pins, onPin = { chatSnap.conversation?.let { data.togglePin(it.id) } }),
+            ) { EngageChatScreen(chat, onBack = { showTab(MessengerTab.CHATS) }, dark = dark) }
+            is Detail.Update -> UpdateDetail(c, s.inbox?.firstOrNull { it.id == d.id }, onBack = { show(null) }) { message, link ->
+                val custom = options.onOpenUpdate
+                if (custom != null) custom(message, link)
+                else if (link != null && link.startsWith("https://")) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+            is Detail.Article -> ArticleView(c, d.article, onBack = { show(null) }, help = options.help, onChat = if (s.features.chats) ({ newChat() }) else null)
+            is Detail.Call -> CallDetail(c, d.call, onBack = { show(null) }, onCall = if (canCall) ({ callTeam(d.call.conversationId) }) else null, onOpenChat = { openChat(d.call.conversationId) })
+            }
+    }
+
     MaterialTheme(if (dark) darkColorScheme(primary = c.accent, surface = c.bg, background = c.bg) else lightColorScheme(primary = c.accent, surface = c.bg, background = c.bg)) {
         Box(Modifier.fillMaxSize().background(c.bg)) {
             Column(Modifier.fillMaxSize()) {
@@ -202,48 +247,22 @@ fun EngageMessengerScreen(
                     "No network. Showing what is saved on this device.",
                     Modifier.fillMaxWidth().background(c.alt).statusBarsPadding().padding(8.dp), color = c.ink, fontSize = 12.5.sp, textAlign = TextAlign.Center,
                 )
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (val d = detail) {
-                        Detail.Thread -> CompositionLocalProvider(
-                            LocalChatExtras provides ChatExtras(canCall, { callTeam(chat.snapshot.value.conversation?.id) }, s.features.attachments, s.features.voiceNotes, anchors,
-                                pinned = chatSnap.conversation?.id in s.pins, onPin = { chatSnap.conversation?.let { data.togglePin(it.id) } }),
-                        ) { EngageChatScreen(chat, onBack = { showTab(MessengerTab.CHATS) }, dark = dark) }
-                        is Detail.Update -> UpdateDetail(c, s.inbox?.firstOrNull { it.id == d.id }, onBack = { show(null) }) { message, link ->
-                            val custom = options.onOpenUpdate
-                            if (custom != null) custom(message, link)
-                            else if (link != null && link.startsWith("https://")) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    // A tablet, or a phone on its side with room for the list and the open chat together.
+                    if (maxWidth >= 720.dp) Row {
+                        Column(Modifier.width(340.dp).fillMaxHeight()) {
+                            Box(Modifier.weight(1f).fillMaxWidth()) { list() }
+                            if (tabs.size > 1) TabBar(c, tabs, current, anchors, listOf(s.badges.chats, s.badges.missedCalls, s.badges.inbox), ::showTab)
                         }
-                        is Detail.Article -> ArticleView(c, d.article, onBack = { show(null) }, help = options.help, onChat = if (s.features.chats) ({ newChat() }) else null)
-                        is Detail.Call -> CallDetail(c, d.call, onBack = { show(null) }, onCall = if (canCall) ({ callTeam(d.call.conversationId) }) else null, onOpenChat = { openChat(d.call.conversationId) })
-                        null -> {
-                            val stopped = s.status == "paused" || s.status == "signin"
-                            val team = theme.teamName ?: "Support"
-                            if ((current == MessengerTab.CHATS && !s.features.chats) || (stopped && (current == MessengerTab.CHATS || current == MessengerTab.CALLS))) {
-                                Column {
-                                    Header(c, current.label, onClose)
-                                    if (s.status == "signin") Blank(c, "Sign in to chat", "Sign in again to reach $team.")
-                                    else Blank(c, if (stopped) "$team chat is paused" else "Chat is not available", "Your history is safe. Help articles and updates still work.")
-                                }
-                            } else when (current) {
-                                MessengerTab.CHATS -> ChatsTab(
-                                    c, s, chatSnap, options, anchors, onClose, onOpen = ::openChat, onNew = ::newChat, onReplay = ::replay,
-                                    onSearch = { q -> scope.launch { data.loadHistory(q) } }, onMore = { scope.launch { data.loadHistory(more = true) } },
-                                    onNotifications = { chat.setNotifications(!chatSnap.notify) },
-                                )
-                                MessengerTab.CALLS -> CallsTab(
-                                    c, s, onClose, onFilter = { f: CallFilter -> scope.launch { data.loadCalls(f) } }, onMore = { scope.launch { data.loadCalls(more = true) } },
-                                    onCall = if (canCall) ({ callTeam(it) }) else null, onOpen = { detail = Detail.Call(it) },
-                                )
-                                MessengerTab.UPDATES -> UpdatesTab(c, s, onClose, onReadAll = { ids -> scope.launch { data.readInbox(ids) } }) { m ->
-                                    if (!m.read) scope.launch { data.readInbox(listOf(m.id)) }
-                                    detail = Detail.Update(m.id)
-                                }
-                                MessengerTab.HELP -> HelpTab(c, options.help, onClose, onArticle = { detail = Detail.Article(it) }, onChat = if (s.features.chats) ({ newChat() }) else null)
-                            }
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            detail?.let { page(it) } ?: Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Blank(c, "Nothing selected", "Pick something from the list.") }
                         }
+                    } else Column {
+                        Box(Modifier.weight(1f).fillMaxWidth()) { detail?.let { page(it) } ?: list() }
+                        if (detail == null && tabs.size > 1) TabBar(c, tabs, current, anchors, listOf(s.badges.chats, s.badges.missedCalls, s.badges.inbox), ::showTab)
                     }
                 }
-                if (detail == null && tabs.size > 1) TabBar(c, tabs, current, anchors, listOf(s.badges.chats, s.badges.missedCalls, s.badges.inbox), ::showTab)
             }
             calls.Screen(c)
             touring?.let { steps ->

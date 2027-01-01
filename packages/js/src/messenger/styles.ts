@@ -2,6 +2,11 @@ export const messengerCss = `
 @media (max-width: 520px) { .panel:not([hidden]) + .launcher { display: none; } }
 .msgr { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); position: relative; }
 .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.panel.wide { width: min(880px, calc(100vw - 40px)); }
+.panel.wide .msgr { display: grid; grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "ribbon ribbon" "banner banner" "side main" "tabs main"; }
+.panel.wide .ribbon { grid-area: ribbon; } .panel.wide .banner { grid-area: banner; } .panel.wide .side { grid-area: side; } .panel.wide .pane:not(.side) { grid-area: main; border-left: 1px solid var(--line); } .panel.wide .tabs { grid-area: tabs; }
+.panel.wide .dh .back { display: none; }
+@media (max-width: 719px) { .grow { display: none !important; } }
 .ph { display: flex; align-items: center; gap: 8px; padding: 14px 16px 8px; } .ph h2 { flex: 1; margin: 0; font-size: 20px; }
 .ph button, .dh button { min-width: 40px; min-height: 40px; display: grid; place-items: center; border-radius: 10px; }
 .ph .new { background: var(--accent); color: var(--on-accent); }

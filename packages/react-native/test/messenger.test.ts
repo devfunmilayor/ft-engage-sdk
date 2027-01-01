@@ -1,5 +1,6 @@
 import { render } from './support/render.ts';
 import type { Node } from './support/render.ts';
+import { device } from './support/react_native_stub.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -114,6 +115,29 @@ test('a chat can be searched from its menu', async () => {
   press(view.all, 'Close search');
   await settle();
   assert.ok(!view.text().join(' ').includes('No message has that word.'));
+  view.unmount();
+  chat.dispose();
+});
+
+test('a tablet shows the list and the open chat side by side', async () => {
+  device.width = 900;
+  const s = server();
+  const chat = await FtEngageChat.start({ chatKey: 'ck_test_key', endpoint: 'https://api.test', fetch: s.fetch });
+  const view = render(EngageMessenger, { chat });
+  const settle = async () => {
+    await view.settle();
+    await tick();
+    await view.settle();
+  };
+  await settle();
+  await settle();
+  assert.ok(view.text().includes('Nothing selected'));
+  press(view.all, 'Transfer not received');
+  await settle();
+  assert.ok(!view.text().includes('Nothing selected'));
+  assert.ok(view.all((n) => n.props.accessibilityLabel === 'More').length > 0);
+  assert.ok(view.all((n) => n.props.accessibilityRole === 'tab').length > 0);
+  device.width = 360;
   view.unmount();
   chat.dispose();
 });

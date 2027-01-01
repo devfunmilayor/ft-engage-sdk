@@ -248,3 +248,32 @@ class MessengerReadingTest {
         assertNull(readScreen(activity).title)
     }
 }
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w1000dp-h700dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MessengerWideTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun aTabletShowsTheListAndTheOpenChatSideBySide() {
+        val server = MessengerServer()
+        val chat = runBlocking { FtEngageChat.start("ck_test_x", "https://api.test", storage = MemoryStorage(), http = server) }
+        compose.setContent { EngageMessengerScreen(chat, onClose = {}, dark = false, data = MessengerData(chat, jitter = { 0 })) }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Transfer not received").fetchSemanticsNodes().isNotEmpty() }
+        if (compose.onAllNodesWithText("Skip").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithText("Skip").performClick()
+        compose.onNodeWithText("Nothing selected").assertExists()
+        compose.onNodeWithText("Transfer not received").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Nothing selected").assertDoesNotExist()
+        compose.onNodeWithText("Transfer not received").assertExists()
+        compose.onNodeWithText("Calls").assertExists()
+        // Set SHOTS to a folder to keep a picture of the layout.
+        System.getenv("SHOTS")?.let { dir ->
+            val wmg = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null)
+            @Suppress("UNCHECKED_CAST")
+            val views = wmg.javaClass.getDeclaredField("mViews").apply { isAccessible = true }.get(wmg) as List<android.view.View>
+            val bitmap = android.graphics.Bitmap.createBitmap(views.first().width, views.first().height, android.graphics.Bitmap.Config.ARGB_8888)
+            views.forEach { it.draw(android.graphics.Canvas(bitmap)) }
+            java.io.File(dir, "wide.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+}

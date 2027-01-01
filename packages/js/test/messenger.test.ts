@@ -258,3 +258,25 @@ test('the thread has a search box that filters the chat', async () => {
   ui.destroy();
   chat.dispose();
 });
+
+test('on a wide screen the panel can hold the list and the open chat together', async () => {
+  const s = server();
+  dom();
+  (globalThis as any).innerWidth = 1200;
+  const chat = await start(s);
+  const ui = mountMessenger(chat, { open: true, wide: true, jitter: () => 0 });
+  await ui.ready;
+  await tick(60);
+  assert.ok(ui.root.querySelector('.panel.wide'));
+  assert.ok(ui.root.querySelector('.pane:not(.side)')!.textContent!.includes('Nothing selected'));
+  click(ui.root.querySelector('.side .rows .item'));
+  await tick(60);
+  assert.ok(ui.root.querySelector('.side .rows .item'));
+  assert.ok(ui.root.querySelector('.pane.thread'));
+  assert.equal(ui.root.querySelector('.tabs')!.hasAttribute('hidden'), false);
+  click(ui.root.querySelector('.side [aria-label="Shrink support"]') ?? ui.root.querySelector('[aria-label="Shrink support"]'));
+  assert.equal(ui.root.querySelector('.panel.wide'), null);
+  delete (globalThis as any).innerWidth;
+  ui.destroy();
+  chat.dispose();
+});
