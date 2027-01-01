@@ -1,0 +1,19 @@
+{
+  "id": "tkt_1",
+  "number": 12,
+  "subject": "Transfer not received",
+  "status": "resolved",
+  "conversationId": "c1",
+  "createdAt": "2027-01-01T09:00:00.000Z",
+  "updatedAt": "2027-01-01T10:00:00.000Z",
+  "timeline": [
+    {
+      "at": "2027-01-01T09:00:00.000Z",
+      "status": "open"
+    },
+    {
+      "at": "2027-01-01T10:00:00.000Z",
+      "status": "resolved"
+    }
+  ]
+}

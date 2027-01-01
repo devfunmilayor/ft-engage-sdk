@@ -8,7 +8,7 @@ const load = (name) =>
 const ajv = new Ajv2020.default({ allErrors: true, strict: true, allowUnionTypes: true });
 addFormats.default(ajv);
 
-for (const shared of ['chat_message', 'chat_conversation', 'chat_features', 'chat_badges', 'chat_session', 'chat_call_item', 'chat_history_item']) ajv.addSchema(load(shared));
+for (const shared of ['chat_message', 'chat_conversation', 'chat_features', 'chat_badges', 'chat_session', 'chat_call_item', 'chat_history_item', 'chat_ticket_item']) ajv.addSchema(load(shared));
 const inAppDesign = load('in_app_design');
 ajv.addSchema(inAppDesign);
 
@@ -60,6 +60,9 @@ export const validateChatCallStart = compile('chat_call_start');
 export const validateChatCallAction = compile('chat_call_action');
 export const validateChatState = compile('chat_state');
 export const validateChatOverview = compile('chat_overview');
+export const validateChatReaction = compile('chat_reaction');
+export const validateChatTicketItem = compile('chat_ticket_item');
+export const validateChatTickets = compile('chat_tickets');
 export const validateChatInbox = compile('chat_inbox');
 export const validateChatInboxAction = compile('chat_inbox_action');
 export const validateChatOk = compile('chat_ok');

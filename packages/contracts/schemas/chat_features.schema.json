@@ -48,6 +48,9 @@
     "voiceNotes": {
       "type": "boolean"
     },
+    "reactions": {
+      "type": "boolean"
+    },
     "screenShare": {
       "type": "boolean"
     },

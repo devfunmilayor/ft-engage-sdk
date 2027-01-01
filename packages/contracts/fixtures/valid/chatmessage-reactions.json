@@ -1,0 +1,21 @@
+{
+  "id": "m1",
+  "seq": 3,
+  "kind": "text",
+  "author": "agent",
+  "authorName": "Ada",
+  "body": "Done.",
+  "replyTo": null,
+  "attachment": null,
+  "masked": false,
+  "deleted": false,
+  "meta": null,
+  "clientId": null,
+  "at": "2027-01-01T09:00:00.000Z",
+  "reactions": [
+    {
+      "emoji": "❤️",
+      "by": "customer"
+    }
+  ]
+}

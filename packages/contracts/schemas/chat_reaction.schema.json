@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_reaction.schema.json",
+  "title": "PUT /v1/chat/messages/:id/reaction",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "emoji"
+  ],
+  "properties": {
+    "emoji": {
+      "enum": [
+        "\ud83d\udc4d",
+        "\u2764\ufe0f",
+        "\ud83d\ude02",
+        "\ud83d\ude2e",
+        "\ud83d\ude22",
+        "\ud83d\ude4f"
+      ]
+    }
+  }
+}
