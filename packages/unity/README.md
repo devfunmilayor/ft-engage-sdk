@@ -61,6 +61,22 @@ engage.OnInApp = message =>
 
 One message is offered at a time, so always call `InAppClicked` or `InAppDismissed`. Set `OnInApp` straight after `Init`: a message that comes due with no handler is dropped. The server sends this package the plain card (title, text, one button, optional picture), not version 2 designs, and `ActionUrl` is yours to check and follow. `InAppMessages = false` turns it off.
 
+## Support chat
+
+The package draws no chat screen. `EngageChat` talks to the team and you draw the messages.
+
+```csharp
+var chat = engage.Chat("ck_test_...", name: "Ada");
+chat.Changed += () => myChatView.Show(chat.Messages, chat.Typing);
+
+await chat.RefreshAsync();          // when your chat screen appears
+await chat.SendAsync("My coins are missing");
+_ = chat.ListenAsync();             // live replies, once there is a conversation
+await chat.MarkReadAsync();
+```
+
+`TalkToPersonAsync`, `EndAsync`, `RateAsync` and `StartNewChat` do what they say. A message written offline is kept in memory until the game closes and goes with the next call. `ListenAsync` returns when the connection closes, so call it again while the screen is open, and `StopListening` when it closes. Set `LiveEndpoint` in the config when your live address differs from the API address. WebGL has no .NET socket, so pass your own `IEngageSocketFactory` there. None of this has been run inside Unity or against a real server.
+
 ## Attribution and links
 
 ```csharp
@@ -80,7 +96,7 @@ if (engage.NeedsInstallSource) engage.ReportInstallSource(referrer: playInstallR
 
 ## Not included
 
-Screen replay, chat, support calls, the inbox, showing notifications, push receipts and version 2 in-app designs. On WebGL the files are kept in the browser's storage, which the browser may write late, and the server must allow the page's origin.
+Screen replay, chat screens, chat files and voice notes, support calls, the inbox, showing notifications, push receipts and version 2 in-app designs. On WebGL the files are kept in the browser's storage, which the browser may write late, and the server must allow the page's origin.
 
 ## Test
 

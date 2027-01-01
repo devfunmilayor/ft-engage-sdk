@@ -37,6 +37,17 @@ namespace FtEngage
 
         public Task<EngageResponse> SendAsync(string method, Uri url, IDictionary<string, string> headers, string body) => Send(method, url, headers, body, false);
 
+        /// <summary>The sealing for one live socket, or null when the server has no key and sealing is not required.</summary>
+        internal async Task<SealedStream> StreamAsync()
+        {
+            if (!plain && key == null)
+            {
+                key = await Load();
+                plain = key == null;
+            }
+            return plain ? null : new SealedStream(key.Kid, key.Bytes);
+        }
+
         private async Task<ServerKey> Load()
         {
             var res = await inner.SendAsync("GET", new Uri(endpoint + "/v1/envelope/key"), new Dictionary<string, string>(), null);

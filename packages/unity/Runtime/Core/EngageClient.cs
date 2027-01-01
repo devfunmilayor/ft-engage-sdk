@@ -37,6 +37,7 @@ namespace FtEngage
         public string UserId { get; private set; }
         public ConsentState Consent { get; private set; }
         public int Pending => queue.Count;
+        internal DateTimeOffset Now => config.Clock();
         public bool CanCollect => Consent != ConsentState.Denied && (!config.RequireConsent || Consent == ConsentState.Granted);
 
         public EngageClient(EngageConfig config, IEngageStore store, ITransport transport)
