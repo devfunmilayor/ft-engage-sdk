@@ -86,10 +86,24 @@ fun readLink(link: String): LinkSource? {
     return LinkSource(uri.host, source, clean(value("utm_medium")) ?: type?.let { "paid" }, clean(value("utm_campaign")), type, referrer.ifEmpty { null })
 }
 
+private fun messageParts(text: String): List<String> {
+    val parts = mutableListOf<String>()
+    var rest = text
+    while (rest.length > 256 && parts.size < 2) {
+        val space = rest.lastIndexOf(' ', 256)
+        val cut = if (space > 0) space else 256
+        parts += rest.substring(0, cut)
+        rest = rest.substring(cut).trimStart()
+    }
+    parts += rest.take(256)
+    return parts
+}
+
 /** An uncaught error turned into `app.error` properties. */
 fun errorProps(error: Throwable, fatal: Boolean, trail: String?, source: String, appPackage: String? = null): Map<String, Any> {
     val type = error.javaClass.simpleName.ifEmpty { "Throwable" }.take(120)
-    val message = redactText(hideNames(error.message ?: type), 200) ?: type
+    val full = redactText(hideNames(error.message ?: type), 768) ?: type
+    val message = full.take(200)
     val skip = listOf("java.", "javax.", "kotlin.", "kotlinx.", "android.", "androidx.", "com.android.", "dalvik.", "io.ftengage.", "sun.", "jdk.", "org.junit.")
     val frames = error.stackTrace.asSequence()
         .filter { f -> skip.none { f.className.startsWith(it) } && (appPackage == null || f.className.startsWith(appPackage)) }
@@ -99,7 +113,7 @@ fun errorProps(error: Throwable, fatal: Boolean, trail: String?, source: String,
     val joined = frames.joinToString(" < ").take(256)
     return buildMap {
         put("type", type)
-        put("message", message)
+        messageParts(full).forEachIndexed { i, part -> put(if (i == 0) "message" else "message_${i + 1}", part) }
         put("signature", Ids.fnv("$type@${frames.firstOrNull() ?: message}"))
         put("fatal", fatal)
         put("source", source)

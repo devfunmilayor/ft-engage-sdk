@@ -45,10 +45,25 @@ export interface ErrorProps extends Record<string, string | boolean> {
   source: string;
 }
 
+const parts = (text: string): string[] => {
+  const out: string[] = [];
+  let rest = text;
+  while (rest.length > 256 && out.length < 2) {
+    const space = rest.lastIndexOf(' ', 256);
+    const cut = space > 0 ? space : 256;
+    out.push(rest.slice(0, cut));
+    rest = rest.slice(cut).trimStart();
+  }
+  out.push(rest.slice(0, 256));
+  return out;
+};
+
 export const errorReport = (error: unknown, fatal: boolean, trail: string | null, source: string): ErrorProps => {
   const err = error instanceof Error ? error : new Error(typeof error === 'string' ? error : 'Non-error thrown');
   const type = (err.name || 'Error').slice(0, 120);
-  const message = redactText(hideNames(err.message || type), 200) ?? type;
+  const full = redactText(hideNames(err.message || type), 768) ?? type;
+  const message = Array.from(full).slice(0, 200).join('');
+  const [first = type, second, third] = parts(full);
   const frames: string[] = [];
   for (const line of (err.stack ?? '').split('\n')) {
     const m = FRAME.exec(line);
@@ -63,7 +78,9 @@ export const errorReport = (error: unknown, fatal: boolean, trail: string | null
   const joined = frames.join(' < ').slice(0, 256);
   return {
     type,
-    message,
+    message: first,
+    ...(second ? { message_2: second } : {}),
+    ...(third ? { message_3: third } : {}),
     signature: fnv(`${type}@${frames[0] ?? message}`),
     fatal,
     source,

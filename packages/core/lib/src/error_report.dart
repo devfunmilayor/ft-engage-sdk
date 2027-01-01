@@ -11,6 +11,19 @@ String _shortPath(String uri) {
   return slash < 0 ? uri : uri.substring(slash + 1);
 }
 
+List<String> _parts(String text) {
+  final parts = <String>[];
+  var rest = text;
+  while (rest.length > 256 && parts.length < 2) {
+    final space = rest.lastIndexOf(' ', 256);
+    final cut = space > 0 ? space : 256;
+    parts.add(rest.substring(0, cut));
+    rest = rest.substring(cut).trimLeft();
+  }
+  parts.add(rest.length > 256 ? rest.substring(0, 256) : rest);
+  return parts;
+}
+
 int _fnv(String text) {
   var hash = 0x811c9dc5;
   for (final unit in text.codeUnits) {
@@ -34,7 +47,8 @@ class ErrorReport {
     String source = 'app',
   }) {
     final type = error.runtimeType.toString();
-    final message = redactText(hideNames(error.toString()), max: 200) ?? type;
+    final full = redactText(hideNames(error.toString()), max: 768) ?? type;
+    final message = String.fromCharCodes(full.runes.take(200));
     final frames = <String>[];
     for (final line in (stack?.toString() ?? '').split('\n')) {
       final m = _frame.firstMatch(line.trim());
@@ -49,7 +63,8 @@ class ErrorReport {
     if (joined.length > 256) joined = joined.substring(0, 256);
     return ErrorReport._({
       'type': type.length > 120 ? type.substring(0, 120) : type,
-      'message': message,
+      for (final (i, part) in _parts(full).indexed)
+        i == 0 ? 'message' : 'message_${i + 1}': part,
       'fatal': fatal,
       'source': source,
       'signature': signature,

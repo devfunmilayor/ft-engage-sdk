@@ -63,6 +63,19 @@ public func readLink(_ link: URL) -> LinkSource? {
     return LinkSource(host: parts.host, source: source, medium: clean(value("utm_medium")) ?? (type != nil ? "paid" : nil), campaign: clean(value("utm_campaign")), clickIdType: type, referrer: keep.percentEncodedQuery.map { String($0.prefix(1000)) })
 }
 
+private func messageParts(_ text: String) -> [String] {
+    var parts: [String] = []
+    var rest = Substring(text)
+    while rest.count > 256 && parts.count < 2 {
+        let head = rest.prefix(257)
+        let cut = head.lastIndex(of: " ").flatMap { $0 > head.startIndex ? $0 : nil } ?? rest.index(rest.startIndex, offsetBy: 256)
+        parts.append(String(rest[..<cut]))
+        rest = rest[cut...].drop(while: { $0 == " " })
+    }
+    parts.append(String(rest.prefix(256)))
+    return parts
+}
+
 /// An uncaught error turned into `app.error` properties.
 public func errorProps(type: String, message: String, stack: [String], fatal: Bool, trail: String?, source: String) -> [String: Any] {
     let frames = stack.compactMap { line -> String? in
@@ -72,13 +85,14 @@ public func errorProps(type: String, message: String, stack: [String], fatal: Bo
         return parts.count >= 4 ? parts[3...].joined(separator: " ") : nil
     }.prefix(5)
     let joined = String(frames.joined(separator: " < ").prefix(256))
+    let full = redactText(hideNames(message), max: 768) ?? type
     var props: [String: Any] = [
         "type": String(type.prefix(120)),
-        "message": redactText(hideNames(message), max: 200) ?? type,
         "signature": Ids.fnv("\(type)@\(frames.first ?? message)"),
         "fatal": fatal,
         "source": source,
     ]
+    for (i, part) in messageParts(full).enumerated() { props[i == 0 ? "message" : "message_\(i + 1)"] = part }
     if !joined.isEmpty { props["frames"] = joined }
     if let trail { props["trail"] = trail }
     return props
