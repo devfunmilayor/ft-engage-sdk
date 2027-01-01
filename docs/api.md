@@ -130,6 +130,23 @@ The `io.ftengage.sdk` package, Unity 2021.3 and later. It has not yet been run i
 | `RequireConsent`, `SetConsent(granted)`, `RecordConsent(purposes, language)` | Collect nothing until allowed, and keep consent receipts. |
 | `SetPush(status, token)` | Register the push permission and token your game obtained. |
 | `Logout()`, `Forget()`, `FlushAsync(force)` | Unlink, start over, send now. |
+| `TaskStarted(task)`, `TaskFinished(task)`, `TaskFailed(task)` | Say where a task of yours begins and ends. |
+| `Chat(chatKey, name, email, userHash, userHashExpiresAt, sockets)` | Support chat as data. The game draws the screen. |
+
+`EngageChat`, from version 0.3.0:
+
+| Member | Purpose |
+|---|---|
+| `RefreshAsync()` | Open the chat, read what is new and send what is waiting. |
+| `SendAsync(text, replyTo, topicId)` | Send a message. It waits in memory while offline. |
+| `Messages`, `Conversation`, `Typing`, `Waiting`, `Changed` | What to draw, and when to redraw. |
+| `ListenAsync()`, `StopListening()` | Live replies, sealed like other calls. |
+| `MarkReadAsync()`, `TalkToPersonAsync()`, `EndAsync()`, `RateAsync(rating, comment)`, `StartNewChat()` | Read marks, handoff, ending and rating. |
+| `FeaturesAsync()` | What the project has switched on. |
+| `ReactAsync(messageId, emoji)`, `SetMutedAsync(muted)`, `EmailCopyAsync()` | Reactions, muting this chat, an emailed copy. |
+| `TicketsAsync()`, `HelpAsync(search)`, `HelpArticleAsync(id)`, `HelpFeedbackAsync(id, helpful)` | Tickets and help articles. |
+
+Chat has no files, voice notes or calls.
 
 ## Server libraries
 

@@ -13,6 +13,8 @@ How versions and tags work is in [docs/versioning.md](docs/versioning.md). Run e
 
 Not released, because they did not change: `@ft-engage/node`, Unity and the Python, Go and PHP server libraries. 0.44.0 was not published to npm, so the web and React Native packages move from 0.41.0 straight to 0.45.0, which also carries the 0.44.0 changes.
 
+Unity is released on its own, as the tag `unity-v0.3.0`, with support chat. Install it from this repository with `?path=packages/unity#unity-v0.3.0`. It has not been run inside Unity.
+
 ## Before you publish
 
 - [ ] `main` holds this release and the checks in [CONTRIBUTING.md](CONTRIBUTING.md) pass.
