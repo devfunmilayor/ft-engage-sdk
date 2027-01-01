@@ -10,6 +10,11 @@ export interface Features {
   help: boolean;
   tickets?: boolean;
   reactions?: boolean;
+  /** The project's topics, offered before a new chat. */
+  topics?: Array<{ id: string; title: string; hint?: string }>;
+  mute?: boolean;
+  mutedChats?: string[];
+  emailCopy?: boolean;
   attachments: boolean;
   voiceNotes: boolean;
   screenShare: boolean;
@@ -79,9 +84,13 @@ export interface HelpArticle {
   topic: string;
   summary: string;
   steps: string[];
+  /** Paragraphs shown under the summary. */
+  body?: string[];
 }
 
 export interface HelpSource {
+  /** The whole article, when a search only lists titles and summaries. */
+  article?(id: string): Promise<HelpArticle>;
   search(query: string): Promise<HelpArticle[]>;
   helpful?(id: string, yes: boolean): void;
 }

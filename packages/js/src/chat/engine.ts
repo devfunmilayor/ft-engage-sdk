@@ -33,7 +33,7 @@ export interface ChatOptions extends SealPolicy {
   openSocket?: (url: string) => Socket;
 }
 
-type Outgoing = { clientId: string; kind: ChatMessage['kind']; body: string; replyTo: string | null; at: string; media?: { bytes: Uint8Array | Blob; type: string; extra: Partial<ChatAttachment> } };
+type Outgoing = { clientId: string; kind: ChatMessage['kind']; body: string; replyTo: string | null; at: string; topicId?: string; media?: { bytes: Uint8Array | Blob; type: string; extra: Partial<ChatAttachment> } };
 
 const EVENTS = 'subscription ($c: ID!, $s: Int) { chatEvents(conversationId: $c, since: $s) }';
 const TYPING = 'mutation ($c: ID!, $t: Boolean!) { chatTyping(conversationId: $c, typing: $t) }';
@@ -320,10 +320,10 @@ export class FtEngageChat {
   }
 
   /** Sends text. Works offline: it shows at once with a clock and goes when the network is back. */
-  send(text: string, options: { replyTo?: string | null } = {}): void {
+  send(text: string, options: { replyTo?: string | null; topicId?: string } = {}): void {
     const body = text.trim();
     if (!body || this.snap.conversation?.state === 'ended') return;
-    this.queue({ clientId: newClientId(), kind: 'text', body, replyTo: options.replyTo ?? null, at: new Date().toISOString() });
+    this.queue({ clientId: newClientId(), kind: 'text', body, replyTo: options.replyTo ?? null, at: new Date().toISOString(), ...(options.topicId ? { topicId: options.topicId } : {}) });
   }
 
   /** Sends a picture, voice note or PDF that the screen already compressed (see the chat widgets). */
@@ -354,7 +354,7 @@ export class FtEngageChat {
             conversationId = up.conversationId;
             attachment = { ...o.media.extra, key: up.key };
           }
-          out = await this.api.send({ ...(conversationId ? { conversationId } : {}), clientId: o.clientId, kind: o.kind, body: o.body, replyTo: this.storedId(o.replyTo), ...(attachment ? { attachment } : {}) });
+          out = await this.api.send({ ...(conversationId ? { conversationId } : o.topicId ? { topicId: o.topicId } : {}), clientId: o.clientId, kind: o.kind, body: o.body, replyTo: this.storedId(o.replyTo), ...(attachment ? { attachment } : {}) });
         } catch (e) {
           if (!(e instanceof ChatProblem) || !permanent(e)) throw e;
           this.outbox.shift();

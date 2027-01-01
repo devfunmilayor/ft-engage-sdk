@@ -71,4 +71,4 @@ export const updateDetail = (m: InboxMessage, act: (link: string | null) => void
 };
 
 export const articleView = (a: HelpArticle, yes: () => void, chat: (() => void) | null) =>
-  h('div', { class: 'body' }, h('h3', {}, a.title), h('p', {}, a.summary), h('ol', {}, ...a.steps.map((step) => h('li', {}, step))), h('p', {}, h('b', {}, 'Did this answer it?')), h('button', { class: 'ghost-btn', onclick: yes }, 'Yes'), chat ? h('button', { class: 'primary-btn', onclick: chat }, 'No, chat with us') : null);
+  h('div', { class: 'body' }, h('h3', {}, a.title), h('p', {}, a.summary), ...(a.body ?? []).map((line) => h('p', {}, line)), h('ol', {}, ...a.steps.map((step) => h('li', {}, step))), h('p', {}, h('b', {}, 'Did this answer it?')), h('button', { class: 'ghost-btn', onclick: yes }, 'Yes'), chat ? h('button', { class: 'primary-btn', onclick: chat }, 'No, chat with us') : null);

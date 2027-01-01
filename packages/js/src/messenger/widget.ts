@@ -24,7 +24,7 @@ export interface MessengerOptions extends MessengerDataOptions {
   makeCall?: MakeCall;
 }
 
-type Detail = { kind: 'chat'; id?: string } | { kind: 'tickets' } | { kind: 'ticket'; id: string } | { kind: 'update'; id: string } | { kind: 'article'; article: HelpArticle } | null;
+type Detail = { kind: 'chat'; id?: string } | { kind: 'tickets' } | { kind: 'ticket'; id: string } | { kind: 'update'; id: string } | { kind: 'article'; article: HelpArticle } | { kind: 'topics' } | null;
 
 const TITLES: Record<Tab, string> = { chats: 'Chats', calls: 'Calls', updates: 'Updates', help: 'How can we help?' };
 
@@ -59,7 +59,8 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
   let loaded = false;
   let ticket: { id: string; item: TicketItem | null | undefined; seen: number } | null = null;
 
-  const tabList = () => visibleTabs(data.snapshot.features, !!options.help);
+  const help = () => options.help ?? (data.snapshot.features.help ? data.servedHelp : undefined);
+  const tabList = () => visibleTabs(data.snapshot.features, !!help());
   const current = (): Tab => {
     const wanted = chosen ?? data.snapshot.features.tabs.first;
     const list = tabList();
@@ -92,7 +93,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
     void loadTicket(id);
   };
   const searchHelp = async (q: string) => {
-    articles = (await options.help?.search(q).catch(() => [])) ?? [];
+    articles = (await help()?.search(q).catch(() => [])) ?? [];
     draw();
   };
   const show = (next: Detail) => {
@@ -114,10 +115,24 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
     const unfinished = data.snapshot.history?.find((c) => c.state !== 'ended' && c.thisDevice !== false);
     if (unfinished) return openChat(unfinished.id);
     const c = chat.snapshot.conversation;
+    if ((!c || c.state === 'ended') && data.snapshot.features.topics?.length) return show({ kind: 'topics' });
+    startChat();
+  };
+  const startChat = (topic?: { id: string; title: string }) => {
+    const c = chat.snapshot.conversation;
     if (!c || c.state === 'ended') chat.openNewConversation();
     chosen = 'chats';
     show({ kind: 'chat' });
     chat.show();
+    if (topic) chat.send(topic.title, { topicId: topic.id });
+  };
+  const topicList = () =>
+    h('div', { class: 'rows' }, ...(data.snapshot.features.topics ?? []).map((t) => h('button', { class: 'item', onclick: () => startChat(t) }, h('span', { class: 'tx' }, h('b', {}, t.title), h('p', {}, t.hint ?? '')))), h('button', { class: 'item', onclick: () => startChat() }, h('span', { class: 'tx' }, h('b', {}, 'Something else'))));
+  const openArticle = (entry: HelpArticle) => {
+    show({ kind: 'article', article: entry });
+    void help()?.article?.(entry.id).then((full) => {
+      if (detail?.kind === 'article' && detail.article.id === entry.id) show({ kind: 'article', article: full });
+    }).catch(() => undefined);
   };
 
   const showCall = () => {
@@ -166,7 +181,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
     } else if (!rings && call?.phase === 'ringing') void call.end(true);
   };
 
-  const thread = threadView({ chat, root: main, emojiBaseUrl: options.emojiBaseUrl, back: () => showTab('chats'), call: () => void placeCall(chat.snapshot.conversation?.id ?? null), canCall: () => canCall(), pinned: (id) => data.snapshot.pins.includes(id), togglePin: (id) => void data.togglePin(id) });
+  const thread = threadView({ chat, root: main, emojiBaseUrl: options.emojiBaseUrl, back: () => showTab('chats'), call: () => void placeCall(chat.snapshot.conversation?.id ?? null), canCall: () => canCall(), pinned: (id) => data.snapshot.pins.includes(id), togglePin: (id) => void data.togglePin(id), mute: (id, muted) => void data.setMuted(id, muted), email: (id) => data.emailChat(id) });
 
   const isWide = () => expanded && (globalThis.innerWidth ?? 0) >= 720;
   const grow = () => h('button', { class: 'grow', 'aria-label': expanded ? 'Shrink support' : 'Expand support', 'aria-pressed': String(expanded), onclick: () => {
@@ -223,7 +238,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
     return [
       header(TITLES.help, closeButton()),
       helpSearch,
-      h('div', { class: 'rows' }, ...(articles ?? []).map((a) => h('button', { class: 'item', onclick: () => show({ kind: 'article', article: a }) }, h('span', { class: 'tx' }, h('b', {}, a.title), h('p', {}, a.topic))))),
+      h('div', { class: 'rows' }, ...(articles ?? []).map((a) => h('button', { class: 'item', onclick: () => openArticle(a) }, h('span', { class: 'tx' }, h('b', {}, a.title), h('p', {}, a.topic))))),
       s.features.chats ? h('button', { class: 'ghost-btn', style: 'margin:0 14px 12px', onclick: newChat }, 'Chat with us') : null,
     ];
   };
@@ -258,6 +273,10 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
       const head = backHeader(title, back);
       head.classList.add('always');
       pane.replaceChildren(head, ticketBody(item, () => void loadTicket(id), openChat));
+    } else if (detail?.kind === 'topics') {
+      const head = backHeader('What is it about?');
+      head.classList.add('always');
+      pane.replaceChildren(head, topicList());
     } else if (update) {
       pane.replaceChildren(backHeader('Updates'), updateDetail(update, (link) => {
         if (options.onOpenUpdate) options.onOpenUpdate(update, link);
@@ -265,8 +284,8 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
       }));
     } else if (detail?.kind === 'article') {
       const article = detail.article;
-      pane.replaceChildren(backHeader(article.topic || 'Help'), articleView(article, () => options.help?.helpful?.(article.id, true), s.features.chats ? () => {
-        options.help?.helpful?.(article.id, false);
+      pane.replaceChildren(backHeader(article.topic || 'Help'), articleView(article, () => help()?.helpful?.(article.id, true), s.features.chats ? () => {
+        help()?.helpful?.(article.id, false);
         newChat();
       } : null));
     } else if (wide) {
@@ -292,7 +311,7 @@ export const mountMessenger = (chat: FtEngageChat, options: MessengerOptions = {
   };
   const replay = () => {
     endTour?.();
-    endTour = tourOverlay(main, tourSteps(data.snapshot, !!options.help, canCall()), tourShow, (status, step) => {
+    endTour = tourOverlay(main, tourSteps(data.snapshot, !!help(), canCall()), tourShow, (status, step) => {
       endTour = null;
       show(null);
       void data.saveTour(status, step);

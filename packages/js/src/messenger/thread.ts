@@ -18,6 +18,8 @@ export interface ThreadHost {
   canCall: () => boolean;
   pinned: (conversationId: string) => boolean;
   togglePin: (conversationId: string) => void;
+  mute: (conversationId: string, muted: boolean) => void;
+  email: (conversationId: string) => Promise<string>;
 }
 
 export const threadView = (host: ThreadHost) => {
@@ -139,6 +141,11 @@ export const threadView = (host: ThreadHost) => {
     menu.replaceChildren(
       item('Search in this chat', () => search('')),
       ...(c ? [item(kept ? 'Unpin chat' : 'Pin chat', () => host.togglePin(c.id))] : []),
+      ...(c && m.features.mute ? [item(m.features.mutedChats?.includes(c.id) ? 'Unmute this chat' : 'Mute this chat', () => host.mute(c.id, !m.features.mutedChats?.includes(c.id)))] : []),
+      ...(c && m.features.emailCopy ? [item('Email me a copy', () => void host.email(c.id).then((line) => {
+        notice.hidden = false;
+        notice.textContent = line;
+      }))] : []),
       ...(open ? [item('End chat', () => void chat.end())] : []),
     );
     callButton.hidden = !host.canCall() || c?.state === 'ended';
