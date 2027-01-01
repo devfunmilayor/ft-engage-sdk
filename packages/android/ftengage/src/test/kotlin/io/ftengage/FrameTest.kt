@@ -74,4 +74,18 @@ class FrameTest {
         off.frameTaken(shot("00000000ffffffff"), FrameReason.ERROR)
         assertTrue(plain.sent.none { it.first.startsWith("/v1/replay") })
     }
+
+    @Test fun theThirdQuickTapInOnePlaceIsMarkedAsRageInReplayOnce() {
+        val t = FakeTransport()
+        val e = make(t)
+        e.screen("Pay")
+        e.pixelDensity = 3.0
+        for ((x, y) in listOf(100 to 100, 100 to 600, 100 to 1100, 600 to 1800, 700 to 1800, 600 to 1900, 600 to 1800)) {
+            e.touched(x, y)
+            e.tap(x / 1080.0, y / 2400.0, vw = 1080, vh = 2400)
+        }
+        e.flushNow()
+        val events = t.sent.filter { it.first == "/v1/replay" }.flatMap { sent -> sent.third.getJSONArray("events").let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }
+        assertEquals(listOf(false, false, false, false, false, true, false), events.filter { it.getString("k") == "tap" }.map { it.optBoolean("rage") })
+    }
 }

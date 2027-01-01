@@ -155,14 +155,15 @@ private final class TapWatcher: NSObject, UIGestureRecognizerDelegate {
             Task { await engage.zoneTap(x: Int(area.minX), y: Int(area.minY), width: Int(area.width), height: Int(area.height)) }
             return
         }
-        if let at = framePoint(point, in: window, engage) {
-            let dead = control == nil
-            Task { await engage.touched(x: at.x, y: at.y, dead: dead) }
-        }
+        let shown = framePoint(point, in: window, engage)
+        let dead = control == nil
         let x = point.x / max(1, window.bounds.width)
         let y = point.y / max(1, window.bounds.height)
         let size = window.bounds.size
-        Task { await engage.tap(x: x, y: y, label: label, dead: control == nil, width: size.width, height: size.height) }
+        Task {
+            if let shown { await engage.touched(x: shown.x, y: shown.y, dead: dead) }
+            await engage.tap(x: x, y: y, label: label, dead: dead, width: size.width, height: size.height)
+        }
     }
 
     private var began = (point: CGPoint.zero, at: Date())

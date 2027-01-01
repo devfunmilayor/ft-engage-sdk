@@ -163,6 +163,7 @@ private class TouchCallback(private val inner: Window.Callback, private val enga
                     runCatching { moved(event) }
                     val hit = find(root, event.rawX.toInt(), event.rawY.toInt())
                     val label = tapLabel(hit)
+                    engage.pixelDensity = root.resources.displayMetrics.density.toDouble()
                     engage.tap(event.rawX.toDouble() / root.width, event.rawY.toDouble() / root.height, label, dead = hit == null, vw = root.width, vh = root.height)
                 }
             }

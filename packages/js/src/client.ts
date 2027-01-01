@@ -196,6 +196,7 @@ export class FtEngage {
   private reported = new Map<string, number>();
   private reportedInSession = 0;
   private taps: Array<{ x: number; y: number; at: number }> = [];
+  private raging = false;
   readonly trail = new Trail();
   private readonly storage: KeyValueStorage;
   private readonly send: Fetch;
@@ -719,8 +720,22 @@ export class FtEngage {
     const size: Props = tap.vw! > 0 && tap.vh! > 0 ? { vw: Math.round(tap.vw!), vh: Math.round(tap.vh!) } : {};
     this.enqueue('ui.tap', { sid, x, y, ...size, ...(label ? { label } : {}), ...(tap.dead ? { dead: true } : {}) });
     const now = this.now().getTime();
-    this.taps = [...this.taps.filter((t) => now - t.at <= 1000 && Math.hypot(t.x - x, t.y - y) <= 0.06), { x, y, at: now }];
-    if (this.taps.length === 3) this.enqueue('ui.rage_tap', { sid, x, y, taps: 3, ...size, ...(label ? { label } : {}) });
+    const burst = this.rageBurst(x, y, now, tap.vw, tap.vh);
+    if (burst === null) return;
+    if (this.recordingFrames) this.replay.markRage();
+    this.enqueue('ui.rage_tap', { sid, x, y, taps: burst, ...size, ...(label ? { label } : {}) });
+  }
+
+  /** Three taps within a second and 48 pixels of the latest one, reported once until the taps pause. Without a size the reach is a share of the screen. */
+  private rageBurst(x: number, y: number, at: number, vw?: number, vh?: number): number | null {
+    this.taps = this.taps.filter((t) => at - t.at <= 1000);
+    if (this.taps.length === 0) this.raging = false;
+    this.taps.push({ x, y, at });
+    const sized = vw! > 0 && vh! > 0;
+    const near = this.taps.filter((t) => Math.hypot((t.x - x) * (sized ? vw! : 1), (t.y - y) * (sized ? vh! : 1)) <= (sized ? 48 : 0.06)).length;
+    if (near < 3 || this.raging) return null;
+    this.raging = true;
+    return near;
   }
 
   error(error: unknown, options: { fatal?: boolean; source?: string } = {}) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A rage burst is now the same on every SDK: three taps within a second and 48 logical pixels, reported once until the taps pause. Taps you report with `tap` and `touched` are marked in replay.
+
 ## 0.44.0
 
 - Messenger: customers see the tickets the team raised on their chats, with status, expected time, history and a way back to the chat.

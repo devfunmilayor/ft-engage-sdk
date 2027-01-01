@@ -223,6 +223,9 @@ class FtEngage(
     private val reported = HashMap<String, Long>()
     private var reportedInSession = 0
     private val taps = ArrayList<Triple<Double, Double, Long>>()
+    private var raging = false
+    /** Window pixels in one density independent pixel, set by the platform layer. */
+    internal var pixelDensity = 1.0
 
     /** The Edge AI models in use, or null until they load or when Edge AI is off. */
     @Volatile var ai: EdgeModels? = null
@@ -957,10 +960,24 @@ class FtEngage(
         trail.add(clean?.let { "tap $it" } ?: "tap")
         val props = buildMap<String, Any?> { put("sid", session); put("x", cx); put("y", cy); if (vw != null && vh != null && vw > 0 && vh > 0) { put("vw", vw); put("vh", vh) }; clean?.let { put("label", it) }; if (dead) put("dead", true) }
         enqueue("ui.tap", props)
-        val t = now()
-        taps.removeAll { t - it.third > 1000 || hypot(it.first - cx, it.second - cy) > 0.06 }
-        taps += Triple(cx, cy, t)
-        if (taps.size == 3) enqueue("ui.rage_tap", props + ("taps" to 3))
+        val burst = rageBurst(cx, cy, now(), vw, vh) ?: return
+        if (recordingFrames) replay.markRage()
+        enqueue("ui.rage_tap", props + ("taps" to burst))
+    }
+
+    /** Three taps within a second and 48dp of the latest one, reported once until the taps pause. Without a size the reach is a share of the screen. */
+    private fun rageBurst(x: Double, y: Double, at: Long, vw: Int?, vh: Int?): Int? {
+        taps.removeAll { at - it.third > 1000 }
+        if (taps.isEmpty()) raging = false
+        taps += Triple(x, y, at)
+        val sized = vw != null && vh != null && vw > 0 && vh > 0
+        val width = if (sized) vw!! / pixelDensity else 1.0
+        val height = if (sized) vh!! / pixelDensity else 1.0
+        val reach = if (sized) 48.0 else 0.06
+        val near = taps.count { hypot((it.first - x) * width, (it.second - y) * height) <= reach }
+        if (near < 3 || raging) return null
+        raging = true
+        return near
     }
 
     @Synchronized fun error(error: Throwable, fatal: Boolean = false, source: String = "app") {

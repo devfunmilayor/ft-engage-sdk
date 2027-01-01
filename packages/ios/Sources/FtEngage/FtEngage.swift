@@ -168,6 +168,7 @@ public actor FtEngage {
     private var reported: [String: Date] = [:]
     private var reportedInSession = 0
     private var taps: [(x: Double, y: Double, at: Date)] = []
+    private var raging = false
     /// The Edge AI models in use, or nil until they load or when Edge AI is off.
     public private(set) var ai: EdgeModels?
     private var struggle = StruggleTracker()
@@ -975,9 +976,24 @@ public actor FtEngage {
         props["label"] = clean
         if dead { props["dead"] = true }
         enqueue("ui.tap", props)
-        let t = now()
-        taps = taps.filter { t.timeIntervalSince($0.at) <= 1 && hypot($0.x - cx, $0.y - cy) <= 0.06 } + [(cx, cy, t)]
-        if taps.count == 3 { enqueue("ui.rage_tap", props.merging(["taps": 3]) { $1 }) }
+        guard let burst = rageBurst(cx, cy, at: now(), width: width, height: height) else { return }
+        if recordingFrames { replay.markRage() }
+        enqueue("ui.rage_tap", props.merging(["taps": burst]) { $1 })
+    }
+
+    /// Three taps within a second and 48 points of the latest one, reported once until the taps pause. Without a size the reach is a share of the screen.
+    private func rageBurst(_ x: Double, _ y: Double, at: Date, width: Double?, height: Double?) -> Int? {
+        taps = taps.filter { at.timeIntervalSince($0.at) <= 1 }
+        if taps.isEmpty { raging = false }
+        taps.append((x, y, at))
+        let sized = (width ?? 0) > 0 && (height ?? 0) > 0
+        let w = sized ? width! : 1
+        let h = sized ? height! : 1
+        let reach = sized ? 48 : 0.06
+        let near = taps.filter { hypot(($0.x - x) * w, ($0.y - y) * h) <= reach }.count
+        guard near >= 3, !raging else { return nil }
+        raging = true
+        return near
     }
 
     public func error(type: String, message: String, stack: [String] = Thread.callStackSymbols, fatal: Bool = false, source: String = "app") {

@@ -156,6 +156,11 @@ internal class ReplayChunks {
         return true
     }
 
+    /** Flags the latest tap still waiting to be sent as the one that completed a rage burst. */
+    @Synchronized fun markRage() {
+        events.lastOrNull { it.optString("k") == "tap" }?.put("rage", true)
+    }
+
     @Synchronized fun take(installId: String, platform: String): JSONObject? {
         val start = started ?: return null
         if (events.isEmpty()) return null
