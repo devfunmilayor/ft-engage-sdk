@@ -76,9 +76,14 @@ export interface ThreadProps {
   offset?: number;
   /** True while the company has reactions on. */
   reactions?: boolean;
+  /** Null when one chat cannot be muted on its own. */
+  muted?: boolean | null;
+  toggleMute?: () => void;
+  /** Present when the signed in person can have this chat emailed to them. */
+  email?: (() => void) | null;
 }
 
-export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNotes, pickers, pinned, togglePin, mark, copy, intercept, offset, reactions }: ThreadProps) => {
+export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNotes, pickers, pinned, togglePin, mark, copy, intercept, offset, reactions, muted, toggleMute, email }: ThreadProps) => {
   const [text, setText] = useState('');
   const [reply, setReply] = useState<ChatMessage | null>(null);
   const [menu, setMenu] = useState(false);
@@ -306,6 +311,8 @@ export const Thread = ({ c, chat, snap, team, back, call, attachments, voiceNote
           items: [
             ['Search in this chat', () => setQuery('')],
             ...(conv ? [[pinned ? 'Unpin chat' : 'Pin chat', togglePin] as const] : []),
+            ...(conv && muted != null && toggleMute ? [[muted ? 'Unmute this chat' : 'Mute this chat', toggleMute] as const] : []),
+            ...(conv && email ? [['Email me a copy', email] as const] : []),
             ...(conv && !ended ? [['End chat', () => void chat.end()] as const] : []),
           ],
         })

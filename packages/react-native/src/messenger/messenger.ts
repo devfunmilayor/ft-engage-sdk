@@ -3,7 +3,7 @@ import { Alert, AppState, BackHandler, Linking, PermissionsAndroid, Platform, Pr
 import { MessengerCall, MessengerData, visibleTabs } from '@ft-engage/sdk';
 import type { CallItem, ChatSnapshot, FtEngageChat, HelpArticle, HelpSource, HistoryItem, InboxMessage, MakeCall, MessengerSnapshot, Tab } from '@ft-engage/sdk';
 import { CallScreen, consentSheet } from './call.ts';
-import { ArticleView, ChatsTab, HelpTab, callDetail, callsTab, updateDetail, updatesTab } from './lists.ts';
+import { ArticleView, ChatsTab, HelpTab, callDetail, callsTab, topicsView, updateDetail, updatesTab } from './lists.ts';
 import { badge, blank, box, colorsFor, header, tap, txt } from './parts.ts';
 import { Thread } from './thread.ts';
 import { TicketView, ticketsView } from './tickets.ts';
@@ -34,7 +34,7 @@ export interface EngageMessengerProps {
   insets?: { top?: number; bottom?: number };
 }
 
-type Detail = { kind: 'thread' } | { kind: 'tickets' } | { kind: 'ticket'; id: string } | { kind: 'update'; id: string } | { kind: 'article'; article: HelpArticle } | { kind: 'call'; call: CallItem } | null;
+type Detail = { kind: 'thread' } | { kind: 'tickets' } | { kind: 'ticket'; id: string } | { kind: 'update'; id: string } | { kind: 'article'; article: HelpArticle } | { kind: 'call'; call: CallItem } | { kind: 'topics' } | null;
 
 const TITLES: Record<Tab, string> = { chats: 'Chats', calls: 'Calls', updates: 'Updates', help: 'Help' };
 const GLYPHS: Record<Tab, string> = { chats: '✉', calls: '✆', updates: '♪', help: '?' };
@@ -95,7 +95,8 @@ const Messenger = (props: EngageMessengerProps & { data: MessengerData }) => {
   const [anchors] = useState<Record<string, unknown>>({});
   const [, redraw] = useState(0);
   const c = colorsFor(s.theme?.accent ? s.theme : snap.theme, useColorScheme() === 'dark');
-  const tabs = visibleTabs(s.features, !!props.help);
+  const help = props.help ?? (s.features.help ? data.servedHelp : undefined);
+  const tabs = visibleTabs(s.features, !!help);
   /** A tablet, or a phone on its side with room for the list and the open chat together. */
   const wide = useWindowDimensions().width >= 720;
   const wanted = chosen ?? s.features.tabs.first;
@@ -178,9 +179,19 @@ const Messenger = (props: EngageMessengerProps & { data: MessengerData }) => {
     const unfinished = data.snapshot.history?.find((x) => x.state !== 'ended' && x.thisDevice !== false);
     if (unfinished) return openChat(unfinished.id);
     const conv = chat.snapshot.conversation;
+    if ((!conv || conv.state === 'ended') && data.snapshot.features.topics?.length) return show({ kind: 'topics' });
+    startChat();
+  };
+  const startChat = (topic?: { id: string; title: string }) => {
+    const conv = chat.snapshot.conversation;
     if (!conv || conv.state === 'ended') chat.openNewConversation();
     setChosen('chats');
     setDetail({ kind: 'thread' });
+    if (topic) chat.send(topic.title, { topicId: topic.id });
+  };
+  const openArticle = (entry: HelpArticle) => {
+    setDetail({ kind: 'article', article: entry });
+    void help?.article?.(entry.id).then((full) => setDetail((now) => (now?.kind === 'article' && now.article.id === entry.id ? { kind: 'article', article: full } : now)), () => undefined);
   };
   const placeCall = (conversationId: string | null) => {
     if (live) return;
@@ -206,7 +217,7 @@ const Messenger = (props: EngageMessengerProps & { data: MessengerData }) => {
   };
   const replay = () => {
     show(null);
-    setTouring(tourSteps(data.snapshot, !!props.help, canCall, !!props.screenShare));
+    setTouring(tourSteps(data.snapshot, !!help, canCall, !!props.screenShare));
   };
 
   useEffect(() => {
@@ -245,11 +256,12 @@ const Messenger = (props: EngageMessengerProps & { data: MessengerData }) => {
         setDetail({ kind: 'update', id: m.id });
       });
     }
-    return h(HelpTab, { c, help: props.help, onClose: props.onClose, open: (article: HelpArticle) => setDetail({ kind: 'article', article }), chat: s.features.chats ? newChat : null });
+    return h(HelpTab, { c, help, onClose: props.onClose, open: openArticle, chat: s.features.chats ? newChat : null });
   };
 
   const page = () => {
-    if (detail?.kind === 'thread') return h(Thread, { c, chat, snap, team: s.theme?.teamName, back: () => showTab('chats'), call: canCall ? () => placeCall(snap.conversation?.id ?? null) : null, attachments: s.features.attachments, voiceNotes: s.features.voiceNotes, pickers: props.pickers ?? {}, pinned: !!snap.conversation && s.pins.includes(snap.conversation.id), togglePin: () => snap.conversation && void data.togglePin(snap.conversation.id), mark, copy: props.copy, intercept, offset: props.insets?.top ?? 0, reactions: !!s.features.reactions });
+    if (detail?.kind === 'thread') return h(Thread, { c, chat, snap, team: s.theme?.teamName, back: () => showTab('chats'), call: canCall ? () => placeCall(snap.conversation?.id ?? null) : null, attachments: s.features.attachments, voiceNotes: s.features.voiceNotes, pickers: props.pickers ?? {}, pinned: !!snap.conversation && s.pins.includes(snap.conversation.id), togglePin: () => snap.conversation && void data.togglePin(snap.conversation.id), mark, copy: props.copy, intercept, offset: props.insets?.top ?? 0, reactions: !!s.features.reactions, muted: s.features.mute && snap.conversation ? !!s.features.mutedChats?.includes(snap.conversation.id) : null, toggleMute: () => snap.conversation && void data.setMuted(snap.conversation.id, !s.features.mutedChats?.includes(snap.conversation.id)), email: s.features.emailCopy && snap.conversation ? () => void data.emailChat(snap.conversation!.id).then((line) => Alert.alert(line)) : null });
+    if (detail?.kind === 'topics') return topicsView(c, data.snapshot.features.topics ?? [], () => show(null), startChat);
     if (detail?.kind === 'tickets') return ticketsView(c, s, () => show(null), (id) => show({ kind: 'ticket', id }), () => void data.loadTickets(), () => void data.loadTickets(true));
     if (detail?.kind === 'ticket') return h(TicketView, { key: detail.id, c, data, id: detail.id, changed: s.ticketsChanged, back: showTickets, openChat });
     if (detail?.kind === 'update') {
@@ -258,7 +270,7 @@ const Messenger = (props: EngageMessengerProps & { data: MessengerData }) => {
         else if (link?.startsWith('https://')) void Linking.openURL(link);
       });
     }
-    if (detail?.kind === 'article') return h(ArticleView, { c, article: detail.article, back: () => show(null), help: props.help, chat: s.features.chats ? newChat : null });
+    if (detail?.kind === 'article') return h(ArticleView, { c, article: detail.article, back: () => show(null), help, chat: s.features.chats ? newChat : null });
     if (detail?.kind === 'call') return callDetail(c, detail.call, () => show(null), canCall ? () => placeCall(detail.call.conversationId) : null, () => openChat(detail.call.conversationId));
     return wide ? null : list();
   };
