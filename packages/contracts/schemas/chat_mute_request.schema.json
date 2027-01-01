@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ft-engage.example/schemas/chat_mute_request.schema.json",
+  "title": "PUT /v1/chat/conversations/:id/mute",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "muted"
+  ],
+  "properties": {
+    "muted": {
+      "type": "boolean"
+    }
+  }
+}

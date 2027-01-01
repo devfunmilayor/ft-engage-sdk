@@ -168,6 +168,44 @@
         "string",
         "null"
       ]
+    },
+    "topics": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "hint"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "hint": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      }
+    },
+    "mute": {
+      "type": "boolean"
+    },
+    "mutedChats": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "emailCopy": {
+      "type": "boolean"
     }
   }
 }

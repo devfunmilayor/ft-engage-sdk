@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Messenger: new `chat_help`, `chat_help_article` and `chat_mute_request` schemas. `chat_features` may carry `topics`, `mute`, `mutedChats` and `emailCopy`, and `chat_send` a `topicId` on the message that opens a chat. All are optional, and every feature is off unless the project switches it on. Deploy the server with these before an app uses them.
+
 ## 0.44.0
 
 - Chat tickets and message reactions: new `chat_tickets`, `chat_ticket_item` and `chat_reaction` schemas and fixtures. `chat_features` may carry `tickets` and `reactions`, `chat_overview` a ticket figure and `chat_message` its reactions. All are optional, and both features are off unless the project switches them on. Deploy the server with these before an app uses them.
