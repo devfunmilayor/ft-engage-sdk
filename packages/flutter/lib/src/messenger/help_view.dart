@@ -24,7 +24,7 @@ class _HelpViewState extends State<HelpView> {
   String? _topic;
   var _failed = false;
 
-  EngageHelpSource get source => widget.host.options.help!;
+  EngageHelpSource get source => widget.host.helpSource!;
 
   @override
   void initState() {

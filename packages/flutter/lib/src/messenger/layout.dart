@@ -28,7 +28,7 @@ class MessengerLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = host.colors;
     final s = host.snapshot;
-    final tabs = visibleTabs(s.features, help: host.options.help != null);
+    final tabs = visibleTabs(s.features, help: host.helpSource != null);
     final open = detail == null ? null : detailPane(host, detail!);
     final Widget body;
     if (host.wide) {

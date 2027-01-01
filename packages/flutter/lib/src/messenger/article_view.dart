@@ -39,6 +39,11 @@ class ArticleView extends StatelessWidget {
               const SizedBox(height: 8),
               Text(article.summary, style: TextStyle(color: c.ink)),
               const SizedBox(height: 12),
+              for (final line in article.body)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(line, style: TextStyle(color: c.ink)),
+                ),
               for (final (i, step) in article.steps.indexed)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -60,7 +65,7 @@ class ArticleView extends StatelessWidget {
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(foregroundColor: c.ink),
                     onPressed: () {
-                      unawaited(host.options.help?.helpful(article.id, true));
+                      unawaited(host.helpSource?.helpful(article.id, true));
                       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                         const SnackBar(content: Text('Thanks for telling us')),
                       );
@@ -75,9 +80,7 @@ class ArticleView extends StatelessWidget {
                         foregroundColor: c.onAccent,
                       ),
                       onPressed: () {
-                        unawaited(
-                          host.options.help?.helpful(article.id, false),
-                        );
+                        unawaited(host.helpSource?.helpful(article.id, false));
                         host.newChat();
                         unawaited(
                           askForPerson(

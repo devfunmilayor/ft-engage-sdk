@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
-import 'article_view.dart';
+import 'full_article.dart';
 import 'blocks.dart';
 import 'call_detail.dart';
 import 'calls_view.dart';
@@ -76,7 +76,7 @@ Widget detailPane(MessengerHost host, MessengerDetail detail) =>
       UpdateDetail(:final id) => UpdateDetailView(host: host, id: id),
       TicketsDetail() => TicketsView(host: host),
       TicketDetail(:final id) => TicketView(host: host, id: id),
-      ArticleDetail(:final article) => ArticleView(
+      ArticleDetail(:final article) => FullArticle(
         host: host,
         article: article as EngageHelpArticle,
       ),

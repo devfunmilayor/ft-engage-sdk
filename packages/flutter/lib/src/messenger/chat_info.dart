@@ -19,6 +19,8 @@ Future<void> showChatInfo(
   final s = host.chatSnapshot;
   final conv = s.conversation;
   final pinned = conv != null && host.data.snapshot.pins.contains(conv.id);
+  final muted =
+      conv != null && host.data.snapshot.features.mutedChats.contains(conv.id);
   final shared = [
     for (final m in s.messages)
       if (!m.deleted && m.attachment != null && m.kind != 'voice') m,
@@ -88,6 +90,25 @@ Future<void> showChatInfo(
           onTap: () =>
               pick(() => unawaited(host.chat.setNotifications(!s.notify))),
         ),
+        if (conv != null && host.snapshot.features.mute)
+          SheetOption(
+            colors: c,
+            icon: Icons.notifications_off_outlined,
+            label: muted ? 'Unmute this chat' : 'Mute this chat',
+            onTap: () =>
+                pick(() => unawaited(host.data.setChatMuted(conv.id, !muted))),
+          ),
+        if (conv != null && host.snapshot.features.emailCopy)
+          SheetOption(
+            colors: c,
+            icon: Icons.mail_outline_rounded,
+            label: 'Email me a copy',
+            onTap: () => pick(() async {
+              final messenger = ScaffoldMessenger.maybeOf(context);
+              final line = await host.data.emailChat(conv.id);
+              messenger?.showSnackBar(SnackBar(content: Text(line)));
+            }),
+          ),
         if (conv != null && !conv.ended && host.snapshot.features.screenShare)
           SheetOption(
             colors: c,
