@@ -93,6 +93,10 @@
           "maxLength": 120
         }
       }
+    },
+    "topicId": {
+      "description": "The topic picked before starting. Used only by the message that opens a chat.",
+      "type": "string"
     }
   },
   "allOf": [
