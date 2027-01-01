@@ -23,7 +23,14 @@ mixin _Actions on State<EngageMessenger> implements MessengerHost {
   EngageMessengerOptions get options => widget.options;
 
   List<MessengerTab> get tabs =>
-      visibleTabs(snapshot.features, help: options.help != null);
+      visibleTabs(snapshot.features, help: helpSource != null);
+
+  ServedHelp? _served;
+
+  @override
+  EngageHelpSource? get helpSource =>
+      options.help ??
+      (snapshot.features.help ? _served ??= ServedHelp(data.api) : null);
 
   MessengerTab get current {
     final wanted = tab ?? snapshot.features.first;
@@ -94,10 +101,18 @@ mixin _Actions on State<EngageMessenger> implements MessengerHost {
     if (topic != null) chat.send(topic.title);
   }
 
+  /// The project's own topics, which place the chat they open in the right queue.
+  void _openServed(ChatTopicChoice? topic) {
+    _openNew();
+    if (topic != null) chat.send(topic.title, topicId: topic.id);
+  }
+
   @override
   void newChat() {
-    if (options.topics.isEmpty) return _openNew();
-    unawaited(showNewChat(context, this, _openNew));
+    if (options.topics.isEmpty && snapshot.features.topics.isEmpty) {
+      return _openNew();
+    }
+    unawaited(showNewChat(context, this, _openNew, _openServed));
   }
 
   @override
@@ -112,9 +127,9 @@ mixin _Actions on State<EngageMessenger> implements MessengerHost {
     detail = null;
     touring = tourSteps(
       snapshot,
-      help: options.help != null,
+      help: helpSource != null,
       calls: canCall,
-      topics: options.topics.isNotEmpty,
+      topics: options.topics.isNotEmpty || snapshot.features.topics.isNotEmpty,
     );
   });
 

@@ -177,6 +177,7 @@ class ChatApi {
     '/v1/chat/state',
     '/v1/chat/inbox',
     '/v1/chat/tour',
+    '/v1/chat/help',
   ].any(path.startsWith);
 
   String get token => _session?.token ?? '';

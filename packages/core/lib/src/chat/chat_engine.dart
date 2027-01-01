@@ -27,6 +27,7 @@ class _Outgoing {
     required this.body,
     required this.at,
     this.replyTo,
+    this.topicId,
     this.bytes,
     this.type,
     this.extra,
@@ -37,6 +38,7 @@ class _Outgoing {
     kind: j['kind'] as String,
     body: j['body'] as String,
     replyTo: j['replyTo'] as String?,
+    topicId: j['topicId'] as String?,
     at: DateTime.parse(j['at'] as String),
   );
 
@@ -44,6 +46,7 @@ class _Outgoing {
   final String kind;
   final String body;
   final String? replyTo;
+  final String? topicId;
   final DateTime at;
   final Uint8List? bytes;
   final String? type;
@@ -54,6 +57,7 @@ class _Outgoing {
     'kind': kind,
     'body': body,
     'replyTo': replyTo,
+    'topicId': ?topicId,
     'at': at.toIso8601String(),
   };
 }
@@ -478,7 +482,8 @@ class FtEngageChat {
   }
 
   /// Sends text. Offline it shows at once with a clock and goes when the network is back.
-  void send(String text, {String? replyTo}) {
+  /// A [topicId] from the project's topics places the chat the message opens.
+  void send(String text, {String? replyTo, String? topicId}) {
     final body = text.trim();
     if (body.isEmpty || (_snap.conversation?.ended ?? false)) return;
     _queue(
@@ -487,6 +492,7 @@ class FtEngageChat {
         kind: 'text',
         body: body,
         replyTo: replyTo,
+        topicId: topicId,
         at: DateTime.now(),
       ),
     );
@@ -683,6 +689,7 @@ class FtEngageChat {
             'kind': o.kind,
             'body': o.body,
             'replyTo': _storedId(o.replyTo),
+            if (conversationId == null) 'topicId': ?o.topicId,
             'attachment': ?attachment,
             'name': ?_api.name,
             'email': ?_api.email,

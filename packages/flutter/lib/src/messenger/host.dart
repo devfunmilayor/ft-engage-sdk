@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
 import 'colors.dart';
+import 'help_source.dart';
 import 'options.dart';
 
 sealed class MessengerDetail {
@@ -41,6 +42,7 @@ abstract interface class MessengerHost {
   FtEngageChat get chat;
   EngageMessengerOptions get options;
   MessengerColors get colors;
+  EngageHelpSource? get helpSource;
   MessengerSnapshot get snapshot;
   ChatSnapshot get chatSnapshot;
   bool get wide;

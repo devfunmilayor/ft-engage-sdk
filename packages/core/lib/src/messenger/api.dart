@@ -53,6 +53,30 @@ class MessengerApi {
   Future<Map<String, dynamic>> ticket(String id) =>
       _api.call('GET', '/v1/chat/tickets/${Uri.encodeComponent(id)}');
 
+  Future<void> muteChat(String conversationId, bool muted) => _api.call(
+    'PUT',
+    '/v1/chat/conversations/${Uri.encodeComponent(conversationId)}/mute',
+    {'muted': muted},
+  );
+
+  Future<void> emailChat(String conversationId) => _api.call(
+    'POST',
+    '/v1/chat/conversations/${Uri.encodeComponent(conversationId)}/email',
+    {},
+  );
+
+  Future<Map<String, dynamic>> help({String? query, String? topic}) =>
+      _api.call('GET', _query('/v1/chat/help', {'q': query, 'topic': topic}));
+
+  Future<Map<String, dynamic>> helpArticle(String id) =>
+      _api.call('GET', '/v1/chat/help/${Uri.encodeComponent(id)}');
+
+  Future<void> helpFeedback(String id, bool helpful) => _api.call(
+    'POST',
+    '/v1/chat/help/${Uri.encodeComponent(id)}/feedback',
+    {'helpful': helpful},
+  );
+
   Future<Map<String, dynamic>> inbox() => _api.call('GET', '/v1/chat/inbox');
 
   Future<void> inboxAction(String action, List<String> ids) =>

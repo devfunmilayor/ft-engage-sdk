@@ -15,6 +15,7 @@ import 'layout.dart';
 import 'live_call.dart';
 import 'new_chat.dart';
 import 'options.dart';
+import 'served_help.dart';
 import 'tour_overlay.dart';
 import 'tour_steps.dart';
 import 'views.dart';

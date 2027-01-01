@@ -17,6 +17,7 @@ class EngageHelpArticle {
     this.topic = '',
     this.summary = '',
     this.steps = const [],
+    this.body = const [],
   });
 
   final String id;
@@ -24,6 +25,9 @@ class EngageHelpArticle {
   final String topic;
   final String summary;
   final List<String> steps;
+
+  /// Paragraphs shown under the summary.
+  final List<String> body;
 }
 
 abstract interface class EngageHelpSource {

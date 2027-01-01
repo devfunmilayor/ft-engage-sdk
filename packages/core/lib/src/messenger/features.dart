@@ -29,6 +29,19 @@ class WalkthroughInfo {
   final Map<String, String> text;
 }
 
+/// A topic the project offers before a new chat.
+class ChatTopicChoice {
+  const ChatTopicChoice({
+    required this.id,
+    required this.title,
+    this.hint = '',
+  });
+
+  final String id;
+  final String title;
+  final String hint;
+}
+
 class MessengerFeatures {
   const MessengerFeatures({
     this.chats = true,
@@ -47,6 +60,10 @@ class MessengerFeatures {
     this.order = const [MessengerTab.chats],
     this.first,
     this.replyTime,
+    this.topics = const [],
+    this.mute = false,
+    this.mutedChats = const {},
+    this.emailCopy = false,
   });
 
   factory MessengerFeatures.fromJson(Map<String, dynamic> j) {
@@ -72,6 +89,20 @@ class MessengerFeatures {
       order: [for (final n in tabs['order'] as List? ?? const []) ?tab(n)],
       first: tab(tabs['first']),
       replyTime: asText(j['replyTime']),
+      topics: [
+        for (final t in asMaps(j['topics']))
+          if (asText(t['id']) != null && asText(t['title']) != null)
+            ChatTopicChoice(
+              id: asText(t['id'])!,
+              title: asText(t['title'])!,
+              hint: asText(t['hint']) ?? '',
+            ),
+      ],
+      mute: j['mute'] == true,
+      mutedChats: {
+        ...(j['mutedChats'] as List? ?? const []).whereType<String>(),
+      },
+      emailCopy: j['emailCopy'] == true,
     );
   }
 
@@ -91,6 +122,37 @@ class MessengerFeatures {
   final List<MessengerTab> order;
   final MessengerTab? first;
   final String? replyTime;
+  final List<ChatTopicChoice> topics;
+
+  /// One chat can be silenced on this phone.
+  final bool mute;
+  final Set<String> mutedChats;
+
+  /// The signed in customer can have a chat emailed to them.
+  final bool emailCopy;
+
+  MessengerFeatures withMuted(Set<String> muted) => MessengerFeatures(
+    chats: chats,
+    calls: calls,
+    customerCalls: customerCalls,
+    history: history,
+    inbox: inbox,
+    tickets: tickets,
+    help: help,
+    attachments: attachments,
+    voiceNotes: voiceNotes,
+    screenShare: screenShare,
+    assistant: assistant,
+    reactions: reactions,
+    walkthrough: walkthrough,
+    order: order,
+    first: first,
+    replyTime: replyTime,
+    topics: topics,
+    mute: mute,
+    mutedChats: muted,
+    emailCopy: emailCopy,
+  );
 }
 
 class MessengerBadges {
