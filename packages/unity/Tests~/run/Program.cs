@@ -349,6 +349,7 @@ internal static partial class Program
         });
 
         await Features();
+        await Chats();
 
         Console.WriteLine(failed == 0 ? "all passed" : failed + " failed");
         return failed == 0 ? 0 : 1;

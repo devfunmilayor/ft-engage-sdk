@@ -6,6 +6,8 @@ namespace FtEngage
     {
         public string PublicKey;
         public string Endpoint;
+        /// <summary>The live socket address for chat, such as wss://live.example.com/v1/graphql/ws. Taken from Endpoint when empty.</summary>
+        public string LiveEndpoint;
         /// <summary>"ios", "android" or "web". The Unity component fills it in.</summary>
         public string Platform;
         public string AppVersion;

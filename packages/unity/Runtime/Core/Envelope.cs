@@ -59,7 +59,9 @@ namespace FtEngage
             return Encoding.UTF8.GetString(clear, 4, length);
         }
 
-        private byte[] Key(string direction)
+        private byte[] Key(string direction) => Derive(secret, kid, direction);
+
+        internal static byte[] Derive(byte[] secret, string kid, string direction)
         {
             byte[] extracted;
             using (var extract = new HMACSHA256(Encoding.UTF8.GetBytes(Label))) extracted = extract.ComputeHash(secret);
@@ -70,7 +72,7 @@ namespace FtEngage
             using (var expand = new HMACSHA256(extracted)) return expand.ComputeHash(input);
         }
 
-        private static byte[] Pad(byte[] data)
+        internal static byte[] Pad(byte[] data)
         {
             var size = 256;
             while (size < data.Length + 4) size *= 2;
@@ -78,6 +80,56 @@ namespace FtEngage
             for (var i = 0; i < 4; i++) padded[i] = (byte)(data.Length >> (24 - 8 * i));
             Array.Copy(data, 0, padded, 4, data.Length);
             return padded;
+        }
+    }
+
+    /// <summary>The live socket's sealing: a hello, then numbered frames each way. See docs/PROTOCOL.md.</summary>
+    internal sealed class SealedStream
+    {
+        private const string Label = "ft-engage-envelope-v1";
+
+        private readonly byte[] up;
+        private readonly byte[] down;
+        private readonly string kid;
+        private readonly string epk;
+        private long sent;
+        private long received;
+
+        public string Hello { get; }
+
+        public SealedStream(string kid, byte[] serverKey, byte[] privateKey = null)
+        {
+            var mine = privateKey ?? SealedCall.Random(32);
+            this.kid = kid;
+            epk = Convert.ToBase64String(P256.PublicKey(mine));
+            var secret = P256.Agree(mine, serverKey);
+            up = SealedCall.Derive(secret, kid, "ws-up");
+            down = SealedCall.Derive(secret, kid, "ws-down");
+            Hello = "{\"t\":\"hello\",\"v\":1,\"kid\":" + Json.Write(kid) + ",\"epk\":" + Json.Write(epk) + "}";
+        }
+
+        public string Seal(string message)
+        {
+            var n = sent++;
+            return Convert.ToBase64String(Gcm.Seal(up, Iv(n), Aad("ws-up", n), SealedCall.Pad(Encoding.UTF8.GetBytes(message))));
+        }
+
+        public string Open(string frame)
+        {
+            var n = received++;
+            var clear = Gcm.Open(down, Iv(n), Aad("ws-down", n), Convert.FromBase64String(frame));
+            var length = (clear[0] << 24) | (clear[1] << 16) | (clear[2] << 8) | clear[3];
+            return Encoding.UTF8.GetString(clear, 4, length);
+        }
+
+        private byte[] Aad(string direction, long n) =>
+            Encoding.UTF8.GetBytes(Label + "|" + direction + "|" + kid + "|" + epk + "|" + n.ToString(CultureInfo.InvariantCulture));
+
+        private static byte[] Iv(long n)
+        {
+            var iv = new byte[12];
+            for (var i = 0; i < 8; i++) iv[11 - i] = (byte)(n >> (8 * i));
+            return iv;
         }
     }
 }
