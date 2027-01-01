@@ -195,7 +195,20 @@ class FtEngageChat {
     for (final o in _outbox) _local(o),
   ];
 
+  /// What is kept on the phone belongs to whoever was signed in when it was written.
+  Future<void> _forgetOthers() async {
+    final owner = await _store.read('chat.owner');
+    final user = _api.userId ?? '';
+    if (owner == user) return;
+    if (owner != null && owner.isNotEmpty) {
+      await _store.delete('chat.cache');
+      await _store.delete('chat.outbox');
+    }
+    await _store.write('chat.owner', user);
+  }
+
   Future<void> _loadCache() async {
+    await _forgetOthers();
     final outbox = await _store.read('chat.outbox');
     if (outbox != null) {
       _outbox.addAll([

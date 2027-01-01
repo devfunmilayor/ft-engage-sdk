@@ -37,6 +37,7 @@ class _Server implements ChatHttp {
 
   late final Map<String, Map<String, dynamic>> replies;
   final requests = <String>[];
+  final refused = <String, (int, String)>{};
 
   @override
   Future<(int, String)> send(
@@ -46,6 +47,8 @@ class _Server implements ChatHttp {
     String? body,
   ]) async {
     requests.add('$method ${url.path}');
+    final no = refused['$method ${url.path}'];
+    if (no != null) return (no.$1, jsonEncode({'error': no.$2}));
     return (200, jsonEncode(replies['$method ${url.path}'] ?? {}));
   }
 
@@ -107,6 +110,37 @@ String? _tapped(WidgetTester tester, Finder finder) {
 }
 
 void main() {
+  testWidgets('a refused chat list says why and can be tried again', (
+    tester,
+  ) async {
+    final server = _Server();
+    server.refused['GET /v1/chat/history'] = (403, 'identity_required');
+    await _open(tester, server);
+    expect(find.text('Chats could not be opened'), findsOneWidget);
+    expect(find.textContaining('confirm your account'), findsOneWidget);
+
+    server.refused.clear();
+    await tester.tap(find.text('Try again'));
+    await _pump(tester);
+    expect(find.text('Chats could not be opened'), findsNothing);
+    expect(find.byTooltip('New chat'), findsOneWidget);
+  });
+
+  testWidgets('a list that did not load is not shown as no chats', (
+    tester,
+  ) async {
+    final server = _Server();
+    server.refused['GET /v1/chat/history'] = (500, 'server_error');
+    await _open(tester, server);
+    expect(find.text('No chats yet'), findsNothing);
+    expect(find.text('Chats could not be loaded'), findsOneWidget);
+
+    server.refused.clear();
+    await tester.tap(find.text('Try again'));
+    await _pump(tester);
+    expect(find.text('Chats could not be loaded'), findsNothing);
+  });
+
   testWidgets('tickets open from the chat list with their timeline', (
     tester,
   ) async {

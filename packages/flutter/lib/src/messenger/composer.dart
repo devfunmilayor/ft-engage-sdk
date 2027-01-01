@@ -124,7 +124,9 @@ class _ComposerState extends State<Composer> {
       return ComposerNotice(
         host: host,
         icon: Icons.info_outline_rounded,
-        text: 'Chat is paused. Your history is safe.',
+        text: chatSessionRefused(s.error ?? '')
+            ? 'We could not confirm your account, so this message cannot be sent.'
+            : 'Chat is paused. Your history is safe.',
       );
     }
     final here = host.snapshot.history

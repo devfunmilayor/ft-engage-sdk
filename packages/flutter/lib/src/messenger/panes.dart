@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:ft_engage_core/ft_engage_core.dart';
 
@@ -40,13 +42,15 @@ Widget listPane(MessengerHost host, MessengerTab tab, MessengerDetail? detail) {
           child: Blank(
             colors: host.colors,
             title: signIn
-                ? 'Sign in to chat'
+                ? 'Chats could not be opened'
                 : paused
                 ? '$team chat is paused'
                 : 'Chat is not available',
             text: signIn
-                ? 'Sign in to the app again to reach $team.'
+                ? 'We could not confirm your account with $team. Your history is safe.'
                 : 'Your history is safe. Help articles and updates still work.',
+            action: signIn ? 'Try again' : null,
+            onAction: () => unawaited(host.data.reload()),
           ),
         ),
       ],

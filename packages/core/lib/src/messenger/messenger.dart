@@ -55,6 +55,9 @@ class EngageMessengerData {
   final _cache = <String, dynamic>{};
   bool _disposed = false;
 
+  /// The server refused the lists of this customer, whatever else it answers.
+  bool _listRefused = false;
+
   MessengerSnapshot get snapshot => _snap;
 
   MessengerSocket? get socket => _socket;
@@ -66,8 +69,10 @@ class EngageMessengerData {
 
   void _set(MessengerSnapshot s) {
     if (_disposed) return;
-    _snap = s;
-    _changes.add(s);
+    _snap = _listRefused && s.status == 'ready'
+        ? s.copyWith(status: 'signin')
+        : s;
+    _changes.add(_snap);
   }
 
   void _ageTeam() {
