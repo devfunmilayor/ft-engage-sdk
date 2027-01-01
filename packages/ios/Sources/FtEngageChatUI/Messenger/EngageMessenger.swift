@@ -265,7 +265,7 @@ public struct EngageMessengerView: View {
             VStack(spacing: 0) {
                 MessengerHeader(colors: c, title: current.label, onClose: onClose)
                 if s.status == "signin" {
-                    Blank(colors: c, title: "Sign in to chat", text: "Sign in again to reach \(team).")
+                    Blank(colors: c, title: "Chats could not be opened", text: "We could not confirm your account with \(team). Your history is safe.", action: "Try again") { Task { await data.reload() } }
                 } else {
                     Blank(colors: c, title: stopped ? "\(team) chat is paused" : "Chat is not available", text: "Your history is safe. Help articles and updates still work.")
                 }
@@ -274,7 +274,7 @@ public struct EngageMessengerView: View {
             switch current {
             case .chats:
                 ChatsTab(colors: c, s: s, chat: chat, topics: options.topics, onClose: onClose, open: { openChat($0) }, new: { newChat($0) }, served: { newChat(served: $0) }, replay: replay,
-                         search: { q in Task { await data.loadHistory(q) } }, more: { Task { await data.loadHistory(more: true) } }, tickets: s.features.tickets ? { showTickets() } : nil)
+                         search: { q in Task { await data.loadHistory(q) } }, more: { Task { await data.loadHistory(more: true) } }, tickets: s.features.tickets ? { showTickets() } : nil, retry: { Task { await data.reload() } })
             case .calls:
                 CallsTab(colors: c, s: s, onClose: onClose, filter: { f in Task { await data.loadCalls(f) } }, more: { Task { await data.loadCalls(more: true) } },
                          call: canCall ? { callTeam($0) } : nil, open: { detail = .call($0) })

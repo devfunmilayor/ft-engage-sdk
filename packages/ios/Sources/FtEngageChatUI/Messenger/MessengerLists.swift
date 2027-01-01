@@ -16,6 +16,7 @@ struct ChatsTab: View {
     let search: (String) -> Void
     let more: () -> Void
     var tickets: (() -> Void)? = nil
+    var retry: () -> Void = {}
     @State private var filter = 0
     @State private var query = ""
     @State private var picking = false
@@ -74,6 +75,8 @@ struct ChatsTab: View {
             ScrollView {
                 if rows == nil, s.status == "loading" || s.status == "ready" {
                     SkeletonRows(colors: colors)
+                } else if rows == nil, s.status == "offline" {
+                    Blank(colors: colors, title: "Chats could not be loaded", text: "Check your connection and try again.", action: "Try again", run: retry)
                 } else if shown.isEmpty, !(rows ?? []).isEmpty || !s.query.isEmpty {
                     Blank(colors: colors, title: "Nothing found", text: "Try another word or filter.")
                 } else if shown.isEmpty {

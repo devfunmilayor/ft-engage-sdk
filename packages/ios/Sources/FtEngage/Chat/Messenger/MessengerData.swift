@@ -18,6 +18,8 @@ public final class MessengerData: ObservableObject {
     private var stopOverview: (() -> Void)?
     private var drops = 0
     private var disposed = false
+    /// The server refused the lists of this customer, whatever else it answers.
+    private var listRefused = false
     private let token = Token()
 
     private final class Token: @unchecked Sendable {
@@ -45,6 +47,7 @@ public final class MessengerData: ObservableObject {
         guard !disposed else { return }
         var s = snapshot
         change(&s)
+        if listRefused, s.status == "ready" { s.status = "signin" }
         if s != snapshot { snapshot = s }
     }
 
@@ -134,9 +137,12 @@ public final class MessengerData: ObservableObject {
     private func guarded(_ work: () async throws -> Void) async {
         do {
             try await work()
-            set { if $0.status == "offline" || $0.status == "loading" { $0.status = "ready" } }
+            set { if $0.status == "offline" || $0.status == "loading" || $0.status == "signin" { $0.status = "ready" } }
         } catch {
-            if signInNeeded(error) { return set { $0.status = "signin" } }
+            if signInNeeded(error) {
+                listRefused = true
+                return set { $0.status = "signin" }
+            }
             switch error as? ChatError {
             case .paused: set { $0.status = "paused" }
             case .problem(_, let code) where code.hasSuffix("_off"): await loadState()
@@ -200,6 +206,7 @@ public final class MessengerData: ObservableObject {
             if more, let c = snapshot.historyCursor { q.append("cursor=\(enc(c))") }
             let j = try await object("GET", "/v1/chat/history" + (q.isEmpty ? "" : "?" + q.joined(separator: "&")))
             let chats = rows(j, "chats").map(HistoryItem.init)
+            listRefused = false
             set {
                 $0.query = query
                 $0.history = more ? ($0.history ?? []) + chats : chats
@@ -218,6 +225,7 @@ public final class MessengerData: ObservableObject {
             let j = try await object("GET", "/v1/chat/calls?filter=\(filter.rawValue)\(cursor)")
             guard snapshot.filter == filter else { return }
             let calls = rows(j, "calls").map(CallItem.init)
+            listRefused = false
             set {
                 $0.calls = more ? ($0.calls ?? []) + calls : calls
                 $0.callsCursor = j["nextCursor"] as? String
@@ -382,6 +390,13 @@ public final class MessengerData: ObservableObject {
         let w = snapshot.features.walkthrough
         guard w.on, !w.done else { return false }
         return (tour?["version"] as? Int ?? 0) < w.version
+    }
+
+    /// Reads everything again, for the "Try again" button.
+    public func reload() async {
+        await chat.refresh()
+        await loadState()
+        if snapshot.features.history { await loadHistory() }
     }
 
     public func dispose() {
