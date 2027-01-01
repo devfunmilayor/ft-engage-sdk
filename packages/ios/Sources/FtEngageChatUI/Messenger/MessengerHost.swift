@@ -52,6 +52,11 @@ struct ChatExtras {
     var pinned = false
     var onPin: () -> Void = {}
     var reactions = false
+    /// Nil when one chat cannot be muted on its own.
+    var muted: Bool?
+    var onMute: () -> Void = {}
+    /// Present when the signed in person can have this chat emailed to them.
+    var onEmail: (() -> Void)?
 }
 
 private struct ChatExtrasKey: EnvironmentKey {

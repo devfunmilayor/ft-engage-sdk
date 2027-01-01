@@ -286,6 +286,65 @@ public final class MessengerData: ObservableObject {
         set { $0.pins = Set(pins) }
     }
 
+    /// Silences one chat on this device. Shown at once and put back if refused.
+    @discardableResult
+    public func setChatMuted(_ conversationId: String, _ muted: Bool) async -> Bool {
+        func show(_ on: Bool) {
+            set {
+                if on { $0.features.mutedChats.insert(conversationId) } else { $0.features.mutedChats.remove(conversationId) }
+            }
+        }
+        show(muted)
+        do {
+            _ = try await object("PUT", "/v1/chat/conversations/\(Self.segment(conversationId))/mute", ["muted": muted])
+            return true
+        } catch {
+            show(!muted)
+            return false
+        }
+    }
+
+    /// Asks for a copy by email. Returns the line to show the customer.
+    public func emailChat(_ conversationId: String) async -> String {
+        do {
+            _ = try await object("POST", "/v1/chat/conversations/\(Self.segment(conversationId))/email", [:])
+            return "Sent. Check your email."
+        } catch ChatError.problem(_, let code) {
+            if code == "no_email" { return "There is no email address on your account." }
+            if code == "rate_limited" { return "A copy was sent a little while ago. Try again later." }
+            return "The copy could not be sent."
+        } catch {
+            return "The copy could not be sent. Check your network."
+        }
+    }
+
+    /// The Help tab fed by the articles the team published, for an app with no source of its own.
+    public var servedHelp: EngageHelpSource { ServedHelp(data: self) }
+
+    static func segment(_ id: String) -> String {
+        id.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_"))) ?? ""
+    }
+
+    func help(query: String) async throws -> [HelpArticle] {
+        var path = "/v1/chat/help"
+        if !query.isEmpty { path += "?q=\(Self.segment(query))" }
+        let found = try await object("GET", path)
+        return (found[query.isEmpty ? "mostRead" : "articles"] as? [[String: Any]] ?? []).map(Self.article)
+    }
+
+    func helpArticle(_ id: String) async throws -> HelpArticle {
+        Self.article(try await object("GET", "/v1/chat/help/\(Self.segment(id))"))
+    }
+
+    func helpFeedback(_ id: String, _ helpful: Bool) async {
+        _ = try? await object("POST", "/v1/chat/help/\(Self.segment(id))/feedback", ["helpful": helpful])
+    }
+
+    private static func article(_ a: [String: Any]) -> HelpArticle {
+        HelpArticle(id: a["id"] as? String ?? "", title: a["title"] as? String ?? "", topic: a["topic"] as? String ?? "", summary: a["summary"] as? String ?? "",
+                    steps: a["steps"] as? [String] ?? [], body: a["body"] as? [String] ?? [])
+    }
+
     /// Keeps a chat at the top of the list on this device.
     public func togglePin(_ conversationId: String) {
         set { if $0.pins.remove(conversationId) == nil { $0.pins.insert(conversationId) } }
@@ -330,4 +389,13 @@ public final class MessengerData: ObservableObject {
         for t in [later, teamStale, agentsStale, again] { t?.cancel() }
         stopOverview?()
     }
+}
+
+@MainActor
+private final class ServedHelp: EngageHelpSource {
+    private let data: MessengerData
+    init(data: MessengerData) { self.data = data }
+    func search(_ query: String) async throws -> [HelpArticle] { try await data.help(query: query) }
+    func helpful(_ articleId: String, _ yes: Bool) async { await data.helpFeedback(articleId, yes) }
+    func article(_ articleId: String) async throws -> HelpArticle? { try await data.helpArticle(articleId) }
 }

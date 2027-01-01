@@ -10,6 +10,13 @@ public enum CallFilter: String, CaseIterable, Sendable {
     public var label: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
 }
 
+/// A topic the project offers before a new chat.
+public struct ChatTopicChoice: Sendable, Equatable, Identifiable {
+    public var id: String
+    public var title: String
+    public var hint: String
+}
+
 /// What the company has switched on. A part that is off is absent, never greyed out.
 public struct MessengerFeatures: Sendable, Equatable {
     public struct Walkthrough: Sendable, Equatable {
@@ -35,6 +42,12 @@ public struct MessengerFeatures: Sendable, Equatable {
     public var order: [MessengerTab] = [.chats]
     public var first: MessengerTab?
     public var replyTime: String?
+    public var topics: [ChatTopicChoice] = []
+    /// One chat can be silenced on this phone.
+    public var mute = false
+    public var mutedChats: Set<String> = []
+    /// The signed in customer can have a chat emailed to them.
+    public var emailCopy = false
 
     public init() {}
 
@@ -58,6 +71,13 @@ public struct MessengerFeatures: Sendable, Equatable {
         if let order = tabs["order"] as? [String] { self.order = order.compactMap(MessengerTab.init(rawValue:)) }
         first = (tabs["first"] as? String).flatMap(MessengerTab.init(rawValue:))
         replyTime = o["replyTime"] as? String
+        topics = (o["topics"] as? [[String: Any]] ?? []).compactMap { t in
+            guard let id = t["id"] as? String, let title = t["title"] as? String else { return nil }
+            return ChatTopicChoice(id: id, title: title, hint: t["hint"] as? String ?? "")
+        }
+        mute = flag("mute")
+        mutedChats = Set(o["mutedChats"] as? [String] ?? [])
+        emailCopy = flag("emailCopy")
     }
 }
 
@@ -174,12 +194,15 @@ public struct HelpArticle: Sendable, Equatable, Identifiable {
     public var topic: String
     public var summary: String
     public var steps: [String]
-    public init(id: String, title: String, topic: String = "", summary: String = "", steps: [String] = []) {
+    /// Paragraphs shown under the summary.
+    public var body: [String]
+    public init(id: String, title: String, topic: String = "", summary: String = "", steps: [String] = [], body: [String] = []) {
         self.id = id
         self.title = title
         self.topic = topic
         self.summary = summary
         self.steps = steps
+        self.body = body
     }
 }
 
@@ -187,6 +210,12 @@ public struct HelpArticle: Sendable, Equatable, Identifiable {
 public protocol EngageHelpSource: Sendable {
     func search(_ query: String) async throws -> [HelpArticle]
     func helpful(_ articleId: String, _ yes: Bool) async
+    /// The whole article, when a search only lists titles and summaries.
+    func article(_ articleId: String) async throws -> HelpArticle?
+}
+
+public extension EngageHelpSource {
+    func article(_ articleId: String) async throws -> HelpArticle? { nil }
 }
 
 /// A subject offered when starting a new chat.

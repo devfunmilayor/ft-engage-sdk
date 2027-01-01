@@ -11,6 +11,7 @@ struct ChatsTab: View {
     let onClose: (() -> Void)?
     let open: (String) -> Void
     let new: (String?) -> Void
+    let served: (ChatTopicChoice) -> Void
     let replay: () -> Void
     let search: (String) -> Void
     let more: () -> Void
@@ -33,7 +34,7 @@ struct ChatsTab: View {
     }
 
     private func start() {
-        if topics.isEmpty { new(nil) } else { picking = true }
+        if topics.isEmpty && s.features.topics.isEmpty { new(nil) } else { picking = true }
     }
 
     var body: some View {
@@ -93,6 +94,10 @@ struct ChatsTab: View {
         .onAppear { query = s.query }
         .confirmationDialog("What is it about?", isPresented: $picking, titleVisibility: .visible) {
             ForEach(topics) { t in Button(t.title) { new(t.title) } }
+            if topics.isEmpty {
+                ForEach(s.features.topics) { t in Button(t.title) { served(t) } }
+                Button("Something else") { new(nil) }
+            }
         } message: {
             if let reply = s.features.replyTime { Text(reply) }
         }
@@ -378,6 +383,7 @@ struct ArticleView: View {
     let help: EngageHelpSource?
     let chat: (() -> Void)?
     @State private var answered: Bool?
+    @State private var full: HelpArticle?
 
     private func answer(_ yes: Bool) {
         answered = yes
@@ -391,7 +397,8 @@ struct ArticleView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(article.title).font(.system(size: 22, weight: .bold))
                     if !article.summary.isEmpty { Text(article.summary) }
-                    ForEach(Array(article.steps.enumerated()), id: \.offset) { i, step in Text("\(i + 1). \(step)") }
+                    ForEach(Array((full ?? article).body.enumerated()), id: \.offset) { _, line in Text(line) }
+                    ForEach(Array((full ?? article).steps.enumerated()), id: \.offset) { i, step in Text("\(i + 1). \(step)") }
                     Text(answered == true ? "Thank you." : "Did this answer it?").foregroundStyle(colors.muted)
                     if answered == nil {
                         HStack(spacing: 10) {
@@ -404,6 +411,7 @@ struct ArticleView: View {
                 .foregroundStyle(colors.ink).padding(16).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .task { full = try? await help?.article(article.id) }
     }
 }
 #endif

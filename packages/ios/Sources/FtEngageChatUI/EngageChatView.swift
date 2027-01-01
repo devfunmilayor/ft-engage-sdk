@@ -137,6 +137,12 @@ public struct EngageChatView: View {
                 if let extras, snap.conversation != nil {
                     Button(action: extras.onPin) { Label(extras.pinned ? "Unpin chat" : "Pin chat", systemImage: extras.pinned ? "pin.slash" : "pin") }
                 }
+                if let extras, snap.conversation != nil, let muted = extras.muted {
+                    Button(action: extras.onMute) { Label(muted ? "Unmute this chat" : "Mute this chat", systemImage: muted ? "bell" : "bell.slash") }
+                }
+                if snap.conversation != nil, let email = extras?.onEmail {
+                    Button(action: email) { Label("Email me a copy", systemImage: "envelope") }
+                }
                 if let c = snap.conversation, !c.ended {
                     Button(role: .destructive) { Task { await chat.end() } } label: { Label("End chat", systemImage: "xmark.circle") }
                 }
