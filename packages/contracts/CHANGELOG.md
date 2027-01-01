@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.44.0
+
+- Chat tickets and message reactions: new `chat_tickets`, `chat_ticket_item` and `chat_reaction` schemas and fixtures. `chat_features` may carry `tickets` and `reactions`, `chat_overview` a ticket figure and `chat_message` its reactions. All are optional, and both features are off unless the project switches them on. Deploy the server with these before an app uses them.
+
 ## 0.43.0
 
 - Messenger chat: new `chat_*` schemas and fixtures (features, badges, state, history, calls, inbox, tour, screen requests). `chat_session` may answer `paused` with `features` and `badges`, and `chat_session_request` may carry `client.messenger`; `chat_message` system events add `call`. Deploy the server with these before an app opens the messenger.

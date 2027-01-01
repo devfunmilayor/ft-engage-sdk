@@ -11,6 +11,7 @@
 - A picture, voice note or file that is being sent shows how much has gone.
 - Messenger: on tablets and other windows 720 wide or more, the list and the open chat sit side by side.
 - Messenger: long press a message to reply, copy (when you pass `copy`) or delete for everyone; day and sender lines; a virtualised thread; a refused message says Not sent; the keyboard no longer covers the composer; and the Android back button steps out one level.
+- The thread header has a More menu with search, pin and end chat, in place of the Talk to a person icon; Talk to a person sits under the conversation.
 - Needs `@ft-engage/sdk` 0.44.0.
 
 ## 0.41.0
