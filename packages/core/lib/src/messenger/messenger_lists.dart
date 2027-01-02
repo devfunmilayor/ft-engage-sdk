@@ -53,10 +53,12 @@ extension MessengerLists on EngageMessengerData {
   Future<void> loadHistory({String? query, bool more = false}) =>
       _guard(() async {
         final q = query ?? _snap.query;
+        final asked = ++_searches;
         final j = await api.history(
           query: q,
           cursor: more ? _snap.historyCursor : null,
         );
+        if (asked != _searches) return;
         final items = MessengerApi.historyItems(j);
         _listRefused = false;
         if (q.isEmpty && !more) _cache['history'] = j;

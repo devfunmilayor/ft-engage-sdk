@@ -31,6 +31,7 @@ class _Outgoing {
     this.bytes,
     this.type,
     this.extra,
+    this.to,
   });
 
   factory _Outgoing.fromJson(Map<String, dynamic> j) => _Outgoing(
@@ -40,6 +41,7 @@ class _Outgoing {
     replyTo: j['replyTo'] as String?,
     topicId: j['topicId'] as String?,
     at: DateTime.parse(j['at'] as String),
+    to: j['to'] as String?,
   );
 
   final String clientId;
@@ -52,7 +54,11 @@ class _Outgoing {
   final String? type;
   final ChatAttachment? extra;
 
+  /// The chat it was written in, or `new:…` for one not made yet. Null in a queue kept by an older version.
+  String? to;
+
   Map<String, Object?> toJson() => {
+    'to': ?to,
     'clientId': clientId,
     'kind': kind,
     'body': body,
@@ -88,6 +94,10 @@ class FtEngageChat {
   final _media = <String, String>{};
   bool _pinnedView = false;
   bool _fresh = false;
+
+  /// Moves on each time the chat on screen is changed, so a slow answer for the last one is dropped.
+  int _view = 0;
+  String _draft = 'new:${_clientId()}';
 
   /// Starts chat with the console's chat key. [installId] and [store] are shared with analytics when you use
   /// `FtEngage.chat`; on its own the chat keeps its own device id.
@@ -192,8 +202,21 @@ class FtEngageChat {
 
   List<ChatMessage> get _pending => [
     ..._refused,
-    for (final o in _outbox) _local(o),
+    for (final o in _outbox)
+      if (_here(o.to)) _local(o),
   ];
+
+  /// Where a message written now belongs.
+  String _target() {
+    final c = _snap.conversation;
+    if (c != null && !c.ended) return c.id;
+    return c == null && _pinnedView && _focus != null ? _focus! : _draft;
+  }
+
+  bool _here(String? to) =>
+      to == null ||
+      to == _target() ||
+      (to.startsWith('new:') && _snap.conversation == null && !_pinnedView);
 
   /// What is kept on the phone belongs to whoever was signed in when it was written.
   Future<void> _forgetOthers() async {
@@ -229,6 +252,9 @@ class FtEngageChat {
               (j['conversation'] as Map).cast<String, dynamic>(),
             )
           : null,
+    );
+    // After the conversation is set, which says what is waiting for it.
+    _snap = _snap.copyWith(
       messages: mergeChatMessages([
         for (final m in j['messages'] as List)
           ChatMessage.fromJson((m as Map).cast<String, dynamic>()),
@@ -260,6 +286,7 @@ class FtEngageChat {
 
   /// Opens the session, catches up on what is new, and sends anything queued.
   Future<void> refresh() async {
+    final view = _view;
     try {
       final s = await _api.open();
       if (s.raw['state'] == 'paused') {
@@ -278,7 +305,7 @@ class FtEngageChat {
         current ??= _snap.conversation;
       }
       for (final c in s.conversations) {
-        if (current == null && !c.ended && !_fresh) current = c;
+        if (current == null && !c.ended && !_fresh && !_pinnedView) current = c;
       }
       for (final c in s.conversations) {
         if (current == null && c.id == _focus) current = c;
@@ -296,7 +323,7 @@ class FtEngageChat {
           error: () => null,
         ),
       );
-      if (current != null) {
+      if (current != null && view == _view) {
         final since = known?.id == current.id ? known!.lastSeq : 0;
         final (conv, msgs, _) = await _api
             .messages(current.id, since: since)
@@ -307,7 +334,7 @@ class FtEngageChat {
         final reread = conv == null || since == 0
             ? const <ChatMessage>[]
             : await _reactionsReread(current.id, since);
-        if (conv != null) {
+        if (conv != null && view == _view) {
           _set(
             _snap.copyWith(
               conversation: () => conv,
@@ -396,7 +423,13 @@ class FtEngageChat {
         }
       };
     try {
-      _stopLive = await _socket!.events(c.id, c.lastSeq, _onEvent);
+      final stop = await _socket!.events(c.id, c.lastSeq, _onEvent);
+      // The chat was changed, or another start won, while this one was connecting.
+      if (_snap.conversation?.id != c.id || _stopLive != null) {
+        stop();
+        return;
+      }
+      _stopLive = stop;
       if (!_wantLive) hide();
     } on Object {
       _stopLive = null;
@@ -501,6 +534,7 @@ class FtEngageChat {
     if (body.isEmpty || (_snap.conversation?.ended ?? false)) return;
     _queue(
       _Outgoing(
+        to: _target(),
         clientId: _clientId(),
         kind: 'text',
         body: body,
@@ -523,6 +557,7 @@ class FtEngageChat {
     if (_snap.conversation?.ended ?? false) return;
     _queue(
       _Outgoing(
+        to: _target(),
         clientId: _clientId(),
         kind: kind,
         body: caption.trim(),
@@ -674,10 +709,17 @@ class FtEngageChat {
     try {
       while (_outbox.isNotEmpty) {
         final o = _outbox.first;
-        var conversationId =
-            _snap.conversation != null && !_snap.conversation!.ended
+        final open = _snap.conversation != null && !_snap.conversation!.ended
             ? _snap.conversation!.id
             : null;
+        var conversationId = switch (o.to) {
+          null => open,
+          final to when to.startsWith('new:') => null,
+          final to
+              when to == _snap.conversation?.id && _snap.conversation!.ended =>
+            null,
+          final to => to,
+        };
         Map<String, Object?>? attachment;
         final Map<String, dynamic> out;
         await _api.open();
@@ -708,6 +750,12 @@ class FtEngageChat {
             'email': ?_api.email,
           });
         } on ChatProblem catch (e) {
+          // The team ended that chat while this waited: it starts the next one.
+          if (e.code == 'chat_ended' && conversationId != null) {
+            o.to = 'new:${o.clientId}';
+            await _saveOutbox();
+            continue;
+          }
           if (!_permanent(e)) rethrow;
           _outbox.removeAt(0);
           await _saveOutbox();
@@ -724,11 +772,20 @@ class FtEngageChat {
           if (e.status == 409) scheduleMicrotask(() => unawaited(refresh()));
           continue;
         }
+        final onScreen = _here(o.to);
         _outbox.removeAt(0);
-        await _saveOutbox();
         final conv = ChatConversation.fromJson(
           (out['conversation'] as Map).cast<String, dynamic>(),
         );
+        // What was queued behind it for the same new chat follows it there.
+        if (o.to?.startsWith('new:') ?? false) {
+          for (final next in _outbox) {
+            if (next.to == o.to) next.to = conv.id;
+          }
+          if (_draft == o.to) _draft = 'new:${_clientId()}';
+        }
+        await _saveOutbox();
+        if (!onScreen) continue;
         final fresh = _snap.conversation?.id != conv.id;
         final conduct = ChatConduct.fromJson(out['conduct']);
         _set(
@@ -869,6 +926,8 @@ class FtEngageChat {
     if (c == null || !c.ended) return;
     _focus = null;
     _pinnedView = false;
+    _view++;
+    _draft = 'new:${_clientId()}';
     _refused.clear();
     _set(
       _snap.copyWith(
