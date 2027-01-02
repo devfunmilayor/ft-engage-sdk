@@ -206,6 +206,13 @@ class FtEngageChat {
       if (_here(o.to)) _local(o),
   ];
 
+  /// What is still to go into a chat that is about to be shown.
+  List<ChatMessage> _waitingFor(String id) => [
+    ..._refused,
+    for (final o in _outbox)
+      if (o.to == null || o.to == id) _local(o),
+  ];
+
   /// Where a message written now belongs.
   String _target() {
     final c = _snap.conversation;
@@ -792,10 +799,13 @@ class FtEngageChat {
           _snap.copyWith(
             conversation: () => conv,
             conduct: conduct == null ? null : () => conduct,
-            messages: mergeChatMessages(fresh ? _pending : _snap.messages, [
-              for (final m in out['messages'] as List)
-                ChatMessage.fromJson((m as Map).cast<String, dynamic>()),
-            ]),
+            messages: mergeChatMessages(
+              fresh ? _waitingFor(conv.id) : _snap.messages,
+              [
+                for (final m in out['messages'] as List)
+                  ChatMessage.fromJson((m as Map).cast<String, dynamic>()),
+              ],
+            ),
           ),
         );
         if (fresh && _visible) unawaited(_goLive());

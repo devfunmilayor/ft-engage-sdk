@@ -161,7 +161,7 @@ class FtEngageChat internal constructor(
 
     private fun here(to: String?) = to == null || to == target() || (to.startsWith("new:") && state.value.conversation == null && !pinned)
 
-    private fun pendingMessages() = outbox.filter { here(it.to) }.map { o ->
+    private fun pendingMessages(shows: (String?) -> Boolean = ::here) = outbox.filter { shows(it.to) }.map { o ->
         ChatMessage(id = o.clientId, kind = o.kind, author = "customer", body = o.body, replyTo = o.replyTo, attachment = o.media?.extra?.copy(key = ""), clientId = o.clientId, at = o.at, pending = true, failed = failures > 0)
     }
 
@@ -468,7 +468,7 @@ class FtEngageChat internal constructor(
                 val fresh = state.value.conversation?.id != conv?.id
                 val msgs = page.optJSONArray("messages")?.let { a -> List(a.length()) { ChatMessage.from(a.getJSONObject(it)) } } ?: emptyList()
                 val conduct = ChatConduct.from(page.optJSONObject("conduct"))
-                update { it.copy(conversation = conv ?: it.conversation, messages = mergeChatMessages(if (fresh) pendingMessages() else it.messages, msgs), status = if (it.status == "offline") "ready" else it.status, conduct = conduct ?: it.conduct) }
+                update { it.copy(conversation = conv ?: it.conversation, messages = mergeChatMessages(if (fresh) pendingMessages { it == null || it == conv?.id } else it.messages, msgs), status = if (it.status == "offline") "ready" else it.status, conduct = conduct ?: it.conduct) }
                 if (fresh && visible) goLive()
             }
             failures = 0

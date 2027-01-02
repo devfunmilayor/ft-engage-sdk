@@ -148,6 +148,11 @@ export class FtEngageChat {
     return { id: o.clientId, seq: 0, kind: o.kind, author: 'customer', authorName: null, body: o.body, replyTo: o.replyTo, attachment: o.media ? ({ key: '', mime: o.media.type, size: 0, ...o.media.extra } as ChatAttachment) : null, masked: false, deleted: false, meta: null, clientId: o.clientId, at: o.at, pending: !refused, failed: refused || this.failures > 0 };
   }
 
+  /** What is still to go into a chat that is about to be shown. */
+  private waitingFor(id: string): ChatMessage[] {
+    return [...this.refused, ...this.outbox.filter((o) => !o.to || o.to === id).map((o) => this.localMessage(o))];
+  }
+
   /** Where a message written now belongs. */
   private target(): string {
     const c = this.snap.conversation;
@@ -414,7 +419,7 @@ export class FtEngageChat {
         await this.store.set('chat.outbox', JSON.stringify(this.outbox.filter((x) => !x.media)));
         if (!onScreen) continue;
         const fresh = this.snap.conversation?.id !== out.conversation.id;
-        this.set({ conversation: out.conversation, messages: mergeMessages(fresh ? this.pendingMessages() : this.snap.messages, out.messages), ...(out.conduct ? { conduct: out.conduct } : {}) });
+        this.set({ conversation: out.conversation, messages: mergeMessages(fresh ? this.waitingFor(out.conversation.id) : this.snap.messages, out.messages), ...(out.conduct ? { conduct: out.conduct } : {}) });
         if (fresh && this.visible) this.goLive();
       }
       this.failures = 0;

@@ -167,4 +167,29 @@ void main() {
     expect(data.snapshot.history!.single.id, 'found_refund');
     await data.dispose();
   });
+
+  test(
+    'messages queued for a new chat stay on screen while it is made',
+    () async {
+      server.sessionChats = [];
+      chat.openNewConversation();
+      server.down = true;
+      chat.send('one');
+      chat.send('two');
+      await settle();
+      server.down = false;
+      final gate = <List<String>>[];
+      final sub = chat.changes.listen((s) {
+        if (s.conversation?.id == 'n') {
+          gate.add([for (final m in s.messages) m.body]);
+        }
+      });
+      await chat.refresh();
+      await settle();
+      await sub.cancel();
+
+      expect(server.sentTo, [null, 'n']);
+      expect(gate.first, contains('two'));
+    },
+  );
 }
