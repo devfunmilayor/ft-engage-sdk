@@ -33,7 +33,7 @@ export interface ChatOptions extends SealPolicy {
   openSocket?: (url: string) => Socket;
 }
 
-type Outgoing = { clientId: string; kind: ChatMessage['kind']; body: string; replyTo: string | null; at: string; topicId?: string; media?: { bytes: Uint8Array | Blob; type: string; extra: Partial<ChatAttachment> } };
+type Outgoing = { to?: string; clientId: string; kind: ChatMessage['kind']; body: string; replyTo: string | null; at: string; topicId?: string; media?: { bytes: Uint8Array | Blob; type: string; extra: Partial<ChatAttachment> } };
 
 const EVENTS = 'subscription ($c: ID!, $s: Int) { chatEvents(conversationId: $c, since: $s) }';
 const TYPING = 'mutation ($c: ID!, $t: Boolean!) { chatTyping(conversationId: $c, typing: $t) }';
@@ -51,6 +51,9 @@ export class FtEngageChat {
   private refused: ChatMessage[] = [];
   private pinned: string | null = null;
   private fresh = false;
+  /** Moves on each time the chat on screen is changed, so a slow answer for the last one is dropped. */
+  private viewed = 0;
+  private draft = `new:${newClientId()}`;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
   private stopLive: (() => void) | null = null;
@@ -128,7 +131,9 @@ export class FtEngageChat {
     if (outbox) this.outbox = JSON.parse(outbox) as Outgoing[];
     if (raw) {
       const c = JSON.parse(raw) as Pick<ChatSnapshot, 'conversation' | 'messages' | 'earlier' | 'theme'>;
-      this.snap = { ...this.snap, ...c, messages: mergeMessages(c.messages, this.pendingMessages()) };
+      // The conversation first: it says what is waiting for it.
+      this.snap = { ...this.snap, ...c };
+      this.snap = { ...this.snap, messages: mergeMessages(c.messages, this.pendingMessages()) };
     } else if (this.outbox.length) {
       this.snap = { ...this.snap, messages: this.pendingMessages() };
     }
@@ -143,12 +148,24 @@ export class FtEngageChat {
     return { id: o.clientId, seq: 0, kind: o.kind, author: 'customer', authorName: null, body: o.body, replyTo: o.replyTo, attachment: o.media ? ({ key: '', mime: o.media.type, size: 0, ...o.media.extra } as ChatAttachment) : null, masked: false, deleted: false, meta: null, clientId: o.clientId, at: o.at, pending: !refused, failed: refused || this.failures > 0 };
   }
 
+  /** Where a message written now belongs. */
+  private target(): string {
+    const c = this.snap.conversation;
+    if (c && c.state !== 'ended') return c.id;
+    return !c && this.pinned ? this.pinned : this.draft;
+  }
+
+  private here(to: string | undefined): boolean {
+    return !to || to === this.target() || (to.startsWith('new:') && !this.snap.conversation && !this.pinned);
+  }
+
   private pendingMessages(): ChatMessage[] {
-    return [...this.refused, ...this.outbox.map((o) => this.localMessage(o))];
+    return [...this.refused, ...this.outbox.filter((o) => this.here(o.to)).map((o) => this.localMessage(o))];
   }
 
   /** Opens the session, catches up on what is new, and sends anything queued. */
   async refresh(): Promise<void> {
+    const viewed = this.viewed;
     try {
       const s = await this.api.open();
       if (s.state === 'paused') {
@@ -160,14 +177,14 @@ export class FtEngageChat {
       const current = this.pinned ? (s.conversations.find((c) => c.id === this.pinned) ?? this.snap.conversation) : (known ?? (this.fresh ? null : (s.conversations.find((c) => c.state !== 'ended') ?? null)));
       const earlier = s.conversations.filter((c) => c.state === 'ended' && c.id !== current?.id);
       this.set({ status: 'ready', theme: s.theme, options: s.options, earlier: earlier.length ? earlier : this.snap.earlier, error: null });
-      if (current) {
+      if (current && viewed === this.viewed) {
         const since = this.snap.conversation?.id === current.id ? this.snap.conversation.lastSeq : 0;
         const page = await this.api.messages(current.id, { since }).catch((e: unknown) => {
           if (e instanceof ChatProblem && e.message === 'history_off') return null;
           throw e;
         });
         const reread = page && since ? await this.reactionsReread(current.id, since) : [];
-        if (page) this.set({ conversation: page.conversation, messages: mergeMessages(since ? this.snap.messages : [], [...reread, ...page.messages, ...this.pendingMessages()]), hasOlder: since === 0 && (page.messages[0]?.seq ?? 1) > 1 });
+        if (page && viewed === this.viewed) this.set({ conversation: page.conversation, messages: mergeMessages(since ? this.snap.messages : [], [...reread, ...page.messages, ...this.pendingMessages()]), hasOlder: since === 0 && (page.messages[0]?.seq ?? 1) > 1 });
       }
       if (this.visible) this.goLive();
       await this.flush();
@@ -280,6 +297,7 @@ export class FtEngageChat {
   }
 
   private switchTo(conversation: ChatConversation | null) {
+    this.viewed += 1;
     this.stopSocket();
     this.set({ conversation, messages: conversation ? [] : this.pendingMessages(), hasOlder: false, agentTyping: null });
   }
@@ -307,6 +325,7 @@ export class FtEngageChat {
   openNewConversation(): void {
     this.pinned = null;
     this.fresh = true;
+    this.draft = `new:${newClientId()}`;
     this.switchTo(null);
   }
 
@@ -336,12 +355,12 @@ export class FtEngageChat {
   send(text: string, options: { replyTo?: string | null; topicId?: string } = {}): void {
     const body = text.trim();
     if (!body || this.snap.conversation?.state === 'ended') return;
-    this.queue({ clientId: newClientId(), kind: 'text', body, replyTo: options.replyTo ?? null, at: new Date().toISOString(), ...(options.topicId ? { topicId: options.topicId } : {}) });
+    this.queue({ to: this.target(), clientId: newClientId(), kind: 'text', body, replyTo: options.replyTo ?? null, at: new Date().toISOString(), ...(options.topicId ? { topicId: options.topicId } : {}) });
   }
 
   /** Sends a picture, voice note or PDF that the screen already compressed (see the chat widgets). */
   sendMedia(kind: 'image' | 'voice' | 'file', bytes: Uint8Array | Blob, type: string, extra: Partial<ChatAttachment> = {}, caption = '', replyTo: string | null = null): void {
-    this.queue({ clientId: newClientId(), kind, body: caption.trim(), replyTo, at: new Date().toISOString(), media: { bytes, type, extra } });
+    this.queue({ to: this.target(), clientId: newClientId(), kind, body: caption.trim(), replyTo, at: new Date().toISOString(), media: { bytes, type, extra } });
   }
 
   /** Steps of five, so a large file does not redraw the chat for every packet. */
@@ -357,7 +376,10 @@ export class FtEngageChat {
       while (this.outbox.length) {
         const o = this.outbox[0]!;
         let attachment: Record<string, unknown> | undefined;
-        let conversationId = this.snap.conversation && this.snap.conversation.state !== 'ended' ? this.snap.conversation.id : null;
+        const shown = this.snap.conversation;
+        let conversationId: string | null;
+        if (!o.to) conversationId = shown && shown.state !== 'ended' ? shown.id : null;
+        else conversationId = o.to.startsWith('new:') || (o.to === shown?.id && shown.state === 'ended') ? null : o.to;
         await this.api.open();
         let out: Awaited<ReturnType<ChatApi['send']>>;
         try {
@@ -369,6 +391,11 @@ export class FtEngageChat {
           }
           out = await this.api.send({ ...(conversationId ? { conversationId } : o.topicId ? { topicId: o.topicId } : {}), clientId: o.clientId, kind: o.kind, body: o.body, replyTo: this.storedId(o.replyTo), ...(attachment ? { attachment } : {}) });
         } catch (e) {
+          // The team ended that chat while this waited: it starts the next one.
+          if (e instanceof ChatProblem && e.message === 'chat_ended' && conversationId) {
+            o.to = `new:${o.clientId}`;
+            continue;
+          }
           if (!(e instanceof ChatProblem) || !permanent(e)) throw e;
           this.outbox.shift();
           await this.store.set('chat.outbox', JSON.stringify(this.outbox.filter((x) => !x.media)));
@@ -377,8 +404,15 @@ export class FtEngageChat {
           if (e.status === 409) void Promise.resolve().then(() => this.refresh());
           continue;
         }
+        const onScreen = this.here(o.to);
         this.outbox.shift();
+        // What was queued behind it for the same new chat follows it there.
+        if (o.to?.startsWith('new:')) {
+          for (const next of this.outbox) if (next.to === o.to) next.to = out.conversation.id;
+          if (this.draft === o.to) this.draft = `new:${newClientId()}`;
+        }
         await this.store.set('chat.outbox', JSON.stringify(this.outbox.filter((x) => !x.media)));
+        if (!onScreen) continue;
         const fresh = this.snap.conversation?.id !== out.conversation.id;
         this.set({ conversation: out.conversation, messages: mergeMessages(fresh ? this.pendingMessages() : this.snap.messages, out.messages), ...(out.conduct ? { conduct: out.conduct } : {}) });
         if (fresh && this.visible) this.goLive();
@@ -554,6 +588,8 @@ export class FtEngageChat {
     const c = this.snap.conversation;
     if (!c || c.state !== 'ended') return;
     this.refused = [];
+    this.viewed += 1;
+    this.draft = `new:${newClientId()}`;
     this.set({ earlier: [c, ...this.snap.earlier.filter((x) => x.id !== c.id)], conversation: null, messages: [] });
   }
 
