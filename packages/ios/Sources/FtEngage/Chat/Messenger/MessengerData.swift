@@ -20,6 +20,7 @@ public final class MessengerData: ObservableObject {
     private var disposed = false
     /// The server refused the lists of this customer, whatever else it answers.
     private var listRefused = false
+    private var searches = 0
     private let token = Token()
 
     private final class Token: @unchecked Sendable {
@@ -204,7 +205,10 @@ public final class MessengerData: ObservableObject {
             var q: [String] = []
             if !query.isEmpty { q.append("q=\(enc(query))") }
             if more, let c = snapshot.historyCursor { q.append("cursor=\(enc(c))") }
+            searches += 1
+            let asked = searches
             let j = try await object("GET", "/v1/chat/history" + (q.isEmpty ? "" : "?" + q.joined(separator: "&")))
+            guard asked == searches else { return }
             let chats = rows(j, "chats").map(HistoryItem.init)
             listRefused = false
             set {
