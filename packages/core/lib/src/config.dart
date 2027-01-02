@@ -1,7 +1,7 @@
 import 'exceptions.dart';
 import 'seal_policy.dart';
 
-const sdkVersion = '0.45.0';
+const sdkVersion = '0.45.1';
 const maxBatchSize = 50;
 
 class EngageConfig {
