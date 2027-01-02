@@ -157,7 +157,7 @@ namespace FtEngage
                     if (email != null) body["email"] = email;
                     Dictionary<string, object> answer;
                     try { answer = await Call("POST", "/v1/chat/messages", body); }
-                    catch (EngageChatException refused) when (refused.Status >= 400 && refused.Status < 500 && refused.Status != 401 && refused.Status != 402 && refused.Status != 429)
+                    catch (EngageChatException refused) when (refused.Status >= 400 && refused.Status < 500 && refused.Status != 401 && refused.Status != 402 && refused.Status != 408 && refused.Status != 429)
                     {
                         outbox.RemoveAt(0);
                         throw;
@@ -187,6 +187,8 @@ namespace FtEngage
         {
             var path = "/v1/chat/messages?conversationId=" + Uri.EscapeDataString(conversationId) + (since > 0 ? "&since=" + since : "");
             var answer = await Call("GET", path, null);
+            // A new chat was started while this was on its way.
+            if (Conversation?.Id != conversationId) return;
             var conversation = ChatJson.Map(answer, "conversation");
             if (conversation != null) Take(EngageConversation.From(conversation));
             Merge(ChatJson.Maps(answer, "messages"));
