@@ -102,6 +102,12 @@ class _EngageMessengerState extends State<EngageMessenger>
 
   void _onData(MessengerSnapshot next) {
     final first = snapshot.status == 'loading' && next.status != 'loading';
+    if (next.status == 'signin' && snapshot.status != 'signin') {
+      debugPrint(
+        'FT.Engage refused this customer\'s chats. With "protect chat" on, '
+        'pass userId and userHash to engage.chat().',
+      );
+    }
     setState(() => snapshot = next);
     _ringing(next);
     if (first) {

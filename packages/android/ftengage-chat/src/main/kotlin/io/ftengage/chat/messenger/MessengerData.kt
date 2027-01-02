@@ -45,6 +45,8 @@ class MessengerData(
     private var stopOverview: (() -> Unit)? = null
     private var drops = 0
     private var disposed = false
+    /** The server refused the lists of this customer, whatever else it answers. */
+    private var listRefused = false
     internal val link: ChatLink? = chat.liveEndpoint?.let { url -> ChatLink(url, chat.seal) { chat.api.token } }
 
     init {
@@ -52,7 +54,9 @@ class MessengerData(
     }
 
     private fun set(change: (MessengerSnapshot) -> MessengerSnapshot) {
-        if (!disposed) state.value = change(state.value)
+        if (disposed) return
+        val next = change(state.value)
+        state.value = if (listRefused && next.status == "ready") next.copy(status = "signin") else next
     }
 
     suspend fun start() {
@@ -61,6 +65,13 @@ class MessengerData(
         loadState()
         pushTour()
         listen()
+    }
+
+    /** Reads everything again, for the "Try again" button. */
+    suspend fun reload() {
+        chat.refresh()
+        loadState()
+        if (state.value.features.history) loadHistory()
     }
 
     private fun listen() {
@@ -125,13 +136,16 @@ class MessengerData(
     private suspend fun guard(work: suspend () -> Unit) {
         try {
             work()
-            set { if (it.status == "offline" || it.status == "loading") it.copy(status = "ready") else it }
+            set { if (it.status == "offline" || it.status == "loading" || it.status == "signin") it.copy(status = "ready") else it }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             when {
                 e is ChatPaused -> set { it.copy(status = "paused") }
-                signInNeeded(e) -> set { it.copy(status = "signin") }
+                signInNeeded(e) -> {
+                    listRefused = true
+                    set { it.copy(status = "signin") }
+                }
                 e is ChatProblem && e.message.orEmpty().endsWith("_off") -> loadState()
                 e is ChatProblem && (e.status == 404 || e.status == 501) -> set { it.copy(status = "ready") }
                 else -> set { it.copy(status = "offline") }
@@ -186,6 +200,7 @@ class MessengerData(
         val q = listOfNotNull(query.takeIf { it.isNotEmpty() }?.let { "q=${enc(it)}" }, state.value.historyCursor?.takeIf { more }?.let { "cursor=${enc(it)}" }).joinToString("&")
         val j = chat.api.call("GET", "/v1/chat/history" + if (q.isEmpty()) "" else "?$q")
         val chats = j.optJSONArray("chats").objects().map(HistoryItem::from)
+        listRefused = false
         set { it.copy(query = query, history = if (more) it.history.orEmpty() + chats else chats, historyCursor = j.optStringOrNull("nextCursor")) }
         agentsStale?.cancel()
         agentsStale = scope.launch {
@@ -223,6 +238,7 @@ class MessengerData(
         val j = chat.api.call("GET", "/v1/chat/calls?filter=${filter.key}$cursor")
         if (state.value.filter != filter) return@guard
         val calls = j.optJSONArray("calls").objects().map(CallItem::from)
+        listRefused = false
         set { it.copy(calls = if (more) it.calls.orEmpty() + calls else calls, callsCursor = j.optStringOrNull("nextCursor")) }
     }
 

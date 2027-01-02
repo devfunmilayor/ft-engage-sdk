@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.45.1
+
+- Messenger: a refused chat list stays on one screen that says why, with Try again. It no longer flickers to a dead "Sign in to chat" screen.
+- Messenger: a chat list that fails to load no longer says there are no chats.
+- Cached chats and unsent messages now belong to the user who wrote them and are cleared when the user changes.
+
 ## 0.45.0
 
 - Help articles, topics, muting one chat and a chat copy by email: `ChatTopicChoice`, `topics`, `mute`, `mutedChats` and `emailCopy` on `MessengerFeatures`; `setChatMuted` and `emailChat` on `EngageMessengerData`; `help`, `helpArticle` and `helpFeedback` on `MessengerApi`.

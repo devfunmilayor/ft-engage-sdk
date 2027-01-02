@@ -239,7 +239,7 @@ const Messenger = (props: EngageMessengerProps & { data: MessengerData }) => {
       return box(
         { flex: 1 },
         header(c, TITLES[current], props.onClose),
-        s.status === 'signin' ? blank(c, 'Sign in to chat', `Sign in again to reach ${team}.`) : blank(c, stopped ? `${team} chat is paused` : 'Chat is not available', 'Your history is safe. Help articles and updates still work.'),
+        s.status === 'signin' ? blank(c, 'Chats could not be opened', `We could not confirm your account with ${team}. Your history is safe.`, 'Try again', () => void data.reload()) : blank(c, stopped ? `${team} chat is paused` : 'Chat is not available', 'Your history is safe. Help articles and updates still work.'),
       );
     }
     if (current === 'chats') {
@@ -247,7 +247,7 @@ const Messenger = (props: EngageMessengerProps & { data: MessengerData }) => {
       const rows: HistoryItem[] | null = s.features.history
         ? s.history
         : [snap.conversation, ...snap.earlier].flatMap((x) => (x ? [{ id: x.id, title: null, state: x.state, agentName: x.agentName ?? null, agentAvatarUrl: null, agentOnline: null, lastMessage: null, unread: 0, lastMessageAt: '' }] : []));
-      return h(ChatsTab, { c, s, rows, onClose: props.onClose, open: openChat, newChat, replay, tickets: s.features.tickets ? showTickets : null, search: (q: string) => void data.loadHistory(q), more: () => void data.loadHistory(s.query, true), mark });
+      return h(ChatsTab, { c, s, rows, onClose: props.onClose, open: openChat, newChat, replay, tickets: s.features.tickets ? showTickets : null, search: (q: string) => void data.loadHistory(q), more: () => void data.loadHistory(s.query, true), mark, retry: () => void data.reload() });
     }
     if (current === 'calls') return callsTab(c, s, props.onClose, (f) => void data.loadCalls(f), () => void data.loadCalls(s.filter, true), canCall ? placeCall : null, (call) => setDetail({ kind: 'call', call }));
     if (current === 'updates') {

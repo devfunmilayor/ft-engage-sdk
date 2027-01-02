@@ -43,6 +43,7 @@ export const ChatsTab = (p: {
   search: (q: string) => void;
   more: () => void;
   mark: (name: string) => (node: unknown) => void;
+  retry?: () => void;
   /** Opens the person's tickets; null while the company has tickets off. */
   tickets?: (() => void) | null;
 }) => {
@@ -72,7 +73,9 @@ export const ChatsTab = (p: {
     scroll(
       p.rows === null && (s.status === 'loading' || s.status === 'ready')
         ? h(SkeletonRows, { c })
-        : shown.length === 0 && ((p.rows ?? []).length > 0 || s.query)
+        : p.rows === null && s.status === 'offline' && p.retry
+          ? blank(c, 'Chats could not be loaded', 'Check your connection and try again.', 'Try again', p.retry)
+          : shown.length === 0 && ((p.rows ?? []).length > 0 || s.query)
           ? blank(c, 'Nothing found', 'Try another word or filter.')
           : shown.length === 0
             ? blank(c, 'No chats yet', 'Ask us anything. Your messages stay here.', 'Start a chat', p.newChat)

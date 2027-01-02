@@ -104,7 +104,20 @@ public final class FtEngageChat: ObservableObject {
         saveCache()
     }
 
+    /// What is kept on the device belongs to whoever was signed in when it was written.
+    private func forgetOthers() {
+        let owner = store.get("chat.owner")
+        let user = api.userId ?? ""
+        if owner == user { return }
+        if let owner, !owner.isEmpty {
+            store.set("chat.cache", nil)
+            store.set("chat.outbox", nil)
+        }
+        store.set("chat.owner", user)
+    }
+
     private func loadCache() {
+        forgetOthers()
         if let raw = store.get("chat.outbox"), let o = try? JSONDecoder().decode([Outgoing].self, from: Data(raw.utf8)) { outbox = o }
         var s = snapshot
         if let raw = store.get("chat.cache"), let c = try? JSONDecoder().decode(Cache.self, from: Data(raw.utf8)) {

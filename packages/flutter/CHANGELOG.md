@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.45.1
+
+- Messenger: a refused chat list stays on one screen that says why, with Try again. It no longer flickers to a dead "Sign in to chat" screen.
+- Messenger: a chat list that fails to load no longer says there are no chats.
+- Cached chats and unsent messages now belong to the user who wrote them and are cleared when the user changes.
+- A refused send gives the real reason instead of "Chat is paused".
+- Needs ft_engage_core 0.45.1.
+
 ## 0.45.0
 
 - Messenger: the help articles your team published fill the Help tab, with search and a way to say whether an article helped. A help source you pass is still used instead.

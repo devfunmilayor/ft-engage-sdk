@@ -151,6 +151,7 @@ extension MessengerSync on EngageMessengerData {
 
   Future<void> signOut() async {
     _cache.clear();
+    _listRefused = false;
     await chat.messengerStore.write(_cacheKey, '{}');
     _set(const MessengerSnapshot());
   }

@@ -4,13 +4,14 @@ extension MessengerLists on EngageMessengerData {
   Future<void> _guard(Future<void> Function() work) async {
     try {
       await work();
-      if (_snap.status == 'offline' || _snap.status == 'loading') {
+      if (const ['offline', 'loading', 'signin'].contains(_snap.status)) {
         _set(_snap.copyWith(status: 'ready'));
       }
     } on ChatPaused catch (e) {
       _set(_snap.copyWith(status: e.state == 'off' ? 'off' : 'paused'));
     } on ChatProblem catch (e) {
       if (chatSessionRefused(e.code)) {
+        _listRefused = true;
         _set(_snap.copyWith(status: 'signin'));
       } else if (e.code.endsWith('_off')) {
         await loadState();
@@ -57,6 +58,7 @@ extension MessengerLists on EngageMessengerData {
           cursor: more ? _snap.historyCursor : null,
         );
         final items = MessengerApi.historyItems(j);
+        _listRefused = false;
         if (q.isEmpty && !more) _cache['history'] = j;
         _set(
           _snap.copyWith(
@@ -76,6 +78,7 @@ extension MessengerLists on EngageMessengerData {
           _set(_snap.copyWith(filter: f, calls: const []));
         }
         final j = await api.calls(f, cursor: more ? _snap.callsCursor : null);
+        _listRefused = false;
         if (_snap.filter != f) return;
         final items = MessengerApi.callItems(j);
         if (f == CallFilter.all && !more) _cache['calls'] = j;

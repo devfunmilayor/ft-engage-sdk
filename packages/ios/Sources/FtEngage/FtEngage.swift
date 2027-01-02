@@ -1,6 +1,6 @@
 import Foundation
 
-public let ftEngageSdkVersion = "0.45.0"
+public let ftEngageSdkVersion = "0.45.1"
 
 public protocol EngageTransport: Sendable {
     func post(_ url: URL, headers: [String: String], body: Data) async throws -> Int

@@ -165,7 +165,7 @@ export const threadView = (host: ThreadHost) => {
     const next = !m.features.chats
       ? locked('New messages are switched off.')
       : s.status === 'paused' || s.status === 'off'
-        ? locked('Chat is paused. Your history is safe.')
+        ? locked(s.error === 'identity_required' || s.error === 'device_proof_required' ? 'We could not confirm your account, so this message cannot be sent.' : 'Chat is paused. Your history is safe.')
         : c?.state === 'ended'
           ? locked('This chat has ended.', h('button', { class: 'cta', onclick: () => chat.startNewChat() }, 'Start a new chat'))
           : open && here?.canReply === false

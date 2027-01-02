@@ -75,7 +75,10 @@ class _ChatsViewState extends State<ChatsView> {
     final rows = all.where((r) => matches(r, _filter)).toList();
     final pinned = rows.where((r) => pins.contains(r.id)).toList();
     final rest = rows.where((r) => !pins.contains(r.id)).toList();
-    final loading = all.isEmpty && s.status == 'loading';
+    final awaited = history && s.history == null;
+    final failed = all.isEmpty && awaited && s.status == 'offline';
+    final loading =
+        all.isEmpty && (s.status == 'loading' || awaited && !failed);
     return Column(
       children: [
         PageHeader(
@@ -126,6 +129,14 @@ class _ChatsViewState extends State<ChatsView> {
         Expanded(
           child: loading
               ? Skeleton(colors: c)
+              : failed
+              ? Blank(
+                  colors: c,
+                  title: 'Chats could not be loaded',
+                  text: 'Check your connection and try again.',
+                  action: 'Try again',
+                  onAction: () => unawaited(host.data.reload()),
+                )
               : rows.isEmpty
               ? Blank(
                   colors: c,
