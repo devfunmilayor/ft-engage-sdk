@@ -16,7 +16,15 @@ internal sealed class ChatServer : ITransport
 
     public ChatServer() => Api.Answer = Answer;
 
-    public Task<EngageResponse> SendAsync(string method, Uri url, IDictionary<string, string> headers, string body) => Api.SendAsync(method, url, headers, body);
+    /// <summary>Set to hold back the next read of messages, as a slow network would.</summary>
+    public TaskCompletionSource<bool> HoldRead;
+
+    public async Task<EngageResponse> SendAsync(string method, Uri url, IDictionary<string, string> headers, string body)
+    {
+        var hold = method == "GET" && url.AbsolutePath == "/v1/chat/messages" ? HoldRead : null;
+        if (hold != null) await hold.Task;
+        return await Api.SendAsync(method, url, headers, body);
+    }
 
     private static string Conversation(string state) => "{\"id\":\"c1\",\"state\":\"" + state + "\",\"lastSeq\":2}";
 
@@ -42,6 +50,8 @@ internal sealed class ChatServer : ITransport
             Sent.Add(call.Body);
             return new EngageResponse(200, "{\"conversation\":" + Conversation("bot") + ",\"messages\":[" + Message(1, "customer", "hi") + "," + Message(2, "bot", "hello") + "]}");
         }
+        if (call.Path == "/v1/chat/messages")
+            return new EngageResponse(200, "{\"conversation\":" + Conversation("ended") + ",\"messages\":[" + Message(2, "bot", "hello") + "]}");
         if (call.Path == "/v1/chat/state")
             return new EngageResponse(200, "{\"features\":{\"reactions\":true,\"tickets\":true,\"mute\":true,\"topics\":[{\"id\":\"t1\",\"title\":\"Payments\"}],\"mutedChats\":[\"c1\"]}}");
         if (call.Path.EndsWith("/reaction"))
@@ -141,7 +151,31 @@ internal sealed class FakeSocket : IEngageSocket, IEngageSocketFactory
 internal static partial class Program
 {
     private static async Task Chats()
-    {
+    {        await Test("a slow read does not bring back the chat that was left", async () =>
+        {
+            var server = new ChatServer();
+            var chat = Client(new MemoryStore(), server).Chat("ck_test_abc");
+            await chat.SendAsync("hi");
+            await chat.EndAsync();
+            server.HoldRead = new TaskCompletionSource<bool>();
+            var refreshing = chat.RefreshAsync();
+            chat.StartNewChat();
+            server.HoldRead.SetResult(true);
+            await refreshing;
+            Check(chat.Conversation == null && chat.Messages.Count == 0, "stays new");
+        });
+        await Test("a message the server timed out on is sent again", async () =>
+        {
+            var server = new ChatServer { MessageStatus = 408 };
+            var chat = Client(new MemoryStore(), server).Chat("ck_test_abc");
+            try { await chat.SendAsync("hi"); }
+            catch (EngageChatException) { }
+            Check(chat.Waiting == 1, "kept");
+            server.MessageStatus = 200;
+            await chat.RefreshAsync();
+            Check(chat.Waiting == 0 && server.Sent.Count == 1, "sent");
+        });
+
         await Test("chat sends, reads the reply, hands over, ends and starts again", async () =>
         {
             var server = new ChatServer();

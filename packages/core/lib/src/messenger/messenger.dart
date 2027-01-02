@@ -57,6 +57,7 @@ class EngageMessengerData {
 
   /// The server refused the lists of this customer, whatever else it answers.
   bool _listRefused = false;
+  int _searches = 0;
 
   MessengerSnapshot get snapshot => _snap;
 

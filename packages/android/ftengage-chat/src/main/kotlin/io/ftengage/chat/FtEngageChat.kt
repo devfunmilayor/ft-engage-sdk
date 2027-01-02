@@ -35,13 +35,13 @@ class FtEngageChat internal constructor(
     /** Everything the chat screen draws; collect it. */
     val snapshot: StateFlow<ChatSnapshot> = state.asStateFlow()
 
-    private class Outgoing(val clientId: String, val kind: String, val body: String, val replyTo: String?, val at: String, val media: Media? = null, val topicId: String? = null) {
+    private class Outgoing(val clientId: String, val kind: String, val body: String, val replyTo: String?, val at: String, val media: Media? = null, val topicId: String? = null, var to: String? = null) {
         class Media(val bytes: ByteArray, val type: String, val extra: ChatAttachment)
 
-        fun toJson(): JSONObject = JSONObject().put("clientId", clientId).put("kind", kind).put("body", body).put("at", at).apply { replyTo?.let { put("replyTo", it) }; topicId?.let { put("topicId", it) } }
+        fun toJson(): JSONObject = JSONObject().put("clientId", clientId).put("kind", kind).put("body", body).put("at", at).apply { replyTo?.let { put("replyTo", it) }; topicId?.let { put("topicId", it) }; to?.let { put("to", it) } }
 
         companion object {
-            fun from(o: JSONObject) = Outgoing(o.optString("clientId"), o.optString("kind", "text"), o.optString("body"), o.optStringOrNull("replyTo"), o.optString("at"), topicId = o.optStringOrNull("topicId"))
+            fun from(o: JSONObject) = Outgoing(o.optString("clientId"), o.optString("kind", "text"), o.optString("body"), o.optStringOrNull("replyTo"), o.optString("at"), topicId = o.optStringOrNull("topicId"), to = o.optStringOrNull("to"))
         }
     }
 
@@ -53,6 +53,9 @@ class FtEngageChat internal constructor(
     private var focus: String? = null
     private var pinned = false
     private var fresh = false
+    /** Moves on each time the chat on screen is changed, so a slow answer for the last one is dropped. */
+    private var viewed = 0
+    private var draft = "new:${newClientId()}"
     private var link: ChatLink? = null
     private var stopLive: (() -> Unit)? = null
     private var lastTyping = 0L
@@ -130,7 +133,9 @@ class FtEngageChat internal constructor(
         state.value = if (cache != null) {
             val msgs = cache.optJSONArray("messages")?.let { a -> List(a.length()) { ChatMessage.from(a.getJSONObject(it)) } } ?: emptyList()
             val earlier = cache.optJSONArray("earlier")?.let { a -> List(a.length()) { ChatConversation.from(a.getJSONObject(it))!! } } ?: emptyList()
-            state.value.copy(conversation = ChatConversation.from(cache.optJSONObject("conversation")), earlier = earlier, theme = ChatTheme.from(cache.optJSONObject("theme")), messages = mergeChatMessages(msgs, pendingMessages()))
+            // The conversation first: it says what is waiting for it.
+            state.value = state.value.copy(conversation = ChatConversation.from(cache.optJSONObject("conversation")), earlier = earlier, theme = ChatTheme.from(cache.optJSONObject("theme")))
+            state.value.copy(messages = mergeChatMessages(msgs, pendingMessages()))
         } else {
             state.value.copy(messages = pendingMessages())
         }
@@ -147,7 +152,16 @@ class FtEngageChat internal constructor(
 
     private fun saveOutbox() = store.set("chat.outbox", JSONArray(outbox.filter { it.media == null }.map { it.toJson() }).toString())
 
-    private fun pendingMessages() = outbox.map { o ->
+    /** Where a message written now belongs. */
+    private fun target(): String {
+        val c = state.value.conversation
+        if (c != null && !c.ended) return c.id
+        return if (c == null && pinned) focus ?: draft else draft
+    }
+
+    private fun here(to: String?) = to == null || to == target() || (to.startsWith("new:") && state.value.conversation == null && !pinned)
+
+    private fun pendingMessages(shows: (String?) -> Boolean = ::here) = outbox.filter { shows(it.to) }.map { o ->
         ChatMessage(id = o.clientId, kind = o.kind, author = "customer", body = o.body, replyTo = o.replyTo, attachment = o.media?.extra?.copy(key = ""), clientId = o.clientId, at = o.at, pending = true, failed = failures > 0)
     }
 
@@ -155,6 +169,7 @@ class FtEngageChat internal constructor(
 
     /** Opens the session, catches up on what is new, and sends anything queued. */
     suspend fun refresh() {
+        val seen = viewed
         try {
             val s = api.open().json
             if (s.optString("state") == "paused") {
@@ -167,7 +182,7 @@ class FtEngageChat internal constructor(
             val earlier = all.filter { it.ended && it.id != current?.id }
             val options = s.optJSONObject("options")
             update { it.copy(status = "ready", theme = ChatTheme.from(s.optJSONObject("theme")), dataSaver = options?.optBoolean("dataSaver") ?: false, blockScreenshots = options?.optBoolean("blockScreenshots") ?: false, earlier = earlier.ifEmpty { it.earlier }, error = null) }
-            if (current != null) {
+            if (current != null && seen == viewed) {
                 val since = state.value.conversation?.takeIf { it.id == current.id }?.lastSeq ?: 0
                 val page = try {
                     api.messages(current.id, since = since)
@@ -177,7 +192,7 @@ class FtEngageChat internal constructor(
                 }
                 val reread = if (since > 0) reactionsReread(current.id, since) else emptyList()
                 val got = page.optJSONArray("messages")?.let { a -> List(a.length()) { ChatMessage.from(a.getJSONObject(it)) } } ?: emptyList()
-                update { it.copy(conversation = ChatConversation.from(page.optJSONObject("conversation")) ?: current, messages = mergeChatMessages(if (since > 0) it.messages else emptyList(), reread + got + pendingMessages()), hasOlder = if (since == 0) (got.firstOrNull()?.seq ?: 1) > 1 else it.hasOlder) }
+                if (seen == viewed) update { it.copy(conversation = ChatConversation.from(page.optJSONObject("conversation")) ?: current, messages = mergeChatMessages(if (since > 0) it.messages else emptyList(), reread + got + pendingMessages()), hasOlder = if (since == 0) (got.firstOrNull()?.seq ?: 1) > 1 else it.hasOlder) }
             }
             if (visible) goLive()
             flush()
@@ -301,13 +316,13 @@ class FtEngageChat internal constructor(
     fun send(text: String, replyTo: String? = null, topicId: String? = null) {
         val body = text.trim()
         if (body.isEmpty() || state.value.conversation?.ended == true) return
-        queue(Outgoing(newClientId(), "text", body, replyTo, nowIso(), topicId = topicId))
+        queue(Outgoing(newClientId(), "text", body, replyTo, nowIso(), topicId = topicId, to = target()))
     }
 
     /** Sends a picture, voice note or PDF that the screen already compressed. */
     fun sendMedia(kind: String, bytes: ByteArray, type: String, extra: ChatAttachment, caption: String = "", replyTo: String? = null) {
         if (state.value.conversation?.ended == true) return
-        queue(Outgoing(newClientId(), kind, caption.trim(), replyTo, nowIso(), Outgoing.Media(bytes, type, extra)))
+        queue(Outgoing(newClientId(), kind, caption.trim(), replyTo, nowIso(), Outgoing.Media(bytes, type, extra), to = target()))
     }
 
     private fun onScreen(action: String, data: String) {
@@ -394,9 +409,16 @@ class FtEngageChat internal constructor(
         try {
             while (outbox.isNotEmpty()) {
                 val o = outbox.first()
-                var conversationId = state.value.conversation?.takeIf { !it.ended }?.id
+                val shown = state.value.conversation
+                val to = o.to
+                var conversationId = when {
+                    to == null -> shown?.takeIf { !it.ended }?.id
+                    to.startsWith("new:") || (to == shown?.id && shown.ended) -> null
+                    else -> to
+                }
                 val body = o.toJson().apply {
                     remove("at")
+                    remove("to")
                     remove("replyTo")
                     storedId(o.replyTo)?.let { put("replyTo", it) }
                 }
@@ -420,6 +442,12 @@ class FtEngageChat internal constructor(
                 val page = try {
                     api.call("POST", "/v1/chat/messages", body)
                 } catch (e: ChatProblem) {
+                    // The team ended that chat while this waited: it starts the next one.
+                    if (e.message == "chat_ended" && conversationId != null) {
+                        o.to = "new:${o.clientId}"
+                        saveOutbox()
+                        continue
+                    }
                     if (!permanent(e.status)) throw e
                     outbox.removeFirst()
                     saveOutbox()
@@ -427,13 +455,20 @@ class FtEngageChat internal constructor(
                     if (e.status == 409) scope.launch { refresh() }
                     continue
                 }
+                val onScreen = here(o.to)
                 outbox.removeFirst()
-                saveOutbox()
                 val conv = ChatConversation.from(page.optJSONObject("conversation"))
+                // What was queued behind it for the same new chat follows it there.
+                if (conv != null && o.to?.startsWith("new:") == true) {
+                    outbox.filter { it.to == o.to }.forEach { it.to = conv.id }
+                    if (draft == o.to) draft = "new:${newClientId()}"
+                }
+                saveOutbox()
+                if (!onScreen) continue
                 val fresh = state.value.conversation?.id != conv?.id
                 val msgs = page.optJSONArray("messages")?.let { a -> List(a.length()) { ChatMessage.from(a.getJSONObject(it)) } } ?: emptyList()
                 val conduct = ChatConduct.from(page.optJSONObject("conduct"))
-                update { it.copy(conversation = conv ?: it.conversation, messages = mergeChatMessages(if (fresh) pendingMessages() else it.messages, msgs), status = if (it.status == "offline") "ready" else it.status, conduct = conduct ?: it.conduct) }
+                update { it.copy(conversation = conv ?: it.conversation, messages = mergeChatMessages(if (fresh) pendingMessages { it == null || it == conv?.id } else it.messages, msgs), status = if (it.status == "offline") "ready" else it.status, conduct = conduct ?: it.conduct) }
                 if (fresh && visible) goLive()
             }
             failures = 0
@@ -502,6 +537,8 @@ class FtEngageChat internal constructor(
     /** Leaves an ended chat behind; the next message starts a new one. */
     fun startNewChat() {
         val c = state.value.conversation?.takeIf { it.ended } ?: return
+        viewed++
+        draft = "new:${newClientId()}"
         update { it.copy(earlier = listOf(c) + it.earlier.filter { e -> e.id != c.id }, conversation = null, messages = emptyList()) }
     }
 
@@ -537,6 +574,7 @@ class FtEngageChat internal constructor(
     }
 
     private fun switchTo(next: ChatConversation?) {
+        viewed++
         stopLive?.invoke()
         stopLive = null
         update { it.copy(conversation = next, messages = if (next == null) pendingMessages() else emptyList(), hasOlder = false, agentTyping = null) }
@@ -570,6 +608,7 @@ class FtEngageChat internal constructor(
         focus = null
         pinned = false
         fresh = true
+        draft = "new:${newClientId()}"
         switchTo(null)
     }
 

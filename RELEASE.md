@@ -1,4 +1,4 @@
-# Releasing v0.45.1
+# Releasing v0.45.2
 
 How versions and tags work is in [docs/versioning.md](docs/versioning.md). Run every command from a clean checkout of `main`.
 
@@ -7,9 +7,9 @@ How versions and tags work is in [docs/versioning.md](docs/versioning.md). Run e
 
 | Package | Last published | This release | Published by |
 |---|---|---|---|
-| `ft_engage_core`, `ft_engage_flutter` | 0.45.0 | 0.45.1 | pub.dev |
-| `@ft-engage/sdk`, `@ft-engage/react-native` | 0.41.0 | 0.45.1 | npm |
-| iOS `FtEngage`, Android | 0.45.0 | 0.45.1 | tag `v0.45.1` |
+| `ft_engage_core`, `ft_engage_flutter` | 0.45.0 | 0.45.2 | pub.dev |
+| `@ft-engage/sdk`, `@ft-engage/react-native` | 0.41.0 | 0.45.2 | npm |
+| iOS `FtEngage`, Android | 0.45.0 | 0.45.2 | tag `v0.45.2` |
 
 `ft_engage_calls` and `ft_engage_firebase` did not change and stay on 0.45.0.
 
@@ -34,11 +34,11 @@ How versions and tags work is in [docs/versioning.md](docs/versioning.md). Run e
    ```
 3. Tag.
    ```bash
-   git tag v0.45.1
-   git push origin v0.45.1
+   git tag v0.45.2
+   git push origin v0.45.2
    ```
-4. Ask JitPack for the Android build and wait for it to pass: <https://jitpack.io/#devfunmilayor/ft-engage-sdk/v0.45.1>.
-5. Write the GitHub release for `v0.45.1` with the notes below.
+4. Ask JitPack for the Android build and wait for it to pass: <https://jitpack.io/#devfunmilayor/ft-engage-sdk/v0.45.2>.
+5. Write the GitHub release for `v0.45.2` with the notes below.
 
 ## Notes
 

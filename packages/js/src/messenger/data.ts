@@ -63,6 +63,7 @@ export class MessengerData {
   private disposed = false;
   /** The server refused the lists of this customer, whatever else it answers. */
   private listRefused = false;
+  private searches = 0;
   link: ChatLink | null = null;
 
   constructor(chat: FtEngageChat, options: MessengerDataOptions = {}) {
@@ -205,7 +206,9 @@ export class MessengerData {
   loadHistory(query = this.snapshot.query, more = false): Promise<void> {
     return this.guard(async () => {
       const q = new URLSearchParams({ ...(query ? { q: query } : {}), ...(more && this.snapshot.historyCursor ? { cursor: this.snapshot.historyCursor } : {}) }).toString();
+      const asked = ++this.searches;
       const j = await this.call('GET', `/v1/chat/history${q ? `?${q}` : ''}`);
+      if (asked !== this.searches) return;
       const chats = (j.chats as HistoryItem[] | undefined) ?? [];
       this.listRefused = false;
       this.set({ query, history: more ? [...(this.snapshot.history ?? []), ...chats] : chats, historyCursor: (j.nextCursor as string | null) ?? null });

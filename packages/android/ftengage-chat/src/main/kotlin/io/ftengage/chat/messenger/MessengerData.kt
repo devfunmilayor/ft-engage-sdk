@@ -47,6 +47,7 @@ class MessengerData(
     private var disposed = false
     /** The server refused the lists of this customer, whatever else it answers. */
     private var listRefused = false
+    private var searches = 0
     internal val link: ChatLink? = chat.liveEndpoint?.let { url -> ChatLink(url, chat.seal) { chat.api.token } }
 
     init {
@@ -198,7 +199,9 @@ class MessengerData(
 
     suspend fun loadHistory(query: String = state.value.query, more: Boolean = false) = guard {
         val q = listOfNotNull(query.takeIf { it.isNotEmpty() }?.let { "q=${enc(it)}" }, state.value.historyCursor?.takeIf { more }?.let { "cursor=${enc(it)}" }).joinToString("&")
+        val asked = ++searches
         val j = chat.api.call("GET", "/v1/chat/history" + if (q.isEmpty()) "" else "?$q")
+        if (asked != searches) return@guard
         val chats = j.optJSONArray("chats").objects().map(HistoryItem::from)
         listRefused = false
         set { it.copy(query = query, history = if (more) it.history.orEmpty() + chats else chats, historyCursor = j.optStringOrNull("nextCursor")) }

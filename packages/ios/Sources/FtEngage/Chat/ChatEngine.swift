@@ -16,6 +16,8 @@ public final class FtEngageChat: ObservableObject {
         var at: String
         var topicId: String?
         var media: Media?
+        /// The chat it was written in, or `new:…` for one not made yet. Nil in a queue kept by an older version.
+        var to: String?
 
         struct Media: Codable {
             var bytes: Data
@@ -65,6 +67,9 @@ public final class FtEngageChat: ObservableObject {
     private var focus: String?
     private var pinned = false
     private var fresh = false
+    /// Moves on each time the chat on screen is changed, so a slow answer for the last one is dropped.
+    private var viewed = 0
+    private var draft = "new:\(UUID().uuidString)"
 
     init(api: ChatApi, store: EngageStorage, liveEndpoint: URL?, seal: SealPolicy = SealPolicy()) {
         self.seal = seal
@@ -124,6 +129,8 @@ public final class FtEngageChat: ObservableObject {
             s.conversation = c.conversation
             s.earlier = c.earlier
             s.theme = c.theme
+            // The conversation first: it says what is waiting for it.
+            snapshot = s
             s.messages = mergeChatMessages(c.messages, pendingMessages())
         } else {
             s.messages = pendingMessages()
@@ -142,8 +149,20 @@ public final class FtEngageChat: ObservableObject {
         store.set("chat.outbox", d.map { String(decoding: $0, as: UTF8.self) })
     }
 
-    private func pendingMessages() -> [ChatMessage] {
-        outbox.map { o in
+    /// Where a message written now belongs.
+    private func target() -> String {
+        if let c = snapshot.conversation, !c.ended { return c.id }
+        if snapshot.conversation == nil, pinned, let focus { return focus }
+        return draft
+    }
+
+    private func here(_ to: String?) -> Bool {
+        guard let to else { return true }
+        return to == target() || (to.hasPrefix("new:") && snapshot.conversation == nil && !pinned)
+    }
+
+    private func pendingMessages(_ shows: ((String?) -> Bool)? = nil) -> [ChatMessage] {
+        outbox.filter { shows?($0.to) ?? here($0.to) }.map { o in
             var a = o.media?.extra
             a?.key = ""
             return ChatMessage(id: o.clientId, kind: o.kind, author: "customer", body: o.body, replyTo: o.replyTo, attachment: a, clientId: o.clientId, at: o.at, pending: true, failed: failures > 0)
@@ -160,6 +179,7 @@ public final class FtEngageChat: ObservableObject {
 
     /// Opens the session, catches up on what is new, and sends anything queued.
     public func refresh() async {
+        let seen = viewed
         do {
             let s = try await api.open()
             if s.state == "paused" {
@@ -178,7 +198,7 @@ public final class FtEngageChat: ObservableObject {
                 if !earlier.isEmpty { $0.earlier = earlier }
                 $0.error = nil
             }
-            if let current {
+            if let current, seen == viewed {
                 let since = snapshot.conversation?.id == current.id ? snapshot.conversation!.lastSeq : 0
                 let page: ChatPage
                 do {
@@ -188,11 +208,11 @@ public final class FtEngageChat: ObservableObject {
                 }
                 let reread = since > 0 ? await reactionsReread(current.id, held: since) : []
                 let got = page.messages ?? []
-                update {
+                if seen == viewed { update {
                     $0.conversation = page.conversation ?? current
                     $0.messages = mergeChatMessages(since > 0 ? $0.messages : [], reread + got + pendingMessages())
                     if since == 0 { $0.hasOlder = (got.first?.seq ?? 1) > 1 }
-                }
+                } }
             }
             if visible { goLive() }
             await flush()
@@ -343,13 +363,13 @@ public final class FtEngageChat: ObservableObject {
     public func send(_ text: String, replyTo: String? = nil, topicId: String? = nil) {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty, snapshot.conversation?.ended != true else { return }
-        queue(Outgoing(clientId: Self.newClientId(), kind: "text", body: body, replyTo: replyTo, at: ChatMessage.iso.string(from: Date()), topicId: topicId))
+        queue(Outgoing(clientId: Self.newClientId(), kind: "text", body: body, replyTo: replyTo, at: ChatMessage.iso.string(from: Date()), topicId: topicId, to: target()))
     }
 
     /// Sends a picture, voice note or PDF that the screen already compressed.
     public func sendMedia(_ kind: String, bytes: Data, type: String, extra: ChatAttachment, caption: String = "", replyTo: String? = nil) {
         guard snapshot.conversation?.ended != true else { return }
-        queue(Outgoing(clientId: Self.newClientId(), kind: kind, body: caption.trimmingCharacters(in: .whitespacesAndNewlines), replyTo: replyTo, at: ChatMessage.iso.string(from: Date()), media: .init(bytes: bytes, type: type, extra: extra)))
+        queue(Outgoing(clientId: Self.newClientId(), kind: kind, body: caption.trimmingCharacters(in: .whitespacesAndNewlines), replyTo: replyTo, at: ChatMessage.iso.string(from: Date()), media: .init(bytes: bytes, type: type, extra: extra), to: target()))
     }
 
     private func onScreen(_ action: String, _ data: String) {
@@ -446,7 +466,13 @@ public final class FtEngageChat: ObservableObject {
         defer { flushing = false }
         do {
             while let o = outbox.first {
-                var conversationId = snapshot.conversation.flatMap { $0.ended ? nil : $0.id }
+                let shown = snapshot.conversation
+                var conversationId: String?
+                if let to = o.to {
+                    conversationId = to.hasPrefix("new:") || (to == shown?.id && shown?.ended == true) ? nil : to
+                } else {
+                    conversationId = shown.flatMap { $0.ended ? nil : $0.id }
+                }
                 var body: [String: Any] = ["clientId": o.clientId, "kind": o.kind, "body": o.body]
                 if let r = storedId(o.replyTo) { body["replyTo"] = r }
                 if let m = o.media {
@@ -470,6 +496,11 @@ public final class FtEngageChat: ObservableObject {
                 let data: Data
                 do {
                     data = try await api.post("/v1/chat/messages", body)
+                } catch ChatError.problem(_, "chat_ended") where conversationId != nil {
+                    // The team ended that chat while this waited: it starts the next one.
+                    outbox[0].to = "new:\(o.clientId)"
+                    saveOutbox()
+                    continue
                 } catch ChatError.problem(let status, let code) where Self.permanent(status) {
                     outbox.removeFirst()
                     saveOutbox()
@@ -481,12 +512,20 @@ public final class FtEngageChat: ObservableObject {
                     continue
                 }
                 let page = try JSONDecoder().decode(ChatPage.self, from: data)
+                let onScreen = here(o.to)
                 outbox.removeFirst()
+                // What was queued behind it for the same new chat follows it there.
+                if let made = page.conversation?.id, let to = o.to, to.hasPrefix("new:") {
+                    for i in outbox.indices where outbox[i].to == to { outbox[i].to = made }
+                    if draft == to { draft = "new:\(Self.newClientId())" }
+                }
                 saveOutbox()
+                if !onScreen { continue }
                 let fresh = snapshot.conversation?.id != page.conversation?.id
+                let waiting = pendingMessages { $0 == nil || $0 == page.conversation?.id }
                 update {
                     $0.conversation = page.conversation ?? $0.conversation
-                    $0.messages = mergeChatMessages(fresh ? pendingMessages() : $0.messages, page.messages ?? [])
+                    $0.messages = mergeChatMessages(fresh ? waiting : $0.messages, page.messages ?? [])
                     if let conduct = page.conduct { $0.conduct = conduct }
                     if $0.status == "offline" { $0.status = "ready" }
                 }
@@ -567,6 +606,8 @@ public final class FtEngageChat: ObservableObject {
     /// Leaves an ended chat behind; the next message starts a new one.
     public func startNewChat() {
         guard let c = snapshot.conversation, c.ended else { return }
+        viewed += 1
+        draft = "new:\(Self.newClientId())"
         update {
             $0.earlier = [c] + $0.earlier.filter { $0.id != c.id }
             $0.conversation = nil
@@ -603,6 +644,7 @@ public final class FtEngageChat: ObservableObject {
     }
 
     private func switchTo(_ next: ChatConversation?) {
+        viewed += 1
         stopLive?()
         stopLive = nil
         update {
@@ -644,6 +686,7 @@ public final class FtEngageChat: ObservableObject {
         focus = nil
         pinned = false
         fresh = true
+        draft = "new:\(Self.newClientId())"
         switchTo(nil)
     }
 

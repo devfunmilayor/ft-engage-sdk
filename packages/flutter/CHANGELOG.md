@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.45.2
+
+- A queued chat message stays with its own chat and is no longer sent into whichever chat is open when the network returns.
+- A late server reply no longer puts the customer back in a chat they left, and a slow search no longer replaces newer results.
+- Needs ft_engage_core 0.45.2.
+
 ## 0.45.1
 
 - Messenger: a refused chat list stays on one screen that says why, with Try again. It no longer flickers to a dead "Sign in to chat" screen.

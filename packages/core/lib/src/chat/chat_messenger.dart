@@ -19,6 +19,7 @@ extension FtEngageChatMessenger on FtEngageChat {
   String? get messengerUserId => _api.userId;
 
   void _switch(ChatConversation? next) {
+    _view++;
     _stopLive?.call();
     _stopLive = null;
     _set(
@@ -66,6 +67,7 @@ extension FtEngageChatMessenger on FtEngageChat {
     _focus = null;
     _pinnedView = false;
     _fresh = true;
+    _draft = 'new:${_clientId()}';
     _switch(null);
   }
 
